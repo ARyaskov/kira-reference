@@ -14,6 +14,7 @@ pub enum Error {
     UnsupportedHardware,
     Invalid(String),
     Annotation { line: u64, message: String },
+    AmbiguousIdentifier { query: String, matches: Vec<String> },
 }
 
 impl fmt::Display for Error {
@@ -25,6 +26,9 @@ impl fmt::Display for Error {
             ),
             Self::Invalid(message) => f.write_str(message),
             Self::Annotation { line, message } => write!(f, "annotation line {line}: {message}"),
+            Self::AmbiguousIdentifier { query, matches } => {
+                write!(f, "ambiguous identifier {query}: {}", matches.join(", "))
+            }
         }
     }
 }

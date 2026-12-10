@@ -242,3 +242,57 @@ fn errors_after_failed_input_and_rejects_malformed_attributes() {
         assert!(builder.finish(dir.path().join("failed.kref")).is_err());
     }
 }
+
+#[test]
+fn version_insensitive_lookup_checks_exact_stem_and_ambiguity() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("versions.kref");
+    let input = concat!(
+        "x\ts\tgene\t1\t2\t.\t+\t.\tID=gene.1\n",
+        "x\ts\tgene\t3\t4\t.\t+\t.\tID=gene.2\n",
+        "x\ts\tgene\t5\t6\t.\t+\t.\tID=uniq.1\n",
+        "x\ts\tgene\t7\t8\t.\t+\t.\tID=uniq.1\n",
+        "x\ts\tgene\t9\t10\t.\t+\t.\tID=uniq.extra\n",
+        "x\ts\tgene\t11\t12\t.\t+\t.\tID=uniq.extra.1\n",
+    );
+    let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    builder
+        .add_annotation(Cursor::new(input), Format::Gff3)
+        .unwrap();
+    builder.finish(&path).unwrap();
+    let db = ReferenceDb::open(path).unwrap();
+    assert_eq!(
+        db.lookup_versionless("uniq.99").unwrap(),
+        [FeatureId(2), FeatureId(3)]
+    );
+    assert!(db.lookup_versionless("uni").unwrap().is_empty());
+    assert_eq!(
+        db.lookup(Lookup::Id("gene.1"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap(),
+        FeatureId(0)
+    );
+    assert!(
+        matches!(db.lookup_versionless("gene"), Err(kira_reference::Error::AmbiguousIdentifier { matches, .. }) if matches == ["gene.1", "gene.2"])
+    );
+}
+
+#[test]
+fn normalizes_escaped_fields_and_insertion_site_boundaries() {
+    let input = "chr%20one\ts%25\tSO:0000366\t0003\t3\t.\t.\t.\tNote=a%3Bb";
+    let mut reader = Reader::new(Cursor::new(input), Format::Gff3).unwrap();
+    let Some(Entry::Feature(feature)) = reader.next_entry().unwrap() else {
+        panic!("missing feature")
+    };
+    assert_eq!(feature.contig, "chr one");
+    assert_eq!(feature.source, "s%");
+    assert_eq!(feature.interval, Interval::new(3, 3).unwrap());
+    let mut bytes = Vec::new();
+    feature.write_gff3(&mut bytes).unwrap();
+    assert_eq!(
+        bytes,
+        b"chr%20one\ts%25\tSO:0000366\t3\t3\t.\t.\t.\tNote=a%3Bb\n"
+    );
+}

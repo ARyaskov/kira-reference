@@ -305,6 +305,48 @@ impl ReferenceDb {
         Ok((start..end).map(move |index| self.lookup_sort_key(index).map(|entry| entry.3)))
     }
 
+    /// Resolve an exact identifier stem, ignoring a trailing decimal version.
+    /// Multiple records with the same ID are returned together. Distinct
+    /// stored IDs sharing the stem produce an ambiguity error.
+    pub fn lookup_versionless(&self, query: &str) -> Result<Vec<FeatureId>, Error> {
+        self.require_annotation()?;
+        let stem = identifier_stem(query);
+        let prefix = format!("{stem}.");
+        let count = table_len::<6>(self.section(LOOKUP))?;
+        let index = partition(0, count, |index| {
+            let (category, name, _, _) = self.lookup_sort_key(index)?;
+            Ok((category, name) < (0, prefix.as_str()))
+        })?;
+        let mut matches = BTreeSet::new();
+        let mut ids = Vec::new();
+        if identifier_stem(stem) == stem {
+            ids.extend(
+                self.lookup(Lookup::Id(stem))?
+                    .collect::<Result<Vec<_>, _>>()?,
+            );
+            if !ids.is_empty() {
+                matches.insert(stem);
+            }
+        }
+        for index in index..count {
+            let (category, name, _, id) = self.lookup_sort_key(index)?;
+            if category != 0 || !name.starts_with(&prefix) {
+                break;
+            }
+            if identifier_stem(name) == stem {
+                matches.insert(name);
+                ids.push(id);
+            }
+        }
+        if matches.len() > 1 {
+            return Err(Error::AmbiguousIdentifier {
+                query: query.into(),
+                matches: matches.into_iter().map(str::to_owned).collect(),
+            });
+        }
+        Ok(ids)
+    }
+
     fn coordinate(&self, index: usize) -> Result<(&str, Interval, FeatureId, u64), Error> {
         let [key, key_len, start, end, id, maximum] = row::<6>(self.section(COORDINATES), index)?;
         if id >= self.header.feature_count || maximum < end {
@@ -555,6 +597,17 @@ impl ReferenceDb {
         }
         Ok(())
     }
+}
+
+fn identifier_stem(identifier: &str) -> &str {
+    if let Some((stem, version)) = identifier.rsplit_once('.')
+        && !stem.is_empty()
+        && !version.is_empty()
+        && version.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return stem;
+    }
+    identifier
 }
 
 fn partition(

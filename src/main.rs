@@ -45,7 +45,13 @@ enum Command {
     #[command(visible_alias = "convert")]
     Normalize(AnnotationInput),
     /// Find physical records by exact biological identifier.
-    Get(IdQuery),
+    Get {
+        #[command(flatten)]
+        query: IdQuery,
+        /// Ignore a terminal decimal version. Ambiguous matches are errors.
+        #[arg(long)]
+        version_insensitive: bool,
+    },
     /// Find genomic overlaps.
     Region(RegionQuery),
     /// Find direct structural parents.
@@ -554,14 +560,17 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 }
             }
         }
-        Command::Get(command) => {
-            let db = open(&command.view.database)?;
-            emit_view(
-                output,
-                &db,
-                db.lookup(Lookup::Id(&command.id))?,
-                &command.view,
-            )?;
+        Command::Get {
+            query,
+            version_insensitive,
+        } => {
+            let db = open(&query.view.database)?;
+            if version_insensitive {
+                let ids = db.lookup_versionless(&query.id)?;
+                emit_view(output, &db, ids.into_iter().map(Ok), &query.view)?;
+            } else {
+                emit_view(output, &db, db.lookup(Lookup::Id(&query.id))?, &query.view)?;
+            }
         }
         Command::Aliases(command) => {
             let db = open(&command.view.database)?;

@@ -72,19 +72,28 @@ impl Feature {
         self.values("ID").next()
     }
 
-    /// Normalized GFF3 output for nonempty features.
+    /// Normalized GFF3, including recognized insertion-site boundaries.
     pub fn write_gff3(&self, mut output: impl std::io::Write) -> Result<(), Error> {
-        if self.interval.is_empty() {
-            return Err(invalid(
-                "empty intervals require an explicit GFF3 insertion convention",
-            ));
-        }
         let phase = match self.phase {
             None => '.',
             Some(phase @ 0..=2) => char::from(b'0' + phase),
             _ => return Err(invalid("phase must be '.', 0, 1, or 2")),
         };
-        let start = self.interval.start() + 1;
+        let start = if self.interval.is_empty() {
+            if self.interval.start() == 0 || !is_insertion_site(&self.kind) {
+                return Err(invalid(
+                    "empty intervals require a positive GFF3 insertion boundary",
+                ));
+            }
+            self.interval.start()
+        } else {
+            if self.interval.len() == 1 && is_insertion_site(&self.kind) {
+                return Err(invalid(
+                    "one-base insertion-site record would be decoded as an empty interval",
+                ));
+            }
+            self.interval.start() + 1
+        };
         write!(
             output,
             "{}\t{}\t{}\t{start}\t{}\t{}\t{}\t{}\t",
@@ -319,8 +328,8 @@ fn parse_record(line: &str, format: Format, hardware: Hardware) -> Result<Featur
     };
     let mut feature = Feature {
         contig: if gff { decode(contig)? } else { contig.into() },
-        source: source.into(),
-        kind: kind.into(),
+        source: if gff { decode(source)? } else { source.into() },
+        kind: if gff { decode(kind)? } else { kind.into() },
         interval: Interval::from_inclusive(coordinate(start)?, coordinate(end)?)?,
         score: parse_score(score)?,
         strand: Strand::parse(strand)?,
@@ -333,7 +342,7 @@ fn parse_record(line: &str, format: Format, hardware: Hardware) -> Result<Featur
         },
         attributes,
     };
-    if gff && matches!(kind, "insertion" | "insertion_site" | "SO:0000667") && start == end {
+    if gff && is_insertion_site(&feature.kind) && feature.interval.len() == 1 {
         feature.interval = Interval::new(feature.interval.end(), feature.interval.end())?;
     }
     if gff {
@@ -351,6 +360,10 @@ fn parse_record(line: &str, format: Format, hardware: Hardware) -> Result<Featur
         map_gtf_relationships(&mut feature)?;
     }
     Ok(feature)
+}
+
+fn is_insertion_site(kind: &str) -> bool {
+    matches!(kind, "insertion_site" | "SO:0000366")
 }
 
 fn parse_score(value: &str) -> Result<Option<f64>, Error> {
