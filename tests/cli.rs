@@ -145,6 +145,38 @@ fn cli_build_query_projection_and_verify() {
         stdout(path, &["explain", "indexed.kref", "--id", "g"]),
         "identifier index\n"
     );
+    assert_eq!(stdout(path, &["gene-map", "indexed.kref"]), "t\tg\n");
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "gene-map",
+                "--db",
+                "indexed.kref",
+                "--output",
+                "tx2gene.tsv"
+            ]
+        ),
+        ""
+    );
+    assert_eq!(
+        fs::read_to_string(path.join("tx2gene.tsv")).unwrap(),
+        "t\tg\n"
+    );
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "nearest",
+                "indexed.kref",
+                "--region",
+                "chr1:9-11",
+                "--type",
+                "exon"
+            ]
+        ),
+        "chr1\t12\t17\texon\t-\te2\n"
+    );
     let invalid = run(path, &["region", "indexed.kref", "--region", "chr1:0-12"]);
     assert!(!invalid.status.success());
     assert!(invalid.stdout.is_empty());

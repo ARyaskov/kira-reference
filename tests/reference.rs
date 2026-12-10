@@ -126,7 +126,7 @@ fn region_index_agrees_with_independent_brute_force_oracle() {
     builder.finish(&path).unwrap();
     let db = ReferenceDb::open(path).unwrap();
     for contig in ["", "alpha", "beta", "zeta", "zz"] {
-        for begin in 0..54 {
+        for begin in 0u64..54 {
             for width in 0..8 {
                 let end = begin + width;
                 let mut expected = oracle
@@ -146,6 +146,35 @@ fn region_index_agrees_with_independent_brute_force_oracle() {
                     expected.into_iter().map(|row| row.2).collect::<Vec<_>>(),
                     "{contig} {begin}..{end}"
                 );
+                if width > 0 {
+                    let nearest = oracle
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(id, &(name, start, stop))| {
+                            (name == contig && stop > start).then_some((
+                                start,
+                                stop,
+                                FeatureId(id as u64),
+                                begin.saturating_sub(stop).max(start.saturating_sub(end)),
+                            ))
+                        })
+                        .collect::<Vec<_>>();
+                    let minimum = nearest.iter().map(|row| row.3).min();
+                    let mut expected = nearest
+                        .into_iter()
+                        .filter(|row| Some(row.3) == minimum)
+                        .collect::<Vec<_>>();
+                    expected.sort_unstable();
+                    assert_eq!(
+                        db.nearest(contig, Interval::new(begin, end).unwrap(), None)
+                            .unwrap(),
+                        expected
+                            .into_iter()
+                            .map(|row| (row.2, row.3))
+                            .collect::<Vec<_>>(),
+                        "{contig} {begin}..{end}"
+                    );
+                }
             }
         }
     }

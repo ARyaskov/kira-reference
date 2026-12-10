@@ -389,6 +389,54 @@ impl ReferenceDb {
         )
     }
 
+    /// Find all equally nearest nonempty features. An overlap or an abutting
+    /// edge has zero gap. Results use the same coordinate order as [Self::region].
+    pub fn nearest(
+        &self,
+        contig: &str,
+        interval: Interval,
+        kind: Option<&str>,
+    ) -> Result<Vec<(FeatureId, u64)>, Error> {
+        self.require_annotation()?;
+        if interval.is_empty() {
+            return Err(invalid("nearest query requires a nonempty interval"));
+        }
+        let count = table_len::<6>(self.section(COORDINATES))?;
+        let low = partition(0, count, |index| Ok(self.coordinate(index)?.0 < contig))?;
+        let high = partition(low, count, |index| Ok(self.coordinate(index)?.0 == contig))?;
+        let middle = partition(low, high, |index| {
+            Ok(self.coordinate(index)?.1.start() < interval.start())
+        })?;
+        let mut best = u64::MAX;
+        let mut nearest = Vec::new();
+        for index in (low..middle).rev() {
+            let (_, position, id, maximum_end) = self.coordinate(index)?;
+            if interval.start().saturating_sub(maximum_end) > best {
+                break;
+            }
+            if !position.is_empty() && (kind.is_none() || Some(self.feature(id)?.kind) == kind) {
+                update_nearest(
+                    &mut nearest,
+                    &mut best,
+                    id,
+                    interval.start().saturating_sub(position.end()),
+                );
+            }
+        }
+        nearest.reverse();
+        for index in middle..high {
+            let (_, position, id, _) = self.coordinate(index)?;
+            let gap = position.start().saturating_sub(interval.end());
+            if gap > best {
+                break;
+            }
+            if !position.is_empty() && (kind.is_none() || Some(self.feature(id)?.kind) == kind) {
+                update_nearest(&mut nearest, &mut best, id, gap);
+            }
+        }
+        Ok(nearest)
+    }
+
     pub fn parents(
         &self,
         feature: FeatureId,
@@ -596,6 +644,16 @@ impl ReferenceDb {
             last_coordinate = Some(key);
         }
         Ok(())
+    }
+}
+
+fn update_nearest(nearest: &mut Vec<(FeatureId, u64)>, best: &mut u64, id: FeatureId, gap: u64) {
+    if gap < *best {
+        nearest.clear();
+        *best = gap;
+    }
+    if gap == *best {
+        nearest.push((id, gap));
     }
 }
 

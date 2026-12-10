@@ -54,6 +54,8 @@ enum Command {
     },
     /// Find genomic overlaps.
     Region(RegionQuery),
+    /// Find all features tied for the smallest genomic gap.
+    Nearest(RegionQuery),
     /// Find direct structural parents.
     Parents(IdQuery),
     /// Find direct structural children.
@@ -77,6 +79,13 @@ enum Command {
     Explain(Query),
     /// Count feature records by type.
     Stats(Database),
+    /// Emit transcript and gene biological IDs as two tab-separated columns.
+    GeneMap {
+        #[command(flatten)]
+        database: Database,
+        #[arg(long, visible_alias = "out")]
+        output: Option<PathBuf>,
+    },
     /// Retrieve a contiguous reference interval as FASTA.
     Sequence(Sequence),
     /// Build a standard five-column index for a regular plain FASTA.
@@ -487,6 +496,58 @@ fn run_query(output: &mut dyn Write, db: &ReferenceDb, query: Query) -> Result<(
     Ok(())
 }
 
+fn is_gene(kind: &str) -> bool {
+    matches!(kind, "gene" | "SO:0000704")
+}
+
+fn is_transcript(kind: &str) -> bool {
+    matches!(kind, "transcript" | "mRNA" | "SO:0000673" | "SO:0000234")
+}
+
+fn gene_map(output: &mut dyn Write, db: &ReferenceDb) -> Result<(), Error> {
+    let mut pairs = BTreeSet::new();
+    for row in db.features()? {
+        let feature = db.feature(row)?;
+        if !is_transcript(feature.kind) {
+            continue;
+        }
+        let transcript = feature.values("ID").next().transpose()?.ok_or_else(|| {
+            error(format!(
+                "transcript row {} has no biological identifier",
+                row.0
+            ))
+        })?;
+        let mut found = false;
+        for parent in db.parents(row)? {
+            let parent = db.feature(parent?)?;
+            if is_gene(parent.kind) {
+                let gene = parent
+                    .values("ID")
+                    .next()
+                    .transpose()?
+                    .ok_or_else(|| error("gene has no biological identifier"))?;
+                if [transcript, gene]
+                    .iter()
+                    .any(|value| value.contains(['\t', '\n', '\r']))
+                {
+                    return Err(error("gene map identifiers must fit in one TSV field"));
+                }
+                found = true;
+                pairs.insert((transcript, gene));
+            }
+        }
+        if !found {
+            return Err(error(format!(
+                "transcript {transcript} has no direct gene parent"
+            )));
+        }
+    }
+    for (transcript, gene) in pairs {
+        writeln!(output, "{transcript}\t{gene}")?;
+    }
+    Ok(())
+}
+
 fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
     Hardware::detect()?;
     let open = |database: &Database| {
@@ -586,6 +647,17 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             let (contig, interval) = parse_region(&command.region)?;
             emit_view(output, &db, db.region(contig, interval)?, &command.view)?;
         }
+        Command::Nearest(command) => {
+            let db = open(&command.view.database)?;
+            let (contig, interval) = parse_region(&command.region)?;
+            let ids = db.nearest(contig, interval, command.view.kind.as_deref())?;
+            emit_view(
+                output,
+                &db,
+                ids.into_iter().map(|(id, _)| Ok(id)),
+                &command.view,
+            )?;
+        }
         Command::Parents(command) => relationship(
             output,
             &open(&command.view.database)?,
@@ -621,8 +693,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         Command::Genes(view) => {
             let db = open(&view.database)?;
             emit(output, &db, db.features()?.map(Ok), view.format, |record| {
-                matches!(record.kind, "gene" | "SO:0000704")
-                    && view.kind.as_deref().is_none_or(|kind| record.kind == kind)
+                is_gene(record.kind) && view.kind.as_deref().is_none_or(|kind| record.kind == kind)
             })?;
         }
         Command::Transcripts(view) => {
@@ -656,6 +727,17 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 })
             )?;
         }
+        Command::GeneMap {
+            database,
+            output: destination,
+        } => {
+            let db = open(&database)?;
+            if let Some(path) = destination.filter(|path| path != Path::new("-")) {
+                write_new_file(&path, |writer| gene_map(writer, &db))?;
+            } else {
+                gene_map(output, &db)?;
+            }
+        }
         Command::Sequence(command) => {
             let db = open(&command.database)?;
             let (contig, interval) = parse_region(&command.region)?;
@@ -681,20 +763,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         }
         Command::Index { fasta, output } => {
             let index = FastaIndex::build(BufReader::new(File::open(fasta)?))?;
-            let parent = output
-                .parent()
-                .filter(|path| !path.as_os_str().is_empty())
-                .unwrap_or(Path::new("."));
-            let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
-            {
-                let mut writer = BufWriter::new(temporary.as_file_mut());
-                index.write(&mut writer)?;
-                writer.flush()?;
-            }
-            temporary.as_file().sync_all()?;
-            temporary
-                .persist_noclobber(output)
-                .map_err(|error| Error::Io(error.error))?;
+            write_new_file(&output, |writer| index.write(writer))?;
         }
         Command::Faidx { fasta, fai, region } => {
             let (contig, interval) = parse_region(&region)?;
@@ -777,6 +846,27 @@ fn relationship(
         }
     }
     emit_view(output, db, results.into_iter().map(Ok), &command.view)
+}
+
+fn write_new_file(
+    path: &Path,
+    write: impl FnOnce(&mut dyn Write) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    {
+        let mut writer = BufWriter::new(temporary.as_file_mut());
+        write(&mut writer)?;
+        writer.flush()?;
+    }
+    temporary.as_file().sync_all()?;
+    temporary
+        .persist_noclobber(path)
+        .map_err(|error| Error::Io(error.error))?;
+    Ok(())
 }
 
 struct FastaLines<'a> {
