@@ -1,0 +1,83 @@
+{
+  "assembly": "synthetic",
+  "backend": "avx2",
+  "cpu": "12th Gen Intel(R) Core(TM) i7-12700",
+  "database_bytes": {
+    "gffutils": 16678912,
+    "kira": 34589272
+  },
+  "dataset": "synthetic uniformly spaced annotation",
+  "features": 100000,
+  "gffutils": "0.13",
+  "kira_reference": "kira-reference 0.1.0",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "threads": 1,
+  "workloads": {
+    "build": {
+      "gffutils": {
+        "median_ms": 1274.068,
+        "peak_rss_kib": 53460,
+        "runs": 1
+      },
+      "kira": {
+        "median_ms": 253.231,
+        "peak_rss_kib": 56840,
+        "runs": 1
+      }
+    },
+    "in_process_id": {
+      "gffutils": {
+        "median_ms": 206.877,
+        "ns_per_query": 11869.8,
+        "peak_rss_kib": 30168,
+        "runs": 1
+      },
+      "kira": {
+        "mapped_open_ns": 54159,
+        "median_ms": 13.286,
+        "ns_per_query": 1080.2,
+        "peak_rss_kib": 3176,
+        "runs": 1
+      },
+      "verified": true
+    },
+    "warm_id_process": {
+      "gffutils": {
+        "median_ms": 74.577,
+        "peak_rss_kib": 30360,
+        "runs": 7
+      },
+      "kira": {
+        "median_ms": 1.694,
+        "peak_rss_kib": 4392,
+        "runs": 7
+      },
+      "verified": true
+    },
+    "warm_open_process": {
+      "gffutils": {
+        "median_ms": 72.3,
+        "peak_rss_kib": 30308,
+        "runs": 7
+      },
+      "kira_header": {
+        "median_ms": 1.582,
+        "peak_rss_kib": 3560,
+        "runs": 7
+      }
+    },
+    "warm_region_process": {
+      "gffutils": {
+        "median_ms": 88.498,
+        "peak_rss_kib": 37616,
+        "runs": 7
+      },
+      "kira": {
+        "median_ms": 1.806,
+        "peak_rss_kib": 4000,
+        "runs": 7
+      },
+      "verified": true
+    }
+  }
+}

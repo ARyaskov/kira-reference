@@ -1,0 +1,39 @@
+name: Benchmarks
+
+on:
+  schedule:
+    - cron: '43 7 * * 3'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  indexed:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m venv "$RUNNER_TEMP/benchmarks"
+      - run: '"$RUNNER_TEMP/benchmarks/bin/pip" install "gffutils==0.14"'
+      - run: cargo build --release --locked
+      - run: cargo bench --bench indexed --no-run --locked --message-format=json > bench-build.jsonl
+      - name: Measure indexed workloads
+        run: |
+          benchmark="$(python3 - <<'PY'
+          import json
+          with open("bench-build.jsonl") as stream:
+              for line in stream:
+                  event = json.loads(line)
+                  if event.get("target", {}).get("name") == "indexed" and event.get("executable"):
+                      print(event["executable"])
+          PY
+          )"
+          test -x "$benchmark"
+          "$RUNNER_TEMP/benchmarks/bin/python" benchmarks/reference.py target/release/kira-reference --in-process "$benchmark" --gffutils-version 0.14 > benchmark.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: indexed-measurement
+          path: benchmark.json
+          if-no-files-found: error

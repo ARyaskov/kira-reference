@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "formats": {
+    "gff3": "normalized UTF-8 annotations with embedded FASTA on build",
+    "gtf": "quoted attributes and deterministic gene and transcript inference on build",
+    "bed": "BED3 through BED6 input and BED3 query output",
+    "fasta": "sequential plain, gzip, or BGZF with contiguous KREF access",
+    "fai": "five-column indexes for a regular plain FASTA",
+    "kref": "immutable format version 1",
+    "jsonl": "structured query output",
+    "tsv": "six-column query output"
+  },
+  "references": {
+    "gffutils": {
+      "locally_tested_versions": ["0.13", "0.14"],
+      "ci_version": "0.14",
+      "check": "tests/gffutils_compat.py",
+      "scope": "ten GFF3 cases compared as sets of biological identifiers",
+      "byte_compatibility": false
+    },
+    "pyfaidx": {"locally_tested_version": "0.9.4", "scope": "byte-identical plain FASTA index and three spans"},
+    "gffread": {"reference_version": "0.12.9", "differential_status": "not_run"},
+    "AGAT": {"reference_version": "1.7.0", "differential_status": "not_run"},
+    "GFFx": {"differential_status": "not_run"}
+  },
+  "unsupported_formats": ["GFF2", "BED7-BED12", "genePred", "refFlat", "BGZF GZI", "gffutils SQLite"]
+}

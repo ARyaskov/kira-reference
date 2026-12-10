@@ -1,0 +1,29 @@
+{% set version = "0.1.0" %}
+
+package:
+  name: kira-reference
+  version: {{ version }}
+
+source:
+  path: ../..
+
+build:
+  number: 0
+  skip: true  # [win]
+  script: |
+    cargo install --path . --locked --root "$PREFIX"
+
+requirements:
+  build:
+    - {{ compiler('c') }}
+    - rust =1.100.1
+
+test:
+  commands:
+    - kira-reference --version
+
+about:
+  home: https://github.com/ARyaskov/kira-reference
+  license: MIT
+  license_file: LICENSE
+  summary: Immutable genomic reference and annotation queries
