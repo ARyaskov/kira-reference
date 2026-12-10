@@ -1,0 +1,610 @@
+use crate::{
+    Error, Hardware, Interval,
+    annotation::{Attribute, Entry, Feature, Format, Reader, Strand, read_line},
+    invalid,
+    storage::*,
+};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    fs::File,
+    io::{self, BufRead, BufWriter, Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
+};
+
+/// Build options for an immutable reference generation.
+#[derive(Clone, Debug)]
+pub struct BuildOptions {
+    pub assembly: String,
+    /// Soft limit for builder-owned annotation data and index staging.
+    pub memory_limit: usize,
+    pub temp_dir: Option<PathBuf>,
+}
+
+impl Default for BuildOptions {
+    fn default() -> Self {
+        Self {
+            assembly: String::new(),
+            memory_limit: 1024 * 1024 * 1024,
+            temp_dir: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Contig {
+    name: [u64; 2],
+    sequence_start: u64,
+    sequence_len: Option<u64>,
+    annotation_end: u64,
+    declared_region: Option<Interval>,
+}
+
+#[derive(Default)]
+struct Pool {
+    bytes: Vec<u8>,
+    offsets: HashMap<String, [u64; 2]>,
+}
+
+impl Pool {
+    fn intern(&mut self, text: &str) -> [u64; 2] {
+        if let Some(offsets) = self.offsets.get(text) {
+            return *offsets;
+        }
+        let location = [self.bytes.len() as u64, text.len() as u64];
+        self.bytes.extend_from_slice(text.as_bytes());
+        self.offsets.insert(text.into(), location);
+        location
+    }
+
+    fn get(&self, [offset, len]: [u64; 2]) -> &str {
+        std::str::from_utf8(&self.bytes[offset as usize..(offset + len) as usize]).unwrap()
+    }
+}
+
+#[derive(Clone)]
+struct Inference {
+    contig: String,
+    interval: Interval,
+    strand: Strand,
+    gene_parent: Option<String>,
+}
+
+type LookupKey = (u64, [u64; 2], [u64; 2]);
+
+/// Build a reference from sequential readers. Sequences are spooled to a
+/// temporary file. Annotation rows and index construction state remain in RAM.
+pub struct ReferenceBuilder {
+    options: BuildOptions,
+    hardware: Hardware,
+    pool: Pool,
+    contigs: BTreeMap<String, Contig>,
+    records: Vec<[u64; 13]>,
+    attributes: Vec<[u64; 5]>,
+    lookup: Vec<[u64; 6]>,
+    names: HashMap<[u64; 2], Vec<u64>>,
+    parent_names: Vec<(u64, [u64; 2])>,
+    inferred: BTreeMap<(String, bool), Inference>,
+    comments: Vec<[u64; 2]>,
+    sequence_file: BufWriter<File>,
+    sequence_length: u64,
+    flags: u32,
+    annotation_cost: usize,
+    failed: bool,
+}
+
+impl ReferenceBuilder {
+    pub fn new(options: BuildOptions) -> Result<Self, Error> {
+        let hardware = Hardware::detect()?;
+        let sequence_file = if let Some(directory) = &options.temp_dir {
+            tempfile::tempfile_in(directory)?
+        } else {
+            tempfile::tempfile()?
+        };
+        Ok(Self {
+            options,
+            hardware,
+            pool: Pool::default(),
+            contigs: BTreeMap::new(),
+            records: Vec::new(),
+            attributes: Vec::new(),
+            lookup: Vec::new(),
+            names: HashMap::new(),
+            parent_names: Vec::new(),
+            inferred: BTreeMap::new(),
+            comments: Vec::new(),
+            sequence_file: BufWriter::with_capacity(128 * 1024, sequence_file),
+            sequence_length: 0,
+            flags: 0,
+            annotation_cost: 0,
+            failed: false,
+        })
+    }
+
+    fn charge(&mut self, bytes: usize) -> Result<(), Error> {
+        self.annotation_cost = self.annotation_cost.saturating_add(bytes);
+        if self.annotation_cost > self.options.memory_limit {
+            return Err(invalid(format!(
+                "annotation construction exceeds the {}-byte staging budget",
+                self.options.memory_limit
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn add_annotation(&mut self, input: impl BufRead, format: Format) -> Result<(), Error> {
+        let result = self.read_annotation(input, format);
+        self.failed |= result.is_err();
+        result
+    }
+
+    fn read_annotation(&mut self, input: impl BufRead, format: Format) -> Result<(), Error> {
+        self.flags |= 1;
+        let mut reader = Reader::new(input, format)?;
+        while let Some(entry) = reader.next_entry()? {
+            match entry {
+                Entry::Feature(feature) => {
+                    if format == Format::Gtf {
+                        self.record_gtf_inference(&feature)?;
+                    }
+                    self.push_feature(&feature)?;
+                }
+                Entry::Comment(text) | Entry::Directive(text) => {
+                    if format == Format::Gff3
+                        && let Some(args) = text.strip_prefix("##sequence-region ")
+                    {
+                        self.record_region(args)?;
+                    }
+                    self.charge(text.len().saturating_mul(4).saturating_add(64))?;
+                    self.comments.push(self.pool.intern(&text));
+                    if text == "##FASTA" && format == Format::Gff3 {
+                        self.read_fasta(reader.into_inner())?;
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn record_region(&mut self, args: &str) -> Result<(), Error> {
+        let mut fields = args.split_ascii_whitespace();
+        let name = crate::annotation::decode(
+            fields
+                .next()
+                .ok_or_else(|| invalid("missing sequence-region contig"))?,
+        )?;
+        let start = fields
+            .next()
+            .and_then(|value| value.parse().ok())
+            .ok_or_else(|| invalid("invalid sequence-region start"))?;
+        let end = fields
+            .next()
+            .and_then(|value| value.parse().ok())
+            .ok_or_else(|| invalid("invalid sequence-region end"))?;
+        if fields.next().is_some() {
+            return Err(invalid("invalid sequence-region directive"));
+        }
+        let region = Interval::from_inclusive(start, end)?;
+        let contig = self.contig(&name);
+        if contig
+            .declared_region
+            .is_some_and(|previous| previous != region)
+        {
+            return Err(invalid(format!(
+                "conflicting sequence-region declarations for {name}"
+            )));
+        }
+        contig.declared_region = Some(region);
+        Ok(())
+    }
+
+    fn record_gtf_inference(&mut self, feature: &Feature) -> Result<(), Error> {
+        let gene = feature.values("gene_id").next();
+        let transcript = feature.values("transcript_id").next();
+        for (id, is_transcript) in [(gene, false), (transcript, true)] {
+            let Some(id) = id else { continue };
+            let parent = if is_transcript { gene } else { None };
+            let entry = self
+                .inferred
+                .entry((id.into(), is_transcript))
+                .or_insert_with(|| Inference {
+                    contig: feature.contig.clone(),
+                    interval: feature.interval,
+                    strand: feature.strand,
+                    gene_parent: parent.map(str::to_owned),
+                });
+            if entry.contig != feature.contig || entry.strand != feature.strand {
+                return Err(invalid(format!("inconsistent GTF locus for {id}")));
+            }
+            if let Some(parent) = parent {
+                if entry
+                    .gene_parent
+                    .as_deref()
+                    .is_some_and(|current| current != parent)
+                {
+                    return Err(invalid(format!(
+                        "conflicting GTF gene assignments for {id}"
+                    )));
+                }
+                entry.gene_parent.get_or_insert_with(|| parent.into());
+            }
+            entry.interval = Interval::new(
+                entry.interval.start().min(feature.interval.start()),
+                entry.interval.end().max(feature.interval.end()),
+            )?;
+        }
+        Ok(())
+    }
+
+    fn finish_gtf_inference(&mut self) -> Result<(), Error> {
+        for ((id, is_transcript), entry) in std::mem::take(&mut self.inferred) {
+            let kind = if is_transcript { "transcript" } else { "gene" };
+            if let Some(rows) = self
+                .pool
+                .offsets
+                .get(id.as_str())
+                .and_then(|id| self.names.get(id))
+            {
+                let row = self.records[rows[0] as usize];
+                let actual_kind = self.pool.get([row[4], row[5]]);
+                if actual_kind != kind && !(is_transcript && actual_kind == "mRNA") {
+                    return Err(invalid(format!(
+                        "GTF identifier {id} is used for incompatible feature types"
+                    )));
+                }
+                continue;
+            }
+            let mut attributes = vec![Attribute {
+                key: "ID".into(),
+                values: vec![id.clone()],
+            }];
+            let id_key = if is_transcript {
+                "transcript_id"
+            } else {
+                "gene_id"
+            };
+            attributes.push(Attribute {
+                key: id_key.into(),
+                values: vec![id],
+            });
+            if let Some(parent) = entry.gene_parent {
+                attributes.push(Attribute {
+                    key: "Parent".into(),
+                    values: vec![parent.clone()],
+                });
+                attributes.push(Attribute {
+                    key: "gene_id".into(),
+                    values: vec![parent],
+                });
+            }
+            self.push_feature(&Feature {
+                contig: entry.contig,
+                interval: entry.interval,
+                source: "kira-reference".into(),
+                kind: kind.into(),
+                strand: entry.strand,
+                phase: None,
+                score: None,
+                attributes,
+            })?;
+        }
+        Ok(())
+    }
+
+    fn contig(&mut self, name: &str) -> &mut Contig {
+        self.contigs.entry(name.into()).or_insert_with(|| Contig {
+            name: self.pool.intern(name),
+            ..Contig::default()
+        })
+    }
+
+    fn push_feature(&mut self, feature: &Feature) -> Result<(), Error> {
+        let text_bytes = feature.attributes.iter().fold(
+            feature.contig.len() + feature.kind.len() + feature.source.len(),
+            |total, attribute| {
+                attribute
+                    .values
+                    .iter()
+                    .fold(total + attribute.key.len(), |total, value| {
+                        total.saturating_add(value.len()).saturating_add(144)
+                    })
+            },
+        );
+        self.charge(text_bytes.saturating_mul(4).saturating_add(448))?;
+        let contig = self.contig(&feature.contig);
+        contig.annotation_end = contig.annotation_end.max(feature.interval.end());
+        let [contig_offset, contig_len] = contig.name;
+        let [source_offset, source_len] = self.pool.intern(&feature.source);
+        let kind = self.pool.intern(&feature.kind);
+        let record = self.records.len() as u64;
+        self.index((1, kind, [0, 0]), record);
+        let attr_start = self.attributes.len() as u64;
+        for (group, attribute) in feature.attributes.iter().enumerate() {
+            let key = self.pool.intern(&attribute.key);
+            for value in &attribute.values {
+                let val = self.pool.intern(value);
+                self.attributes
+                    .push([key[0], key[1], val[0], val[1], group as u64]);
+                self.index((2, key, val), record);
+                match attribute.key.as_str() {
+                    "ID" => {
+                        self.index((0, val, [0, 0]), record);
+                        self.names.entry(val).or_default().push(record);
+                    }
+                    "Alias" | "Name" | "Dbxref" | "gene_name" | "transcript_name"
+                    | "protein_id" => {
+                        self.index((3, val, [0, 0]), record);
+                    }
+                    "Parent" => self.parent_names.push((record, val)),
+                    _ => {}
+                }
+            }
+        }
+        let phase = feature.phase.map_or(3, u64::from);
+        let strand = feature.strand.symbol() as u64;
+        self.records.push([
+            contig_offset,
+            contig_len,
+            source_offset,
+            source_len,
+            kind[0],
+            kind[1],
+            feature.interval.start(),
+            feature.interval.end(),
+            strand,
+            phase,
+            feature.score.map_or(u64::MAX, f64::to_bits),
+            attr_start,
+            self.attributes.len() as u64 - attr_start,
+        ]);
+        Ok(())
+    }
+
+    fn index(&mut self, (category, key, value): LookupKey, record: u64) {
+        self.lookup
+            .push([category, key[0], key[1], value[0], value[1], record]);
+    }
+
+    pub fn add_fasta(&mut self, input: impl BufRead) -> Result<(), Error> {
+        let result = self.read_fasta(input);
+        self.failed |= result.is_err();
+        result
+    }
+
+    fn read_fasta(&mut self, mut input: impl BufRead) -> Result<(), Error> {
+        self.flags |= 2;
+        let mut line = Vec::new();
+        let mut name: Option<String> = None;
+        let mut start = self.sequence_length;
+        while read_line(&mut input, &mut line, 16 * 1024 * 1024, self.hardware)? {
+            if let Some(header) = line.strip_prefix(b">") {
+                if let Some(previous) = &name {
+                    self.contigs.get_mut(previous).unwrap().sequence_len =
+                        Some(self.sequence_length - start);
+                }
+                let header = std::str::from_utf8(header)
+                    .map_err(|_| invalid("FASTA header must be UTF-8"))?;
+                let id = header
+                    .split_ascii_whitespace()
+                    .next()
+                    .ok_or_else(|| invalid("missing FASTA identifier"))?;
+                start = self.sequence_length;
+                self.charge(id.len().saturating_mul(5).saturating_add(160))?;
+                let contig = self.contig(id);
+                if contig.sequence_len.is_some() {
+                    return Err(invalid(format!("duplicate FASTA identifier {id}")));
+                }
+                contig.sequence_start = start;
+                name = Some(id.into());
+            } else if !line.is_empty() {
+                if name.is_none() {
+                    return Err(invalid("FASTA sequence precedes its header"));
+                }
+                if !line
+                    .iter()
+                    .all(|byte| byte.is_ascii_alphabetic() || b"*-.".contains(byte))
+                {
+                    return Err(invalid("invalid FASTA sequence character"));
+                }
+                self.sequence_file.write_all(&line)?;
+                self.sequence_length = self
+                    .sequence_length
+                    .checked_add(line.len() as u64)
+                    .ok_or_else(|| invalid("FASTA storage length exceeds 64 bits"))?;
+            }
+            line.clear();
+        }
+        let name = name.ok_or_else(|| invalid("FASTA input contains no records"))?;
+        self.contigs.get_mut(&name).unwrap().sequence_len = Some(self.sequence_length - start);
+        Ok(())
+    }
+
+    fn graph(&mut self) -> Result<Vec<[u64; 3]>, Error> {
+        for (name, rows) in &self.names {
+            let first = self.records[rows[0] as usize];
+            let mut coordinates = BTreeSet::new();
+            for &row in rows {
+                let row = self.records[row as usize];
+                if row[..2] != first[..2]
+                    || row[4..6] != first[4..6]
+                    || row[8] != first[8]
+                    || !coordinates.insert((row[6], row[7]))
+                {
+                    return Err(invalid(format!(
+                        "duplicate or conflicting ID {}",
+                        self.pool.get(*name)
+                    )));
+                }
+            }
+        }
+        let mut edges = Vec::new();
+        for (child, name) in std::mem::take(&mut self.parent_names) {
+            let count = self
+                .names
+                .get(&name)
+                .ok_or_else(|| invalid(format!("missing parent {}", self.pool.get(name))))?
+                .len();
+            self.charge(count.saturating_mul(128))?;
+            for &parent in &self.names[&name] {
+                edges.push([0, child, parent]);
+                edges.push([1, parent, child]);
+            }
+        }
+        edges.sort_unstable();
+        edges.dedup();
+        let mut degree = vec![0usize; self.records.len()];
+        for &[direction, _, child] in &edges {
+            if direction == 1 {
+                degree[child as usize] += 1;
+            }
+        }
+        let mut ready: Vec<_> = degree
+            .iter()
+            .enumerate()
+            .filter_map(|(row, &count)| (count == 0).then_some(row))
+            .collect();
+        let mut visited = 0;
+        while let Some(parent) = ready.pop() {
+            visited += 1;
+            let start = edges.partition_point(|edge| (edge[0], edge[1]) < (1, parent as u64));
+            for &[_, owner, child] in &edges[start..] {
+                if owner != parent as u64 {
+                    break;
+                }
+                degree[child as usize] -= 1;
+                if degree[child as usize] == 0 {
+                    ready.push(child as usize);
+                }
+            }
+        }
+        if visited != self.records.len() {
+            return Err(invalid("cycle in structural Parent relationships"));
+        }
+        Ok(edges)
+    }
+
+    fn coordinate_index(&self) -> Vec<[u64; 6]> {
+        let mut index: Vec<_> = self
+            .records
+            .iter()
+            .enumerate()
+            .map(|(id, row)| [row[0], row[1], row[6], row[7], id as u64, 0])
+            .collect();
+        index.sort_unstable_by(|left, right| {
+            self.pool
+                .get([left[0], left[1]])
+                .cmp(self.pool.get([right[0], right[1]]))
+                .then(left[2..5].cmp(&right[2..5]))
+        });
+        let mut contig = None;
+        let mut maximum = 0;
+        for row in &mut index {
+            let key = [row[0], row[1]];
+            if contig != Some(key) {
+                contig = Some(key);
+                maximum = 0;
+            }
+            maximum = maximum.max(row[3]);
+            row[5] = maximum;
+        }
+        index
+    }
+
+    /// Publish a new reference atomically. An existing destination is preserved.
+    pub fn finish(mut self, destination: impl AsRef<Path>) -> Result<(), Error> {
+        if self.failed || self.flags == 0 {
+            return Err(invalid(
+                "build requires successful annotation or FASTA input",
+            ));
+        }
+        self.finish_gtf_inference()?;
+        let mut contigs = Vec::with_capacity(self.contigs.len());
+        let metadata = self.pool.intern(&self.options.assembly);
+        for (name, contig) in &self.contigs {
+            let len = contig.sequence_len.unwrap_or(u64::MAX);
+            if self.flags == 3 && contig.annotation_end > 0 && contig.sequence_len.is_none() {
+                return Err(invalid(format!(
+                    "annotation contig {name} is absent from FASTA"
+                )));
+            }
+            if contig.annotation_end > len
+                || contig
+                    .declared_region
+                    .is_some_and(|region| region.end() > len)
+            {
+                return Err(invalid(format!(
+                    "annotation coordinates exceed FASTA length for {name}"
+                )));
+            }
+            contigs.push([contig.name[0], contig.name[1], contig.sequence_start, len]);
+        }
+        for row in &self.records {
+            let name = self.pool.get([row[0], row[1]]);
+            if self.contigs[name]
+                .declared_region
+                .is_some_and(|region| row[6] < region.start() || row[7] > region.end())
+            {
+                return Err(invalid(format!(
+                    "feature outside declared sequence-region for {name}"
+                )));
+            }
+        }
+        let graph = self.graph()?;
+        let coordinates = self.coordinate_index();
+        self.lookup.sort_unstable_by(|left, right| {
+            let key = |row: &[u64; 6]| {
+                (
+                    row[0],
+                    self.pool.get([row[1], row[2]]),
+                    self.pool.get([row[3], row[4]]),
+                    row[5],
+                )
+            };
+            key(left).cmp(&key(right))
+        });
+        self.lookup.dedup();
+        let destination = destination.as_ref();
+        let directory = destination
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let mut temp = tempfile::NamedTempFile::new_in(directory)?;
+        {
+            let mut output = BufWriter::with_capacity(128 * 1024, temp.as_file_mut());
+            output.write_all(&[0; HEADER_SIZE])?;
+            let mut offset = HEADER_SIZE as u64;
+            let mut directory = Directory::default();
+            for (index, section) in directory.iter_mut().enumerate() {
+                let padding = (8 - offset % 8) % 8;
+                output.write_all(&[0; 7][..padding as usize])?;
+                offset += padding;
+                let mut buffer = SectionWriter::new(&mut output);
+                match index {
+                    STRINGS => buffer.write_all(&self.pool.bytes)?,
+                    FEATURES => write_table(&mut buffer, &self.records)?,
+                    ATTRIBUTES => write_table(&mut buffer, &self.attributes)?,
+                    LOOKUP => write_table(&mut buffer, &self.lookup)?,
+                    COORDINATES => write_table(&mut buffer, &coordinates)?,
+                    GRAPH => write_table(&mut buffer, &graph)?,
+                    CONTIGS => write_table(&mut buffer, &contigs)?,
+                    SEQUENCES => {
+                        self.sequence_file.seek(SeekFrom::Start(0))?;
+                        io::copy(self.sequence_file.get_mut(), &mut buffer)?;
+                    }
+                    METADATA => write_table(&mut buffer, &[metadata])?,
+                    COMMENTS => write_table(&mut buffer, &self.comments)?,
+                    _ => unreachable!(),
+                }
+                *section = buffer.finish(offset);
+                offset += section.length;
+            }
+            output.seek(SeekFrom::Start(0))?;
+            output.write_all(&encode_header(directory, self.flags, offset))?;
+            output.flush()?;
+        }
+        temp.as_file().sync_all()?;
+        temp.persist_noclobber(destination)
+            .map_err(|error| Error::Io(error.error))?;
+        Ok(())
+    }
+}
