@@ -112,3 +112,5 @@ mod storage;
 
 pub use builder::{BuildOptions, ReferenceBuilder};
 pub use db::{FeatureId, FeatureRef, Lookup, ReferenceDb, ReferenceHeader};
+
+pub mod projection;

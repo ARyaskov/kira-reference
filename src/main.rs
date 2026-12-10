@@ -1,0 +1,723 @@
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use kira_reference::{
+    BuildOptions, Error, FeatureId, FeatureRef, Hardware, Interval, Lookup, ReferenceBuilder,
+    ReferenceDb,
+    annotation::{Entry, Format, Reader},
+    input,
+    projection::TranscriptProjection,
+};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ffi::OsStr,
+    io::{self, BufRead, BufWriter, Write},
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
+
+#[derive(Parser)]
+#[command(version, about, arg_required_else_help = true)]
+struct Cli {
+    /// Use file-backed mapping only when the database cannot change during the command.
+    #[arg(long, global = true)]
+    mmap_immutable: bool,
+    /// Builder staging or snapshot allocation budget in bytes.
+    #[arg(long, global = true, default_value_t = 1_073_741_824)]
+    memory_limit: usize,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Build a new indexed reference from annotations, FASTA, or both.
+    Build(Build),
+    /// Build an annotation-only reference.
+    Create(Create),
+    /// Read metadata from the database header.
+    Inspect(Database),
+    /// Check an existing database's checksums and index structure.
+    Verify(Database),
+    /// Parse annotations and validate their structural relationships.
+    Validate(AnnotationInput),
+    /// Stream normalized GFF3 from plain or compressed annotations.
+    #[command(visible_alias = "convert")]
+    Normalize(AnnotationInput),
+    /// Find physical records by exact biological identifier.
+    Get(IdQuery),
+    /// Find genomic overlaps.
+    Region(RegionQuery),
+    /// Find direct structural parents.
+    Parents(IdQuery),
+    /// Find direct structural children.
+    Children(IdQuery),
+    /// Traverse all structural ancestors.
+    Ancestors(IdQuery),
+    /// Traverse all structural descendants.
+    Descendants(IdQuery),
+    /// Find records by exact alias.
+    Aliases(IdQuery),
+    /// Enumerate feature records.
+    #[command(visible_alias = "export")]
+    Features(View),
+    /// Enumerate gene records.
+    Genes(View),
+    /// Enumerate transcript and mRNA records.
+    Transcripts(View),
+    /// Query with an optional identifier, region, type, and exact attribute filter.
+    Query(Query),
+    /// Explain which index a query will use.
+    Explain(Query),
+    /// Count feature records by type.
+    Stats(Database),
+    /// Retrieve a contiguous reference interval as FASTA.
+    Sequence(Sequence),
+    /// Project an interval through a transcript's annotated exons.
+    Project(Project),
+}
+
+#[derive(Args)]
+struct Build {
+    #[arg(long)]
+    annotation: Vec<PathBuf>,
+    #[arg(long)]
+    fasta: Vec<PathBuf>,
+    #[arg(long, value_enum)]
+    input_format: Option<InputFormat>,
+    #[arg(long, default_value = "")]
+    assembly: String,
+    #[arg(long, visible_alias = "output")]
+    out: PathBuf,
+    #[arg(long)]
+    tmp_dir: Option<PathBuf>,
+}
+
+#[derive(Args)]
+struct Create {
+    #[command(flatten)]
+    input: AnnotationInput,
+    #[arg(long, visible_alias = "out")]
+    output: PathBuf,
+}
+
+#[derive(Args)]
+struct AnnotationInput {
+    annotation: PathBuf,
+    #[arg(long, value_enum)]
+    input_format: Option<InputFormat>,
+}
+
+#[derive(Args)]
+struct Database {
+    #[arg(index = 1, required_unless_present = "db", conflicts_with = "db")]
+    database: Option<PathBuf>,
+    #[arg(long, value_name = "PATH")]
+    db: Option<PathBuf>,
+}
+
+impl Database {
+    fn path(&self) -> &Path {
+        self.database
+            .as_deref()
+            .or(self.db.as_deref())
+            .expect("clap requires a database path")
+    }
+}
+
+#[derive(Args)]
+struct View {
+    #[command(flatten)]
+    database: Database,
+    #[arg(long = "type")]
+    kind: Option<String>,
+    #[arg(long, value_enum, default_value = "tsv")]
+    format: OutputFormat,
+}
+
+#[derive(Args)]
+struct IdQuery {
+    #[command(flatten)]
+    view: View,
+    #[arg(long)]
+    id: String,
+}
+
+#[derive(Args)]
+struct RegionQuery {
+    #[command(flatten)]
+    view: View,
+    /// One-based inclusive CONTIG:START-END.
+    #[arg(long)]
+    region: String,
+}
+
+#[derive(Args)]
+struct Query {
+    #[command(flatten)]
+    view: View,
+    #[arg(long)]
+    id: Option<String>,
+    /// One-based inclusive CONTIG:START-END.
+    #[arg(long)]
+    region: Option<String>,
+    #[arg(long, value_name = "KEY=VALUE", value_parser = attribute_arg)]
+    attribute: Vec<(String, String)>,
+    #[arg(long)]
+    explain: bool,
+}
+
+#[derive(Args)]
+struct Sequence {
+    #[command(flatten)]
+    database: Database,
+    /// One-based inclusive CONTIG:START-END.
+    #[arg(long)]
+    region: String,
+}
+
+#[derive(Args)]
+struct Project {
+    #[command(flatten)]
+    database: Database,
+    #[arg(long)]
+    id: String,
+    /// Zero-based start in the source coordinate system.
+    #[arg(long)]
+    start: u64,
+    /// Exclusive end in the source coordinate system.
+    #[arg(long)]
+    end: u64,
+    #[arg(long, value_enum)]
+    from: CoordinateSpace,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum CoordinateSpace {
+    Genome,
+    Transcript,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum InputFormat {
+    Gff3,
+    Gtf,
+    Bed,
+}
+
+impl From<InputFormat> for Format {
+    fn from(format: InputFormat) -> Self {
+        match format {
+            InputFormat::Gff3 => Self::Gff3,
+            InputFormat::Gtf => Self::Gtf,
+            InputFormat::Bed => Self::Bed,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum OutputFormat {
+    Tsv,
+    Gff3,
+    Bed,
+    Jsonl,
+}
+
+fn error(message: impl Into<String>) -> Error {
+    Error::Invalid(message.into())
+}
+
+fn format_for(path: &Path, format: Option<InputFormat>) -> Result<Format, Error> {
+    if let Some(format) = format {
+        return Ok(format.into());
+    }
+    let mut name = path;
+    if matches!(
+        name.extension().and_then(OsStr::to_str),
+        Some("gz" | "bgz" | "bgzf")
+    ) {
+        name = Path::new(name.file_stem().unwrap_or_default());
+    }
+    match name.extension().and_then(OsStr::to_str) {
+        Some("gff3") => Ok(Format::Gff3),
+        Some("gtf") => Ok(Format::Gtf),
+        Some("bed") => Ok(Format::Bed),
+        _ => Err(error(format!(
+            "cannot determine format for {}. Supply --input-format.",
+            path.display()
+        ))),
+    }
+}
+
+fn annotation_input(
+    path: &Path,
+    format: Option<InputFormat>,
+) -> Result<(Box<dyn BufRead>, Format), Error> {
+    let format = format_for(path, format)?;
+    Ok((input::open(path)?.0, format))
+}
+
+fn parse_region(region: &str) -> Result<(&str, Interval), Error> {
+    let (contig, span) = region
+        .rsplit_once(':')
+        .ok_or_else(|| error("region must use CONTIG:START-END"))?;
+    let (start, end) = span
+        .split_once('-')
+        .ok_or_else(|| error("region must use CONTIG:START-END"))?;
+    if contig.is_empty() {
+        return Err(error("region requires a contig"));
+    }
+    let start = start
+        .parse()
+        .map_err(|_| error("region start must be a positive integer"))?;
+    let end = end
+        .parse()
+        .map_err(|_| error("region end must be a positive integer"))?;
+    Ok((contig, Interval::from_inclusive(start, end)?))
+}
+
+fn attribute_arg(text: &str) -> Result<(String, String), String> {
+    let (key, value) = text
+        .split_once('=')
+        .ok_or("attribute filter must use KEY=VALUE")?;
+    if key.is_empty() {
+        return Err("attribute filter requires a key".into());
+    }
+    Ok((key.into(), value.into()))
+}
+
+fn build(command: &Build, memory_limit: usize) -> Result<(), Error> {
+    let stdin_count = command
+        .annotation
+        .iter()
+        .chain(&command.fasta)
+        .filter(|path| path.as_path() == Path::new("-"))
+        .count();
+    if stdin_count > 1 {
+        return Err(error("standard input can supply one build input"));
+    }
+    if command.out == Path::new("-") {
+        return Err(error("building a reference requires a destination file"));
+    }
+    let mut builder = ReferenceBuilder::new(BuildOptions {
+        assembly: command.assembly.clone(),
+        memory_limit,
+        temp_dir: command.tmp_dir.clone(),
+    })?;
+    for path in &command.annotation {
+        let result = annotation_input(path, command.input_format)
+            .and_then(|(reader, format)| builder.add_annotation(reader, format));
+        result.map_err(|cause| error(format!("{}: {cause}", path.display())))?;
+    }
+    for path in &command.fasta {
+        let result = input::open(path).and_then(|(reader, _)| builder.add_fasta(reader));
+        result.map_err(|cause| error(format!("{}: {cause}", path.display())))?;
+    }
+    builder.finish(&command.out)
+}
+
+fn write_feature(
+    output: &mut dyn Write,
+    feature: FeatureRef<'_>,
+    format: OutputFormat,
+) -> Result<(), Error> {
+    let interval = feature.interval;
+    match format {
+        OutputFormat::Gff3 => feature.to_owned()?.write_gff3(output)?,
+        OutputFormat::Bed => writeln!(
+            output,
+            "{}\t{}\t{}",
+            feature.contig,
+            interval.start(),
+            interval.end()
+        )?,
+        OutputFormat::Tsv => {
+            let id = feature.values("ID").next().transpose()?.unwrap_or(".");
+            // Escape separators in text fields so every output row has six columns.
+            let escape = |value: &str| {
+                value
+                    .replace('%', "%25")
+                    .replace('\t', "%09")
+                    .replace('\n', "%0A")
+                    .replace('\r', "%0D")
+            };
+            writeln!(
+                output,
+                "{}\t{}\t{}\t{}\t{}\t{}",
+                escape(feature.contig),
+                interval.start(),
+                interval.end(),
+                escape(feature.kind),
+                feature.strand.symbol(),
+                escape(id)
+            )?;
+        }
+        OutputFormat::Jsonl => {
+            let record = feature.to_owned()?;
+            let attributes: Vec<_> = record.attributes.iter().map(|attribute| {
+                serde_json::json!({"key": attribute.key, "values": attribute.values})
+            }).collect();
+            writeln!(
+                output,
+                "{}",
+                serde_json::json!({
+                    "row": feature.id.0, "contig": record.contig, "start": interval.start(), "end": interval.end(),
+                    "source": record.source, "type": record.kind, "strand": record.strand.symbol(),
+                    "phase": record.phase, "score": record.score, "attributes": attributes
+                })
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn emit(
+    output: &mut dyn Write,
+    db: &ReferenceDb,
+    ids: impl IntoIterator<Item = Result<FeatureId, Error>>,
+    format: OutputFormat,
+    matches: impl Fn(&FeatureRef<'_>) -> bool,
+) -> Result<(), Error> {
+    if matches!(format, OutputFormat::Gff3) {
+        writeln!(output, "##gff-version 3")?;
+    }
+    for id in ids {
+        let feature = db.feature(id?)?;
+        if matches(&feature) {
+            write_feature(output, feature, format)?;
+        }
+    }
+    Ok(())
+}
+
+fn emit_view(
+    output: &mut dyn Write,
+    db: &ReferenceDb,
+    ids: impl IntoIterator<Item = Result<FeatureId, Error>>,
+    view: &View,
+) -> Result<(), Error> {
+    emit(output, db, ids, view.format, |record| {
+        view.kind.as_deref().is_none_or(|kind| kind == record.kind)
+    })
+}
+
+fn query_seeds(query: &Query) -> &'static str {
+    if query.id.is_some() {
+        "identifier index"
+    } else if query.region.is_some() {
+        "coordinate index"
+    } else if query.view.kind.is_some() {
+        "feature-type index"
+    } else if !query.attribute.is_empty() {
+        "attribute posting index"
+    } else {
+        "physical row enumeration"
+    }
+}
+
+fn run_query(output: &mut dyn Write, db: &ReferenceDb, query: Query) -> Result<(), Error> {
+    if query.explain {
+        eprintln!("seed: {}", query_seeds(&query));
+    }
+    let region = query.region.as_deref().map(parse_region).transpose()?;
+    let ids: Box<dyn Iterator<Item = Result<FeatureId, Error>> + '_> = if let Some(id) = &query.id {
+        Box::new(db.lookup(Lookup::Id(id))?)
+    } else if let Some((contig, interval)) = region {
+        Box::new(db.region(contig, interval)?)
+    } else if let Some(kind) = &query.view.kind {
+        Box::new(db.lookup(Lookup::Type(kind))?)
+    } else if let Some((key, value)) = query.attribute.first() {
+        Box::new(db.lookup(Lookup::Attribute { key, value })?)
+    } else {
+        Box::new(db.features()?.map(Ok))
+    };
+    if matches!(query.view.format, OutputFormat::Gff3) {
+        writeln!(output, "##gff-version 3")?;
+    }
+    'records: for id in ids {
+        let record = db.feature(id?)?;
+        if query
+            .view
+            .kind
+            .as_deref()
+            .is_some_and(|kind| record.kind != kind)
+            || region.is_some_and(|(contig, interval)| {
+                contig != record.contig || !interval.overlaps(record.interval)
+            })
+        {
+            continue;
+        }
+        for (key, value) in &query.attribute {
+            let mut found = false;
+            for item in record.values(key) {
+                if item? == value {
+                    found = true;
+                    break;
+                }
+            }
+            if !found {
+                continue 'records;
+            }
+        }
+        write_feature(output, record, query.view.format)?;
+    }
+    Ok(())
+}
+
+fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
+    Hardware::detect()?;
+    let open = |database: &Database| {
+        if cli.mmap_immutable {
+            // SAFETY: the explicit option requires the operator to keep the file immutable.
+            unsafe { ReferenceDb::open_mapped(database.path()) }
+        } else {
+            ReferenceDb::open_with_limit(database.path(), cli.memory_limit)
+        }
+    };
+    match cli.command {
+        Command::Build(command) => build(&command, cli.memory_limit)?,
+        Command::Create(command) => build(
+            &Build {
+                annotation: vec![command.input.annotation],
+                fasta: Vec::new(),
+                input_format: command.input.input_format,
+                assembly: String::new(),
+                out: command.output,
+                tmp_dir: None,
+            },
+            cli.memory_limit,
+        )?,
+        Command::Inspect(database) => {
+            let header = ReferenceDb::inspect(database.path())?;
+            writeln!(
+                output,
+                "{}",
+                serde_json::json!({
+                    "format_version": header.format_version, "file_bytes": header.file_bytes,
+                    "features": header.feature_count, "contigs": header.contig_count,
+                    "has_annotation": header.has_annotation, "has_sequence": header.has_sequence,
+                })
+            )?;
+        }
+        Command::Verify(database) => {
+            open(&database)?.verify()?;
+            writeln!(output, "ok")?;
+        }
+        Command::Validate(command) => {
+            let directory = tempfile::tempdir()?;
+            build(
+                &Build {
+                    annotation: vec![command.annotation],
+                    fasta: Vec::new(),
+                    input_format: command.input_format,
+                    assembly: String::new(),
+                    out: directory.path().join("validation.kref"),
+                    tmp_dir: None,
+                },
+                cli.memory_limit,
+            )?;
+            writeln!(output, "ok")?;
+        }
+        Command::Normalize(command) => {
+            let (input, format) = annotation_input(&command.annotation, command.input_format)?;
+            let mut reader = Reader::new(input, format)?;
+            writeln!(output, "##gff-version 3")?;
+            while let Some(entry) = reader.next_entry()? {
+                match entry {
+                    Entry::Feature(feature) => feature.write_gff3(&mut *output)?,
+                    Entry::Directive(directive) if directive == "##FASTA" => {
+                        return Err(error(
+                            "normalize supports annotation-only input. Use build for embedded FASTA.",
+                        ));
+                    }
+                    Entry::Directive(directive) if directive.starts_with("##sequence-region ") => {
+                        writeln!(output, "{directive}")?;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Command::Get(command) => {
+            let db = open(&command.view.database)?;
+            emit_view(
+                output,
+                &db,
+                db.lookup(Lookup::Id(&command.id))?,
+                &command.view,
+            )?;
+        }
+        Command::Aliases(command) => {
+            let db = open(&command.view.database)?;
+            emit_view(
+                output,
+                &db,
+                db.lookup(Lookup::Alias(&command.id))?,
+                &command.view,
+            )?;
+        }
+        Command::Region(command) => {
+            let db = open(&command.view.database)?;
+            let (contig, interval) = parse_region(&command.region)?;
+            emit_view(output, &db, db.region(contig, interval)?, &command.view)?;
+        }
+        Command::Parents(command) => relationship(
+            output,
+            &open(&command.view.database)?,
+            &command,
+            true,
+            false,
+        )?,
+        Command::Children(command) => relationship(
+            output,
+            &open(&command.view.database)?,
+            &command,
+            false,
+            false,
+        )?,
+        Command::Ancestors(command) => {
+            relationship(output, &open(&command.view.database)?, &command, true, true)?
+        }
+        Command::Descendants(command) => relationship(
+            output,
+            &open(&command.view.database)?,
+            &command,
+            false,
+            true,
+        )?,
+        Command::Features(view) => {
+            let db = open(&view.database)?;
+            if let Some(kind) = &view.kind {
+                emit_view(output, &db, db.lookup(Lookup::Type(kind))?, &view)?;
+            } else {
+                emit_view(output, &db, db.features()?.map(Ok), &view)?;
+            }
+        }
+        Command::Genes(view) => {
+            let db = open(&view.database)?;
+            emit(output, &db, db.features()?.map(Ok), view.format, |record| {
+                matches!(record.kind, "gene" | "SO:0000704")
+                    && view.kind.as_deref().is_none_or(|kind| record.kind == kind)
+            })?;
+        }
+        Command::Transcripts(view) => {
+            let db = open(&view.database)?;
+            emit(output, &db, db.features()?.map(Ok), view.format, |record| {
+                matches!(
+                    record.kind,
+                    "transcript" | "mRNA" | "SO:0000673" | "SO:0000234"
+                ) && view.kind.as_deref().is_none_or(|kind| record.kind == kind)
+            })?;
+        }
+        Command::Query(query) => run_query(output, &open(&query.view.database)?, query)?,
+        Command::Explain(query) => {
+            if let Some(region) = &query.region {
+                parse_region(region)?;
+            }
+            open(&query.view.database)?;
+            writeln!(output, "{}", query_seeds(&query))?;
+        }
+        Command::Stats(database) => {
+            let db = open(&database)?;
+            let mut counts = BTreeMap::<&str, u64>::new();
+            for id in db.features()? {
+                *counts.entry(db.feature(id)?.kind).or_default() += 1;
+            }
+            writeln!(
+                output,
+                "{}",
+                serde_json::json!({
+                    "features": db.header().feature_count, "contigs": db.header().contig_count, "types": counts,
+                })
+            )?;
+        }
+        Command::Sequence(command) => {
+            let db = open(&command.database)?;
+            let (contig, interval) = parse_region(&command.region)?;
+            let sequence = db.sequence(contig, interval)?;
+            if contig
+                .bytes()
+                .any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
+            {
+                return Err(error(
+                    "FASTA output requires a contig without whitespace or control characters",
+                ));
+            }
+            writeln!(
+                output,
+                ">{contig}:{}-{}",
+                interval.start() + 1,
+                interval.end()
+            )?;
+            for line in sequence.chunks(60) {
+                output.write_all(line)?;
+                writeln!(output)?;
+            }
+        }
+        Command::Project(command) => {
+            let db = open(&command.database)?;
+            let interval = Interval::new(command.start, command.end)?;
+            let mut ids = db.lookup(Lookup::Id(&command.id))?;
+            let transcript = ids
+                .next()
+                .transpose()?
+                .ok_or_else(|| error("unknown transcript identifier"))?;
+            if ids.next().transpose()?.is_some() {
+                return Err(error("projection requires a single transcript record"));
+            }
+            let projection = TranscriptProjection::from_reference(&db, transcript)?;
+            let segments = match command.from {
+                CoordinateSpace::Genome => projection.genomic_to_transcript(interval),
+                CoordinateSpace::Transcript => projection.transcript_to_genomic(interval)?,
+            };
+            for segment in segments {
+                writeln!(
+                    output,
+                    "{}\t{}\t{}\t{}\t{}\t{}",
+                    projection.contig,
+                    segment.genomic.start(),
+                    segment.genomic.end(),
+                    segment.transcript.start(),
+                    segment.transcript.end(),
+                    projection.strand.symbol()
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn relationship(
+    output: &mut dyn Write,
+    db: &ReferenceDb,
+    command: &IdQuery,
+    toward_parents: bool,
+    transitive: bool,
+) -> Result<(), Error> {
+    let mut results = BTreeSet::new();
+    for id in db.lookup(Lookup::Id(&command.id))? {
+        let id = id?;
+        if transitive {
+            results.extend(db.traverse(id, toward_parents)?);
+        } else if toward_parents {
+            for row in db.parents(id)? {
+                results.insert(row?);
+            }
+        } else {
+            for row in db.children(id)? {
+                results.insert(row?);
+            }
+        }
+    }
+    emit_view(output, db, results.into_iter().map(Ok), &command.view)
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let mut output = BufWriter::new(io::stdout().lock());
+    match run(cli, &mut output).and_then(|()| output.flush().map_err(Error::from)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Error::Io(error)) if error.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("kira-reference: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
