@@ -107,6 +107,7 @@ impl Interval {
 
 mod builder;
 mod db;
+pub mod fai;
 pub mod input;
 mod storage;
 

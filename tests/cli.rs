@@ -196,3 +196,84 @@ fn projection_matches_per_base_oracle_on_both_strands() {
         );
     }
 }
+
+#[test]
+fn faidx_writes_standard_index_and_copies_across_crlf_boundaries() {
+    let dir = tempdir().unwrap();
+    let path = dir.path();
+    fs::write(
+        path.join("wrapped.fa"),
+        b">chr1 desc\r\nACGT\r\nTGCA\r\nAAC\r\n>chr2\r\nAA",
+    )
+    .unwrap();
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "index",
+                "--fasta",
+                "wrapped.fa",
+                "--output",
+                "wrapped.fa.fai"
+            ]
+        ),
+        ""
+    );
+    assert_eq!(
+        fs::read_to_string(path.join("wrapped.fa.fai")).unwrap(),
+        "chr1\t11\t12\t4\t6\nchr2\t2\t36\t2\t2\n"
+    );
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "faidx",
+                "--fasta",
+                "wrapped.fa",
+                "--fai",
+                "wrapped.fa.fai",
+                "--region",
+                "chr1:3-10"
+            ]
+        ),
+        ">chr1:3-10\nGTTGCAAA\n"
+    );
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "faidx",
+                "--fasta",
+                "wrapped.fa",
+                "--fai",
+                "wrapped.fa.fai",
+                "--region",
+                "chr2:2-2"
+            ]
+        ),
+        ">chr2:2-2\nA\n"
+    );
+    fs::write(path.join("bad.fa"), b">r\nAAAA\nAA\nAAAA\n").unwrap();
+    let invalid = run(path, &["index", "--fasta", "bad.fa", "--output", "bad.fai"]);
+    assert!(!invalid.status.success());
+    assert!(!path.join("bad.fai").exists());
+    fs::write(
+        path.join("overflow.fai"),
+        b"chr1\t100\t18446744073709551615\t4\t6\n",
+    )
+    .unwrap();
+    let invalid = run(
+        path,
+        &[
+            "faidx",
+            "--fasta",
+            "wrapped.fa",
+            "--fai",
+            "overflow.fai",
+            "--region",
+            "chr1:1-1",
+        ],
+    );
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("offset overflow"));
+}

@@ -3,13 +3,15 @@ use kira_reference::{
     BuildOptions, Error, FeatureId, FeatureRef, Hardware, Interval, Lookup, ReferenceBuilder,
     ReferenceDb,
     annotation::{Entry, Format, Reader},
+    fai::{FastaIndex, IndexedFasta},
     input,
     projection::TranscriptProjection,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsStr,
-    io::{self, BufRead, BufWriter, Write},
+    fs::File,
+    io::{self, BufRead, BufReader, BufWriter, Write},
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -71,6 +73,23 @@ enum Command {
     Stats(Database),
     /// Retrieve a contiguous reference interval as FASTA.
     Sequence(Sequence),
+    /// Build a standard five-column index for a regular plain FASTA.
+    Index {
+        #[arg(long)]
+        fasta: PathBuf,
+        #[arg(long, visible_alias = "out")]
+        output: PathBuf,
+    },
+    /// Retrieve a contiguous interval using a plain FASTA and a matching FAI.
+    Faidx {
+        #[arg(long)]
+        fasta: PathBuf,
+        #[arg(long)]
+        fai: PathBuf,
+        /// One-based inclusive CONTIG:START-END.
+        #[arg(long)]
+        region: String,
+    },
     /// Project an interval through a transcript's annotated exons.
     Project(Project),
 }
@@ -651,6 +670,48 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 writeln!(output)?;
             }
         }
+        Command::Index { fasta, output } => {
+            let index = FastaIndex::build(BufReader::new(File::open(fasta)?))?;
+            let parent = output
+                .parent()
+                .filter(|path| !path.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
+            let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+            {
+                let mut writer = BufWriter::new(temporary.as_file_mut());
+                index.write(&mut writer)?;
+                writer.flush()?;
+            }
+            temporary.as_file().sync_all()?;
+            temporary
+                .persist_noclobber(output)
+                .map_err(|error| Error::Io(error.error))?;
+        }
+        Command::Faidx { fasta, fai, region } => {
+            let (contig, interval) = parse_region(&region)?;
+            let index = FastaIndex::read(BufReader::new(File::open(fai)?))?;
+            let mut reader = IndexedFasta::open(fasta, index)?;
+            if reader
+                .len(contig)
+                .is_none_or(|length| interval.end() > length)
+            {
+                return Err(error(format!("invalid sequence span for {contig}")));
+            }
+            writeln!(
+                output,
+                ">{contig}:{}-{}",
+                interval.start() + 1,
+                interval.end()
+            )?;
+            let mut wrapped = FastaLines {
+                output: &mut *output,
+                column: 0,
+            };
+            reader.copy_span(contig, interval, &mut wrapped)?;
+            if wrapped.column != 0 {
+                writeln!(output)?;
+            }
+        }
         Command::Project(command) => {
             let db = open(&command.database)?;
             let interval = Interval::new(command.start, command.end)?;
@@ -707,6 +768,32 @@ fn relationship(
         }
     }
     emit_view(output, db, results.into_iter().map(Ok), &command.view)
+}
+
+struct FastaLines<'a> {
+    output: &'a mut dyn Write,
+    column: usize,
+}
+
+impl Write for FastaLines<'_> {
+    fn write(&mut self, mut bytes: &[u8]) -> io::Result<usize> {
+        let total = bytes.len();
+        while !bytes.is_empty() {
+            let count = bytes.len().min(60 - self.column);
+            self.output.write_all(&bytes[..count])?;
+            bytes = &bytes[count..];
+            self.column += count;
+            if self.column == 60 {
+                self.output.write_all(b"\n")?;
+                self.column = 0;
+            }
+        }
+        Ok(total)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.output.flush()
+    }
 }
 
 fn main() -> ExitCode {

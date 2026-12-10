@@ -400,10 +400,7 @@ impl ReferenceBuilder {
                 if name.is_none() {
                     return Err(invalid("FASTA sequence precedes its header"));
                 }
-                if !line
-                    .iter()
-                    .all(|byte| byte.is_ascii_alphabetic() || b"*-.".contains(byte))
-                {
+                if !line.iter().copied().all(crate::fai::sequence_symbol) {
                     return Err(invalid("invalid FASTA sequence character"));
                 }
                 self.sequence_file.write_all(&line)?;
