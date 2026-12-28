@@ -418,7 +418,12 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             distance_policy,
         } => {
             let db = open(&query.view.database)?;
-            let (contig, interval) = parse_region(&query.region)?;
+            let (contig, interval, tail) = if circular {
+                query_spans(&db, &query.region)?
+            } else {
+                let (name, span) = parse_region(&query.region)?;
+                (name, span, None)
+            };
             let policy = match distance_policy {
                 Distance::Gap => kira_reference::DistancePolicy::Gap,
                 Distance::Bedtools => kira_reference::DistancePolicy::Bedtools,
@@ -428,7 +433,15 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             } else {
                 ReferenceDb::nearest_with_policy
             };
-            let ids = nearest(&db, contig, interval, query.view.kind.as_deref(), policy)?;
+            let kind = query.view.kind.as_deref();
+            let mut ids = nearest(&db, contig, interval, kind, policy)?;
+            if let Some(span) = tail {
+                ids.extend(nearest(&db, contig, span, kind, policy)?);
+                if let Some(best) = ids.iter().map(|(_, distance)| *distance).min() {
+                    let mut emitted = BTreeSet::new();
+                    ids.retain(|&(id, distance)| distance == best && emitted.insert(id));
+                }
+            }
             if distance {
                 if !matches!(query.view.format, OutputFormat::Tsv) || query.view.with_parents {
                     return Err(error(

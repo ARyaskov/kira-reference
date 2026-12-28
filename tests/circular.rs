@@ -359,3 +359,44 @@ fn circular_nearest_wraps_only_when_requested_and_checks_fragment_pairs() {
     let failure = run(path, &["verify", "broken.kref", "--level", "semantic"]);
     assert!(String::from_utf8_lossy(&failure.stderr).contains("missing circular fragment"));
 }
+
+#[test]
+fn nearest_across_origin_merges_ties_and_deduplicates_physical_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    fs::write(
+        path.join("n.gff3"),
+        concat!(
+            "##gff-version 3\nMT\ts\tregion\t1\t16\t.\t+\t.\tID=mt;Is_circular=true\n",
+            "MT\ts\tgene\t11\t11\t.\t+\t.\tID=high\n",
+            "MT\ts\tgene\t7\t7\t.\t+\t.\tID=low\n"
+        ),
+    )
+    .unwrap();
+    success(
+        path,
+        &["build", "--annotation", "n.gff3", "--out", "n.kref"],
+    );
+    let mut args = vec![
+        "nearest",
+        "n.kref",
+        "--type",
+        "gene",
+        "--region",
+        "MT:13-5",
+        "--distance",
+    ];
+    assert!(!run(path, &args).status.success());
+    args.push("--circular");
+    let out = success(path, &args);
+    assert_eq!(out.lines().count(), 2);
+    assert!(out.contains("high\t1\n") && out.contains("low\t1\n"));
+    args.extend(["--distance-policy", "bedtools"]);
+    assert_eq!(success(path, &args).matches("\t2\n").count(), 2);
+    args[5] = "MT:12-5";
+    let closer = success(path, &args);
+    assert_eq!(closer.lines().count(), 1);
+    assert!(closer.ends_with("high\t1\n"));
+    args[3] = "region";
+    assert_eq!(success(path, &args).lines().count(), 1);
+}

@@ -59,3 +59,6 @@ exports only SN and LN because a FASTA index carries no sequence digest.
 Use `nearest --circular` for the shorter physical distance across a declared
 origin. The default stays linear. Semantic verification checks circular
 landmarks, fragment pairs, geometry, parent identifiers and CDS phase.
+
+For a wrapped query such as `MT:13-5`, `nearest --circular` compares both
+physical spans, returns all minimum-distance ties and emits a row only once.
