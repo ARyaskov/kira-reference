@@ -130,12 +130,24 @@ fn add_stop(
     let separate = boundary
         .checked_add(3)
         .and_then(|end| window(boundary, end));
-    let stops = match (included, separate) {
-        (Some(_), None) => return Ok(Some(vec![row.to_owned()?])),
-        (None, Some(stops)) => stops,
+    let (stops, already_included) = match (included, separate) {
+        (Some(stops), None) => (stops, true),
+        (None, Some(stops)) => (stops, false),
         _ => return Ok(None),
     };
+    if !terminal_stop_supported(
+        db,
+        model,
+        coding,
+        stops.iter().map(|(_, stop)| stop.interval),
+        true,
+    )? {
+        return Ok(None);
+    }
     let mut feature = row.to_owned()?;
+    if already_included {
+        return Ok(Some(vec![feature]));
+    }
     // A split terminal codon can create another CDS part. Give all parts
     // the same structural ID, including segments before the terminal exon.
     if feature.id().is_none() {
@@ -223,7 +235,6 @@ fn remove_stop(
     let mut phase = 0;
     let mut matching = None;
 
-    let has_sequence = db.header().has_sequence;
     for &(id, span) in tail.iter().rev() {
         if row.id == id {
             matching = Some((span, ((3 - phase) % 3) as u8));
@@ -239,21 +250,13 @@ fn remove_stop(
         .map(|stop| stop.interval)
         .collect();
     let already_annotated = tail.iter().all(|&(_, span)| annotated.contains(&span));
-    if has_sequence {
-        let code = resolve_genetic_code(db, model.row, &coding.segments)?.unwrap_or_default();
-        let bases = crate::transcripts::splice_spans(
-            db,
-            row.contig,
-            row.strand,
-            tail.iter().rev().map(|&(_, span)| span),
-        )?;
-        let triplet = bases
-            .try_into()
-            .map_err(|_| crate::invalid("stop span must have three bases"))?;
-        if code.amino_acid(triplet) != b'*' {
-            return original();
-        }
-    } else if !already_annotated {
+    if !terminal_stop_supported(
+        db,
+        model,
+        coding,
+        tail.iter().rev().map(|&(_, span)| span),
+        already_annotated,
+    )? {
         return original();
     }
     let mut output = Vec::new();
@@ -279,6 +282,25 @@ fn remove_stop(
         output.push(stop);
     }
     Ok(output)
+}
+
+/// An annotation is the fallback only when reference bases are unavailable.
+fn terminal_stop_supported(
+    db: &ReferenceDb,
+    model: &TranscriptModel<'_>,
+    coding: &CodingModel<'_>,
+    spans: impl Iterator<Item = Interval>,
+    annotated: bool,
+) -> Result<bool, Error> {
+    if !db.header().has_sequence {
+        return Ok(annotated);
+    }
+    let code = resolve_genetic_code(db, model.row, &coding.segments)?.unwrap_or_default();
+    let bases = crate::transcripts::splice_spans(db, model.row.contig, model.row.strand, spans)?;
+    let triplet = bases
+        .try_into()
+        .map_err(|_| crate::invalid("stop span must have three bases"))?;
+    Ok(code.classify_codon(triplet) == crate::transcripts::CodonOutcome::Stop)
 }
 
 fn attribute(key: &str, value: &str) -> Attribute {

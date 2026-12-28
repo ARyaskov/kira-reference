@@ -1042,3 +1042,82 @@ fn an_unrelated_input_dialect_does_not_change_translation_or_export() {
         }
     }
 }
+
+#[test]
+fn adding_a_separate_stop_checks_bases_and_genetic_code_on_both_strands() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("reference.fa"),
+        ">standard\nATGAAATGA\n>mito\nATGAAATGA\n>reverse\nTNNNCATTTCAT\n",
+    )
+    .unwrap();
+    let mut gtf = String::new();
+    for (contig, strand, end, rows) in [
+        (
+            "standard",
+            "+",
+            9,
+            vec![("exon", 1, 9), ("CDS", 1, 6), ("stop_codon", 7, 9)],
+        ),
+        (
+            "mito",
+            "+",
+            9,
+            vec![("exon", 1, 9), ("CDS", 1, 6), ("stop_codon", 7, 9)],
+        ),
+        (
+            "reverse",
+            "-",
+            12,
+            vec![
+                ("exon", 1, 1),
+                ("exon", 5, 12),
+                ("CDS", 7, 12),
+                ("stop_codon", 5, 6),
+                ("stop_codon", 1, 1),
+            ],
+        ),
+    ] {
+        let attrs = format!("gene_id \"g_{contig}\"; transcript_id \"{contig}\";");
+        gtf.push_str(&format!(
+            "{contig}\ts\ttranscript\t1\t{end}\t.\t{strand}\t.\t{attrs}\n"
+        ));
+        for (kind, start, end) in rows {
+            let phase = if kind == "exon" { "." } else { "0" };
+            gtf.push_str(&format!(
+                "{contig}\ts\t{kind}\t{start}\t{end}\t.\t{strand}\t{phase}\t{attrs}\n"
+            ));
+        }
+    }
+    // Reverse stop parts spell TGA after reverse complementing CA followed by T.
+    fs::write(path.join("models.gtf"), &gtf).unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "models.gtf",
+            "--fasta",
+            "reference.fa",
+            "--contig-genetic-code",
+            "mito=2",
+            "--out",
+            "reference.kref",
+        ],
+    );
+    let exported = stdout(path, &["features", "reference.kref", "--format", "gff3"]);
+    assert!(exported.contains("standard\ts\tCDS\t1\t9\t"), "{exported}");
+    assert!(
+        exported
+            .lines()
+            .any(|line| line.starts_with("mito\ts\tCDS\t1\t6\t")
+                && line.contains("kref_cds_stop_unknown=true")),
+        "{exported}"
+    );
+    assert!(exported.contains("reverse\ts\tCDS\t5\t12\t"), "{exported}");
+    assert!(
+        exported.contains("reverse\ts\tCDS\t1\t1\t.\t-\t1\t"),
+        "{exported}"
+    );
+}
