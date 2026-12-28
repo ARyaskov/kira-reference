@@ -17,6 +17,8 @@ pub(crate) const METADATA: usize = 8;
 pub(crate) const COMMENTS: usize = 9;
 pub(crate) const SEQUENCE_CHECKSUMS: usize = 10;
 pub(crate) const INTERVAL_MAXIMA: usize = 11;
+pub(crate) const FLAG_METADATA_STRINGS: u32 = 4;
+pub(crate) const METADATA_PREFIX_SIZE: usize = 32;
 pub(crate) const SEQUENCE_BLOCK_SIZE: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Default)]
@@ -62,7 +64,11 @@ pub(crate) fn decode_header(data: &[u8], file_length: u64) -> Result<(Directory,
     }
     let count = u32::from_le_bytes(header[12..16].try_into().unwrap());
     let flags = u32::from_le_bytes(header[16..20].try_into().unwrap());
-    if header[10..12] != [1, 8] || count != SECTION_COUNT as u32 || flags & !3 != 0 || flags == 0 {
+    if header[10..12] != [1, 8]
+        || count != SECTION_COUNT as u32
+        || flags & !(3 | FLAG_METADATA_STRINGS) != 0
+        || flags & 3 == 0
+    {
         return Err(invalid("unsupported KREF layout"));
     }
     let crc = u32::from_le_bytes(header[20..24].try_into().unwrap());

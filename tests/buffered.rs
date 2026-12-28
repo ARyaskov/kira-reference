@@ -204,3 +204,112 @@ fn cached_and_batched_reads_preserve_request_order_at_block_boundaries() {
         }
     });
 }
+
+#[test]
+fn sequence_and_identity_use_the_metadata_string_pool() {
+    use kira_reference::ReferenceScope;
+    use std::io::Read;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("split-strings.kref");
+    let mut builder = ReferenceBuilder::new(BuildOptions {
+        assembly: "GRCh38".into(),
+        ..BuildOptions::default()
+    })
+    .unwrap();
+    builder
+        .add_annotation(
+            b"z\ttest\tgene\t1\t4\t.\t+\t.\tID=g;Note=annotation-only\na\ttest\tgene\t1\t4\t.\t+\t.\tID=h\n".as_slice(),
+            Format::Gff3,
+        )
+        .unwrap();
+    builder
+        .add_fasta(b">z\nAcGT\n>a\nTCGA\n".as_slice())
+        .unwrap();
+    builder.finish(&path).unwrap();
+
+    let db = ReferenceDb::open(&path).unwrap();
+    db.verify().unwrap();
+    let z = db
+        .region("z", Interval::new(0, 4).unwrap())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    assert_eq!(db.feature(z).unwrap().contig, "z");
+
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .unwrap();
+    let mut offset = [0; 8];
+    file.seek(SeekFrom::Start(32)).unwrap();
+    file.read_exact(&mut offset).unwrap();
+    file.seek(SeekFrom::Start(u64::from_le_bytes(offset)))
+        .unwrap();
+    file.write_all(&[0xff]).unwrap();
+    drop(file);
+    assert!(ReferenceDb::open_auto(&path, 4096).is_err());
+
+    let identity = ReferenceDb::open_subset(&path, 0, ReferenceScope::Identity).unwrap();
+    assert_eq!(identity.assembly().unwrap(), "GRCh38");
+    assert_eq!(identity.identity().unwrap()["sequences"][0]["name"], "z");
+    let dict = ReferenceDb::open_subset(&path, 0, ReferenceScope::Dictionary).unwrap();
+    assert_eq!(
+        dict.contigs().collect::<Result<Vec<_>, _>>().unwrap(),
+        [("a", Some(4)), ("z", Some(4))]
+    );
+    let seq = ReferenceDb::open_subset(&path, 0, ReferenceScope::Sequence).unwrap();
+    let mut bases = Vec::new();
+    seq.copy_sequence("z", Interval::new(0, 4).unwrap(), &mut bases)
+        .unwrap();
+    assert_eq!(bases, b"AcGT");
+}
+
+#[test]
+fn reads_legacy_v1_metadata_strings() {
+    use kira_reference::ReferenceScope;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("legacy.kref");
+    let mut encoded = vec![0u8; 320];
+    let assembly = b"legacy";
+    let identity = br#"{"version":1,"assembly":"legacy","sequences":[]}"#;
+    let mut strings = assembly.to_vec();
+    strings.extend_from_slice(identity);
+    let metadata = [
+        0,
+        assembly.len() as u64,
+        assembly.len() as u64,
+        identity.len() as u64,
+    ]
+    .into_iter()
+    .flat_map(u64::to_le_bytes)
+    .collect::<Vec<_>>();
+    for section in 0..12 {
+        let contents = match section {
+            0 => strings.as_slice(),
+            8 => metadata.as_slice(),
+            _ => &[],
+        };
+        encoded.resize(encoded.len().next_multiple_of(8), 0);
+        let offset = encoded.len() as u64;
+        let start = 32 + section * 24;
+        encoded[start..start + 8].copy_from_slice(&offset.to_le_bytes());
+        encoded[start + 8..start + 16].copy_from_slice(&(contents.len() as u64).to_le_bytes());
+        encoded[start + 16..start + 20].copy_from_slice(&crc32fast::hash(contents).to_le_bytes());
+        encoded.extend_from_slice(contents);
+    }
+    encoded[..16].copy_from_slice(b"KREF\r\n\x1a\n\x01\x00\x01\x08\x0c\x00\x00\x00");
+    encoded[16..20].copy_from_slice(&1u32.to_le_bytes());
+    let length = encoded.len() as u64;
+    encoded[24..32].copy_from_slice(&length.to_le_bytes());
+    let crc = crc32fast::hash(&encoded[..320]);
+    encoded[20..24].copy_from_slice(&crc.to_le_bytes());
+    fs::write(&path, encoded).unwrap();
+    let db = ReferenceDb::open_subset(&path, 0, ReferenceScope::Identity).unwrap();
+    assert_eq!(db.assembly().unwrap(), "legacy");
+    assert_eq!(db.identity().unwrap()["version"], 1);
+    assert!(ReferenceDb::open(&path).unwrap().verify().is_ok());
+}

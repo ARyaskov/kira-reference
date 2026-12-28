@@ -117,6 +117,7 @@ pub struct ReferenceBuilder {
     options: BuildOptions,
     hardware: Hardware,
     pool: Pool,
+    metadata_pool: Pool,
     contigs: BTreeMap<String, Contig>,
     records: Table<13>,
     coordinates: Sorter<5>,
@@ -161,6 +162,7 @@ impl ReferenceBuilder {
             options,
             hardware,
             pool: Pool::default(),
+            metadata_pool: Pool::default(),
             contigs: BTreeMap::new(),
             names: HashMap::new(),
             strict_parents: BTreeSet::new(),
@@ -525,7 +527,7 @@ impl ReferenceBuilder {
 
     fn contig(&mut self, name: &str) -> &mut Contig {
         self.contigs.entry(name.into()).or_insert_with(|| Contig {
-            name: self.pool.intern(name),
+            name: self.metadata_pool.intern(name),
             ..Contig::default()
         })
     }
@@ -582,7 +584,7 @@ impl ReferenceBuilder {
                 feature.interval.end(),
                 record,
             ],
-            |row| self.pool.coordinate(row),
+            |row| self.metadata_pool.coordinate(row),
         )?;
         self.records.push([
             contig_offset,
@@ -721,7 +723,7 @@ impl ReferenceBuilder {
         }
         self.finish_gtf_inference()?;
         let mut contigs = Vec::with_capacity(self.contigs.len());
-        let metadata = self.pool.intern(&self.options.assembly);
+        let metadata = self.metadata_pool.intern(&self.options.assembly);
         for name in self.contig_genetic_codes.keys() {
             if !self.contigs.contains_key(name) {
                 return Err(invalid(format!(
@@ -752,7 +754,7 @@ impl ReferenceBuilder {
         if !self.contig_genetic_codes.is_empty() {
             manifest["contig_genetic_codes"] = json!(self.contig_genetic_codes);
         }
-        let identity = self.pool.intern(&manifest.to_string());
+        let identity = self.metadata_pool.intern(&manifest.to_string());
         for (name, contig) in &self.contigs {
             let len = contig.sequence_len.unwrap_or(u64::MAX);
             if self.flags == 3 && contig.annotation_end > 0 && contig.sequence_len.is_none() {
@@ -788,7 +790,8 @@ impl ReferenceBuilder {
             bytes: self.pool.bytes,
             offsets: HashMap::new(),
         };
-        let coordinate = |row: &[u64; 5]| pool.coordinate(row);
+        let metadata_pool = self.metadata_pool;
+        let coordinate = |row: &[u64; 5]| metadata_pool.coordinate(row);
         let posting = |row: &[u64; 3]| pool.posting(row);
         if self.threads > 1 {
             std::thread::scope(|scope| -> Result<(), Error> {
@@ -845,7 +848,10 @@ impl ReferenceBuilder {
                             remaining -= size as u64;
                         }
                     }
-                    METADATA => write_table(&mut buffer, &[metadata, identity])?,
+                    METADATA => {
+                        write_table(&mut buffer, &[metadata, identity])?;
+                        buffer.write_all(&metadata_pool.bytes)?;
+                    }
                     COMMENTS => write_table(&mut buffer, &self.comments)?,
                     INTERVAL_MAXIMA => write_table(&mut buffer, interval_maxima.finish())?,
                     SEQUENCE_CHECKSUMS => buffer.write_all(&sequence_checksums)?,
@@ -855,7 +861,11 @@ impl ReferenceBuilder {
                 offset += section.length;
             }
             output.seek(SeekFrom::Start(0))?;
-            output.write_all(&encode_header(directory, self.flags, offset))?;
+            output.write_all(&encode_header(
+                directory,
+                self.flags | FLAG_METADATA_STRINGS,
+                offset,
+            ))?;
             output.flush()?;
         }
         temp.as_file().sync_all()?;

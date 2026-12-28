@@ -4,6 +4,7 @@ The 320-byte header starts with `KREF\r\n\x1a\n`. The header contains the
 little-endian version, a little-endian marker of 1, a width marker of 8, the
 section count, flags, a CRC-32, and the complete file length. Flag bit 0 means
 annotation input was present. Flag bit 1 means FASTA input was present.
+Flag bit 2 selects a separate metadata string pool.
 The header CRC is computed with its own four bytes set to zero.
 
 The directory has twelve implicit, fixed-order section entries. Each entry
@@ -15,7 +16,7 @@ pairs into a UTF-8 string pool.
 
 | Section | Contents |
 | --- | --- |
-| Strings | Interned UTF-8 bytes |
+| Strings | Interned UTF-8 annotation strings |
 | Features | Contig, source and type text pairs, start, end, strand byte, phase, score bits, attribute row start and count |
 | Attributes | Packed key, packed value, group number |
 | Lookup | Tagged row ID, packed key, packed value, sorted by decoded keys |
@@ -23,10 +24,17 @@ pairs into a UTF-8 string pool.
 | Graph | Tagged owner row, adjacent row |
 | Contigs | Contig pair, sequence offset and sequence length |
 | Sequences | Flat, case-preserved sequence bytes |
-| Metadata | Assembly and JSON manifest text pairs |
+| Metadata | Assembly and JSON manifest text pairs followed by metadata strings when flag bit 2 is set |
 | Comments | Encounter-ordered text reference pairs |
 | Sequence checksums | One little-endian CRC-32 per 64 KiB sequence block, including the final partial block |
 | Interval maxima | Complete binary max-end tree over 32-row blocks of the coordinate table |
+
+With flag bit 2 set, the assembly, manifest, and all contig text pairs
+refer to the string pool after the 32-byte metadata prefix. Source, type,
+attribute, lookup, and comment strings refer to the Strings section.
+Earlier v1 files have a 32-byte Metadata section and reference the
+Strings section for all text pairs. The reader accepts both layouts.
+New files keep format version 1 and require a reader that recognizes bit 2.
 
 Packed text uses 39 high offset bits and 25 low length bits. The top two
 posting ID bits encode the category. The top graph owner bit encodes direction.

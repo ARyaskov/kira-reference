@@ -95,9 +95,10 @@ pub enum ReferenceScope {
 }
 
 impl ReferenceScope {
-    fn includes(self, index: usize) -> bool {
+    fn includes(self, index: usize, metadata_strings: bool) -> bool {
         match index {
-            STRINGS | METADATA => true,
+            STRINGS => !metadata_strings,
+            METADATA => true,
             CONTIGS => self != Self::Identity,
             SEQUENCE_CHECKSUMS => self == Self::Sequence,
             _ => false,
@@ -147,6 +148,7 @@ pub struct ReferenceDb {
     sections: Directory,
     header: ReferenceHeader,
     genetic_codes: std::sync::OnceLock<Result<crate::transcripts::GeneticCodeResolver, String>>,
+    metadata_strings: bool,
 }
 
 impl ReferenceDb {
@@ -251,10 +253,13 @@ impl ReferenceDb {
         file.read_exact(&mut header)?;
         let (directory, flags) = decode_header(&header, length)?;
         let header = Self::make_header(&directory, flags, length)?;
+        let metadata_strings = flags & FLAG_METADATA_STRINGS != 0;
         let mut sections = Box::new(std::array::from_fn(|_| TableBytes::Skipped));
         let mut remaining = byte_limit as u64;
         for (index, descriptor) in directory.iter().enumerate() {
-            if index == SEQUENCES || scope.is_some_and(|scope| !scope.includes(index)) {
+            if index == SEQUENCES
+                || scope.is_some_and(|scope| !scope.includes(index, metadata_strings))
+            {
                 continue;
             }
             let size = usize::try_from(descriptor.length)
@@ -298,6 +303,7 @@ impl ReferenceDb {
             sections: directory,
             header,
             genetic_codes: std::sync::OnceLock::new(),
+            metadata_strings,
         };
         db.assembly()?;
         Ok(db)
@@ -332,6 +338,7 @@ impl ReferenceDb {
             sections,
             header,
             genetic_codes: std::sync::OnceLock::new(),
+            metadata_strings: flags & FLAG_METADATA_STRINGS != 0,
         };
         db.assembly()?;
         Ok(db)
@@ -350,7 +357,6 @@ impl ReferenceDb {
             (INTERVAL_MAXIMA, 1),
             (GRAPH, 2),
             (CONTIGS, 4),
-            (METADATA, 2),
             (COMMENTS, 2),
         ] {
             if !directory[section].length.is_multiple_of(words * 8) {
@@ -358,7 +364,14 @@ impl ReferenceDb {
             }
         }
         let feature_count = directory[FEATURES].length / (13 * 8);
-        if directory[METADATA].length != 32
+        let metadata_length = directory[METADATA].length;
+        let metadata_prefix = METADATA_PREFIX_SIZE as u64;
+        let valid_metadata = if flags & FLAG_METADATA_STRINGS != 0 {
+            metadata_length >= metadata_prefix
+        } else {
+            metadata_length == metadata_prefix
+        };
+        if !valid_metadata
             || directory[SEQUENCE_CHECKSUMS].length
                 != 4 * directory[SEQUENCES]
                     .length
@@ -399,17 +412,27 @@ impl ReferenceDb {
             .map_err(|_| invalid("invalid UTF-8 in KREF string"))
     }
 
+    fn metadata_string(&self, start: u64, length: u64) -> Result<&str, Error> {
+        if self.metadata_strings {
+            let pool = &self.section(METADATA)[METADATA_PREFIX_SIZE..];
+            std::str::from_utf8(range(pool, start, length)?)
+                .map_err(|_| invalid("invalid UTF-8 in KREF metadata string"))
+        } else {
+            self.text(start, length)
+        }
+    }
+
     pub const fn header(&self) -> ReferenceHeader {
         self.header
     }
 
     pub(crate) fn identity_text(&self) -> Result<&str, Error> {
         let [offset, len] = row::<2>(self.section(METADATA), 1)?;
-        self.text(offset, len)
+        self.metadata_string(offset, len)
     }
     pub fn assembly(&self) -> Result<&str, Error> {
         let [offset, len] = row::<2>(self.section(METADATA), 0)?;
-        self.text(offset, len)
+        self.metadata_string(offset, len)
     }
 
     fn require_annotation(&self) -> Result<(), Error> {
@@ -477,7 +500,7 @@ impl ReferenceDb {
         Ok(FeatureRef {
             db: self,
             id,
-            contig: self.text(contig, contig_len)?,
+            contig: self.metadata_string(contig, contig_len)?,
             source: self.text(source, source_len)?,
             kind: self.text(kind, kind_len)?,
             interval: Interval::new(start, end)?,
@@ -590,7 +613,7 @@ impl ReferenceDb {
             return Err(invalid("invalid KREF coordinate row"));
         }
         Ok((
-            self.text(key, key_len)?,
+            self.metadata_string(key, key_len)?,
             Interval::new(start, end)?,
             FeatureId(id),
         ))
@@ -847,7 +870,7 @@ impl ReferenceDb {
         {
             return Err(invalid("contig outside KREF sequence section"));
         }
-        Ok((self.text(name, len)?, offset, length))
+        Ok((self.metadata_string(name, len)?, offset, length))
     }
 
     pub fn contigs(&self) -> impl Iterator<Item = Result<(&str, Option<u64>), Error>> + '_ {
