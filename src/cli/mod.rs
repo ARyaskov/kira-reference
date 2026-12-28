@@ -647,7 +647,12 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             };
             write_new_file(&output, |writer| index.write(writer))?;
         }
-        Command::Dict { fai } => {
+        Command::Dict { db: Some(path), .. } => {
+            let db = ReferenceDb::open_subset(path, cli.memory_limit, ReferenceScope::Dictionary)?;
+            formats::write_reference_dictionary(&db, &mut *output)?;
+        }
+        Command::Dict { fai, .. } => {
+            let fai = fai.ok_or_else(|| error("dict requires --fai or --db"))?;
             let index = FastaIndex::read(BufReader::new(File::open(fai)?))?;
             formats::write_sam_dictionary(
                 index.records().map(|(name, record)| (name, record.length)),

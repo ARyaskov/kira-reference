@@ -50,3 +50,8 @@ including when the exon has its own gene_id. Use `gene_id` to combine
 loci sharing the input label. Both the SAF writer and the in-process
 `visit_grouped_spans` API use this rule. The callback receives zero-based
 half-open intervals. SAF serialization converts them to one-based coordinates.
+
+Use `dict --db reference.kref` to export SN, LN and M5 in original FASTA
+order. The dictionary reader verifies metadata and lengths. Run semantic
+verification first to check all stored bases. The `--fai` alternative
+exports only SN and LN because a FASTA index carries no sequence digest.

@@ -148,10 +148,12 @@ pub(super) enum Command {
         #[arg(long, visible_alias = "out")]
         output: PathBuf,
     },
-    /// Emit a SAM sequence dictionary from a FAI.
+    /// Emit SN/LN from a FAI, or ordered SN/LN/M5 from a KREF manifest.
     Dict {
+        #[arg(long, required_unless_present = "db", conflicts_with = "db")]
+        fai: Option<PathBuf>,
         #[arg(long)]
-        fai: PathBuf,
+        db: Option<PathBuf>,
     },
     /// Check a SAM sequence dictionary against the database.
     CheckDict {

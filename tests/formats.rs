@@ -733,3 +733,28 @@ fn shared_terminal_coordinates_preserve_each_models_stop_evidence() {
         }
     }
 }
+
+#[test]
+fn manifest_dictionary_preserves_input_order_and_m5() {
+    let dir = tempdir().unwrap();
+    let path = dir.path();
+    fs::write(path.join("x.fa"), ">z\nAcGt\n>a\nTT\n").unwrap();
+    stdout(path, &["build", "--fasta", "x.fa", "--out", "x.kref"]);
+    let dict = stdout(path, &["dict", "--db", "x.kref"]);
+    assert_eq!(
+        dict.lines().nth(1),
+        Some("@SQ\tSN:z\tLN:4\tM5:f1f8f4bf413b16ad135722aa4591043e")
+    );
+    fs::write(path.join("x.dict"), dict).unwrap();
+    for mode in ["ordered", "sequence"] {
+        stdout(
+            path,
+            &["check-dict", "x.kref", "--dict", "x.dict", "--mode", mode],
+        );
+    }
+    assert!(
+        !run(path, &["dict", "--fai", "x.fai", "--db", "x.kref"])
+            .status
+            .success()
+    );
+}

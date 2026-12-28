@@ -787,6 +787,53 @@ pub fn read_sam_dictionary(input: impl BufRead) -> Result<Vec<SequenceDictionary
     Ok(entries)
 }
 
+/// Export the original FASTA dictionary from a checksummed KREF manifest.
+/// Use semantic verification separately to audit the sequence payload.
+pub fn write_reference_dictionary(db: &ReferenceDb, mut output: impl Write) -> Result<(), Error> {
+    let manifest = db.identity()?;
+    let sequences = manifest["sequences"]
+        .as_array()
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| invalid("missing FASTA dictionary in KREF"))?;
+    let mut lengths = BTreeMap::new();
+    for row in db.contigs() {
+        let (name, length) = row?;
+        if let Some(length) = length
+            && lengths.insert(name, length).is_some()
+        {
+            return Err(invalid("duplicate KREF dictionary entry"));
+        }
+    }
+    let mut entries = Vec::with_capacity(sequences.len());
+    for item in sequences {
+        let name = sam_name(
+            item["name"]
+                .as_str()
+                .ok_or_else(|| invalid("missing sequence name"))?,
+        )?;
+        let length = lengths
+            .remove(name)
+            .ok_or_else(|| invalid("duplicate or unknown manifest sequence"))?;
+        let m5 = item["M5"].as_str().ok_or_else(|| invalid("missing M5"))?;
+        if !(1..=i32::MAX as u64).contains(&length)
+            || item["length"].as_u64() != Some(length)
+            || m5.len() != 32
+            || !m5.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err(invalid(format!("invalid sequence identity for {name}")));
+        }
+        entries.push((name, length, m5));
+    }
+    if !lengths.is_empty() {
+        return Err(invalid("incomplete KREF dictionary"));
+    }
+    writeln!(output, "@HD\tVN:1.6\tSO:unsorted")?;
+    for (name, length, m5) in entries {
+        writeln!(output, "@SQ\tSN:{name}\tLN:{length}\tM5:{m5}")?;
+    }
+    Ok(())
+}
+
 /// Write a minimal SAM sequence dictionary in the caller's supplied order.
 pub fn write_sam_dictionary<'a>(
     contigs: impl IntoIterator<Item = (&'a str, u64)>,
