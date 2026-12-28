@@ -12,3 +12,25 @@ fn preserves_refseq_keys_and_non_coding_rna() {
     assert_eq!(map.mapped, 1);
     assert!(db.gene_map("unknown", "gene_id").is_err());
 }
+
+#[test]
+fn classification_uses_the_type_index_and_preserves_physical_order() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("types");
+    let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    b.add_annotation(&b"x\ts\ttRNA\t2\t3\t.\t+\t.\tID=a\nx\ts\tgene\t1\t5\t.\t+\t.\tID=g\nx\ts\tmRNA\t1\t5\t.\t+\t.\tID=b;Parent=g\n"[..],Format::Gff3).unwrap();
+    b.finish(&path).unwrap();
+    let db = ReferenceDb::open(path).unwrap();
+    use kira_reference::{FeatureId, TraversalDirection, is_transcript};
+    assert_eq!(
+        db.classified(is_transcript).unwrap(),
+        [FeatureId(0), FeatureId(2)]
+    );
+    assert_eq!(
+        db.walk(FeatureId(2), TraversalDirection::Ancestors)
+            .unwrap()
+            .into_iter()
+            .collect::<Vec<_>>(),
+        [FeatureId(1)]
+    );
+}

@@ -2,11 +2,14 @@
 
 The parser emits records and annotations of source text. The builder interns
 strings and resolves structural references after all records are available.
-It stages metadata and indexes in memory and spools sequence bytes to disk.
+The builder spools sequence bytes, spills feature and attribute rows, and
+merges sorted coordinate and lookup runs under a staging budget. Dictionaries
+and graph resolution still need resident memory.
 The publication step writes a new database in the destination directory and
 makes it visible after writing the checksummed directory.
 
-The database reader works from owned bytes or an immutable file mapping.
+The reader supports owned snapshots, buffered sequence blocks, and immutable
+file mappings. Use copy_sequence for portable access across all three modes.
 Fixed-width tables and string offsets enable borrowed views. Opening a mapped
 database reads the header, directory, and assembly label. Accessors validate
 individual references as they are used. Full verification additionally reads
@@ -16,3 +19,8 @@ all payload sections.
 children. The library owns parsing and query semantics. The executable owns
 arguments, diagnostics, output encodings, and exit status. Query execution
 has no network path or implicit reference acquisition.
+
+The CLI separates argument definitions, validation, and output encoders.
+The reader delegates integrity checks to db/verify.rs. Model queries use
+type posting ranges, preserving physical row order across synonyms.
+TraversalDirection selects ancestor or descendant walks explicitly.

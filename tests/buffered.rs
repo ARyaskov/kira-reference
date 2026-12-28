@@ -48,6 +48,18 @@ fn buffered_open_preserves_annotation_and_validates_sequence_blocks() {
         bases
     );
     reference.verify().unwrap();
+    use kira_reference::validation::{
+        SequenceAlphabet, ValidationProfile, ValidationReport, validate_reference,
+    };
+    let mut report = ValidationReport::default();
+    validate_reference(
+        &reference,
+        ValidationProfile::Structural,
+        SequenceAlphabet::Dna,
+        &mut report,
+    )
+    .unwrap();
+    assert_eq!(report.errors, 0);
 
     let cli = Command::new(env!("CARGO_BIN_EXE_kira-reference"))
         .args(["--memory-limit", "4096", "sequence"])

@@ -80,12 +80,13 @@ impl ReferenceDb {
         gene_key: &'a str,
     ) -> Result<GeneMap<'a>, Error> {
         let mut map = GeneMap::default();
-        for row in self.features()? {
-            let feature = self.feature(row)?;
-            if !is_transcript(feature.kind) {
-                map.excluded_types.insert(feature.kind);
-                continue;
+        for (kind, _) in self.type_ranges()? {
+            if !is_transcript(kind) {
+                map.excluded_types.insert(kind);
             }
+        }
+        for row in self.classified(is_transcript)? {
+            let feature = self.feature(row)?;
             map.transcripts += 1;
             let id = identifier(feature, transcript_key)?;
             let mut genes = BTreeSet::new();

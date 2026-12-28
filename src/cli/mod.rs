@@ -1,0 +1,645 @@
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use kira_reference::{
+    BuildOptions, Error, FeatureId, FeatureRef, Hardware, Interval, Lookup, ReferenceBuilder,
+    ReferenceDb,
+    annotation::{Entry, Format, Reader},
+    fai::{FastaIndex, IndexedFasta},
+    formats, input, is_gene, is_transcript,
+    projection::TranscriptProjection,
+    transcripts::{self, GeneticCode, TranslationOptions},
+    validation::{self, SequenceAlphabet, ValidationProfile, ValidationReport},
+};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ffi::OsStr,
+    fs::File,
+    io::{self, BufRead, BufReader, BufWriter, Write},
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
+
+mod args;
+mod export;
+mod validate;
+use args::*;
+use export::*;
+use validate::validate;
+fn error(message: impl Into<String>) -> Error {
+    Error::Invalid(message.into())
+}
+
+fn format_for(path: &Path, format: Option<InputFormat>) -> Result<Format, Error> {
+    if let Some(format) = format {
+        return Ok(format.into());
+    }
+    let mut name = path;
+    if matches!(
+        name.extension().and_then(OsStr::to_str),
+        Some("gz" | "bgz" | "bgzf")
+    ) {
+        name = Path::new(name.file_stem().unwrap_or_default());
+    }
+    match name.extension().and_then(OsStr::to_str) {
+        Some("gff3") => Ok(Format::Gff3),
+        Some("gtf") => Ok(Format::Gtf),
+        Some("bed") => Ok(Format::Bed),
+        Some("genePred" | "genepred") => Ok(Format::GenePred),
+        Some("refFlat" | "refflat") => Ok(Format::RefFlat),
+        _ => Err(error(format!(
+            "cannot determine format for {}. Supply --input-format.",
+            path.display()
+        ))),
+    }
+}
+
+fn annotation_input(
+    path: &Path,
+    format: Option<InputFormat>,
+) -> Result<(Box<dyn BufRead>, Format), Error> {
+    let format = format_for(path, format)?;
+    Ok((input::open(path)?.0, format))
+}
+
+fn parse_region(region: &str) -> Result<(&str, Interval), Error> {
+    let (contig, span) = region
+        .rsplit_once(':')
+        .ok_or_else(|| error("region must use CONTIG:START-END"))?;
+    let (start, end) = span
+        .split_once('-')
+        .ok_or_else(|| error("region must use CONTIG:START-END"))?;
+    if contig.is_empty() {
+        return Err(error("region requires a contig"));
+    }
+    let start = start
+        .parse()
+        .map_err(|_| error("region start must be a positive integer"))?;
+    let end = end
+        .parse()
+        .map_err(|_| error("region end must be a positive integer"))?;
+    Ok((contig, Interval::from_inclusive(start, end)?))
+}
+
+fn attribute_arg(text: &str) -> Result<(String, String), String> {
+    let (key, value) = text
+        .split_once('=')
+        .ok_or("attribute filter must use KEY=VALUE")?;
+    if key.is_empty() {
+        return Err("attribute filter requires a key".into());
+    }
+    Ok((key.into(), value.into()))
+}
+
+fn build(command: &Build, memory_limit: usize) -> Result<(), Error> {
+    let stdin_count = command
+        .annotation
+        .iter()
+        .chain(&command.fasta)
+        .filter(|path| path.as_path() == Path::new("-"))
+        .count();
+    if stdin_count > 1 {
+        return Err(error("standard input can supply one build input"));
+    }
+    if command.out == Path::new("-") {
+        return Err(error("building a reference requires a destination file"));
+    }
+    let mut builder = ReferenceBuilder::new(BuildOptions {
+        assembly: command.assembly.clone(),
+        memory_limit,
+        temp_dir: command.tmp_dir.clone(),
+    })?;
+    builder.set_provenance(
+        command.assembly_accession.clone(),
+        command.annotation_release.clone(),
+    );
+    builder.set_id_scope(command.id_scope)?;
+    builder.set_threads(command.threads as usize);
+    for path in &command.annotation {
+        let result = annotation_input(path, command.input_format)
+            .and_then(|(reader, format)| builder.add_annotation(reader, format));
+        result.map_err(|cause| error(format!("{}: {cause}", path.display())))?;
+    }
+    for path in &command.fasta {
+        let result = input::open(path).and_then(|(reader, _)| builder.add_fasta(reader));
+        result.map_err(|cause| error(format!("{}: {cause}", path.display())))?;
+    }
+    builder.finish(&command.out)
+}
+
+fn plan_query<'a>(
+    db: &'a ReferenceDb,
+    query: &'a Query,
+) -> Result<kira_reference::QueryPlan<'a>, Error> {
+    let keys = query
+        .id
+        .as_deref()
+        .map(Lookup::Id)
+        .into_iter()
+        .chain(query.view.kind.as_deref().map(Lookup::Type))
+        .chain(
+            query
+                .attribute
+                .iter()
+                .map(|(key, value)| Lookup::Attribute { key, value }),
+        );
+    db.plan(keys, query.region.as_deref().map(parse_region).transpose()?)
+}
+fn run_query(output: &mut dyn Write, db: &ReferenceDb, query: Query) -> Result<(), Error> {
+    let plan = plan_query(db, &query)?;
+    if query.explain {
+        eprintln!(
+            "seed: {} postings: {:?}",
+            plan.seed(),
+            plan.posting_sizes().collect::<Vec<_>>()
+        );
+    }
+    emit_view(output, db, plan.execute()?, &query.view)
+}
+
+fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
+    Hardware::detect()?;
+    let open = |database: &Database| {
+        if cli.mmap_immutable {
+            // SAFETY: the explicit option requires the operator to keep the file immutable.
+            unsafe { ReferenceDb::open_mapped(database.path()) }
+        } else {
+            ReferenceDb::open_auto(database.path(), cli.memory_limit)
+        }
+    };
+    match cli.command {
+        Command::Build(command) => build(&command, cli.memory_limit)?,
+        Command::Create(command) => build(
+            &Build {
+                annotation: vec![command.input.annotation],
+                fasta: Vec::new(),
+                input_format: command.input.input_format,
+                assembly: String::new(),
+                assembly_accession: None,
+                annotation_release: None,
+                out: command.output,
+                tmp_dir: None,
+                threads: 1,
+                id_scope: kira_reference::IdScope::Strict,
+            },
+            cli.memory_limit,
+        )?,
+        Command::Identity(database) => writeln!(output, "{}", open(&database)?.identity()?)?,
+        Command::Inspect(database) => {
+            let header = ReferenceDb::inspect(database.path())?;
+            writeln!(
+                output,
+                "{}",
+                serde_json::json!({
+                    "format_version": header.format_version, "file_bytes": header.file_bytes,
+                    "features": header.feature_count, "contigs": header.contig_count,
+                    "has_annotation": header.has_annotation, "has_sequence": header.has_sequence,
+                })
+            )?;
+        }
+        Command::Verify {
+            database,
+            fasta,
+            level,
+        } => {
+            let db = open(&database)?;
+            use kira_reference::VerificationLevel;
+            db.verify_with_level(match level {
+                VerifyLevel::Checksum => VerificationLevel::Checksum,
+                VerifyLevel::Structural => VerificationLevel::Structural,
+                VerifyLevel::Semantic => VerificationLevel::Semantic,
+            })?;
+            if let Some(path) = fasta {
+                db.verify_fasta(input::open(path)?.0)?;
+            }
+            writeln!(output, "ok")?;
+        }
+        Command::Validate(command) => validate(command, cli.memory_limit, output)?,
+        Command::Normalize(command) => normalize(command, cli.memory_limit, output)?,
+        Command::Get {
+            query,
+            version_insensitive,
+        } => {
+            let db = open(&query.view.database)?;
+            if version_insensitive {
+                let ids = db.lookup_versionless(&query.id)?;
+                emit_view(output, &db, ids.into_iter().map(Ok), &query.view)?;
+            } else {
+                emit_view(output, &db, db.lookup(Lookup::Id(&query.id))?, &query.view)?;
+            }
+        }
+        Command::Aliases(command) => {
+            let db = open(&command.view.database)?;
+            emit_view(
+                output,
+                &db,
+                db.lookup(Lookup::Alias(&command.id))?,
+                &command.view,
+            )?;
+        }
+        Command::Region(command) => {
+            let db = open(&command.view.database)?;
+            let (contig, interval) = parse_region(&command.region)?;
+            emit_view(output, &db, db.region(contig, interval)?, &command.view)?;
+        }
+        Command::RegionBlocks(command) => {
+            let db = open(&command.view.database)?;
+            let (contig, interval) = parse_region(&command.region)?;
+            emit_view(
+                output,
+                &db,
+                db.region_blocks(contig, interval)?,
+                &command.view,
+            )?;
+        }
+        Command::Nearest(command) => {
+            let db = open(&command.view.database)?;
+            let (contig, interval) = parse_region(&command.region)?;
+            let ids = db.nearest(contig, interval, command.view.kind.as_deref())?;
+            emit_view(
+                output,
+                &db,
+                ids.into_iter().map(|(id, _)| Ok(id)),
+                &command.view,
+            )?;
+        }
+        Command::Parents(command) => relationship(
+            output,
+            &open(&command.view.database)?,
+            &command,
+            true,
+            false,
+        )?,
+        Command::Children(command) => relationship(
+            output,
+            &open(&command.view.database)?,
+            &command,
+            false,
+            false,
+        )?,
+        Command::Ancestors(command) => {
+            relationship(output, &open(&command.view.database)?, &command, true, true)?
+        }
+        Command::Descendants(command) => relationship(
+            output,
+            &open(&command.view.database)?,
+            &command,
+            false,
+            true,
+        )?,
+        Command::Features(view) => {
+            let db = open(&view.database)?;
+            if let Some(kind) = &view.kind {
+                emit_view(output, &db, db.lookup(Lookup::Type(kind))?, &view)?;
+            } else {
+                emit_view(output, &db, db.features()?.map(Ok), &view)?;
+            }
+        }
+        Command::Genes(view) => {
+            let db = open(&view.database)?;
+            emit_view(
+                output,
+                &db,
+                db.classified(is_gene)?.into_iter().map(Ok),
+                &view,
+            )?;
+        }
+        Command::Transcripts(view) => {
+            let db = open(&view.database)?;
+            emit_view(
+                output,
+                &db,
+                db.classified(is_transcript)?.into_iter().map(Ok),
+                &view,
+            )?;
+        }
+        Command::Query(query) => run_query(output, &open(&query.view.database)?, query)?,
+        Command::Explain(query) => {
+            let db = open(&query.view.database)?;
+            writeln!(output, "{}", plan_query(&db, &query)?.seed())?;
+        }
+        Command::ExportSaf {
+            database,
+            feature_type,
+            group_by,
+            output: destination,
+        } => {
+            let db = open(&database)?;
+            let emit = |writer: &mut dyn Write| {
+                kira_reference::interop::write_saf(&db, &feature_type, &group_by, writer)
+            };
+            if let Some(path) = destination.filter(|path| path != Path::new("-")) {
+                write_new_file(&path, emit)?;
+            } else {
+                emit(output)?;
+            }
+        }
+        Command::Stats(database) => {
+            let db = open(&database)?;
+            let mut counts = BTreeMap::<&str, u64>::new();
+            for (kind, range) in db.type_ranges()? {
+                counts.insert(kind, range.len() as u64);
+            }
+            writeln!(
+                output,
+                "{}",
+                serde_json::json!({
+                    "features": db.header().feature_count, "contigs": db.header().contig_count, "types": counts,
+                })
+            )?;
+        }
+        Command::GeneMap {
+            transcript_key,
+            gene_key,
+            allow_incomplete,
+            allow_ambiguous,
+            database,
+            output: destination,
+        } => {
+            let db = open(&database)?;
+            let map = db.gene_map(&transcript_key, &gene_key)?;
+            eprintln!(
+                "transcript_rows={} mapped={} missing={} ambiguous_ids={} excluded_types={:?}",
+                map.transcripts, map.mapped, map.missing, map.ambiguous, map.excluded_types
+            );
+            if (!allow_incomplete && map.missing > 0) || (!allow_ambiguous && map.ambiguous > 0) {
+                return Err(error("incomplete or ambiguous transcript mapping"));
+            }
+            let emit_map = |writer: &mut dyn Write| -> Result<(), Error> {
+                for (tx, gene) in map.pairs {
+                    writeln!(writer, "{tx}\t{gene}")?;
+                }
+                Ok(())
+            };
+            if let Some(path) = destination.filter(|path| path != Path::new("-")) {
+                write_new_file(&path, emit_map)?;
+            } else {
+                emit_map(output)?;
+            }
+        }
+        Command::Sequence(command) => {
+            let db = open(&command.database)?;
+            let (contig, interval) = parse_region(&command.region)?;
+            if interval.end() > db.sequence_len(contig)? {
+                return Err(error(format!(
+                    "sequence interval exceeds contig {contig} length"
+                )));
+            }
+            if contig
+                .bytes()
+                .any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
+            {
+                return Err(error(
+                    "FASTA output requires a contig without whitespace or control characters",
+                ));
+            }
+            writeln!(
+                output,
+                ">{contig}:{}-{}",
+                interval.start() + 1,
+                interval.end()
+            )?;
+            let mut wrapped = FastaLines {
+                output: &mut *output,
+                column: 0,
+            };
+            db.copy_sequence(contig, interval, &mut wrapped)?;
+            if wrapped.column != 0 {
+                writeln!(output)?;
+            }
+        }
+        Command::Index {
+            fasta,
+            bgzf,
+            output,
+        } => {
+            let index = if bgzf {
+                let (reader, compression) = input::open(fasta)?;
+                if compression != input::Compression::Bgzf {
+                    return Err(error("expected a BGZF FASTA"));
+                }
+                FastaIndex::build(reader)?
+            } else {
+                FastaIndex::build(BufReader::new(File::open(fasta)?))?
+            };
+            write_new_file(&output, |writer| index.write(writer))?;
+        }
+        Command::Dict { fai } => {
+            let index = FastaIndex::read(BufReader::new(File::open(fai)?))?;
+            formats::write_sam_dictionary(
+                index.records().map(|(name, record)| (name, record.length)),
+                &mut *output,
+            )?;
+        }
+        Command::CheckDict { database, dict } => {
+            let entries = formats::read_sam_dictionary(BufReader::new(File::open(dict)?))?;
+            formats::check_sam_dictionary(&open(&database)?, &entries)?;
+            writeln!(output, "ok")?;
+        }
+        Command::AssemblyReport { report } => {
+            let report = formats::read_assembly_report(BufReader::new(File::open(report)?))?;
+            let sequences: Vec<_> = report
+                .sequences
+                .into_iter()
+                .map(|row| {
+                    serde_json::json!({
+                        "sequence_name": row.sequence_name,
+                        "role": row.role,
+                        "assigned_molecule": row.assigned_molecule,
+                        "molecule_type": row.molecule_type,
+                        "genbank": row.genbank,
+                        "relationship": row.relationship,
+                        "refseq": row.refseq,
+                        "assembly_unit": row.assembly_unit,
+                        "length": row.length,
+                        "ucsc_name": row.ucsc_name,
+                    })
+                })
+                .collect();
+            writeln!(
+                output,
+                "{}",
+                serde_json::json!({
+                    "metadata": report.metadata,
+                    "sequences": sequences,
+                })
+            )?;
+        }
+        Command::Tabix { annotation, region } => {
+            parse_region(&region)?;
+            let annotation = annotation.canonicalize()?;
+            if !annotation.is_file() {
+                return Err(error("tabix requires a local annotation file"));
+            }
+            let mut child = std::process::Command::new("tabix")
+                .arg("--")
+                .arg(annotation)
+                .arg(region)
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .map_err(|cause| error(format!("cannot launch tabix: {cause}")))?;
+            let mut stdout = child
+                .stdout
+                .take()
+                .ok_or_else(|| error("missing tabix stdout pipe"))?;
+            let copied = io::copy(&mut stdout, &mut *output);
+            drop(stdout);
+            let status = child.wait()?;
+            copied?;
+            if !status.success() {
+                return Err(error(format!("tabix failed with {status}")));
+            }
+        }
+        Command::Faidx {
+            fasta,
+            fai,
+            gzi,
+            check_fai,
+            region,
+        } => {
+            let (contig, interval) = parse_region(&region)?;
+            let index = FastaIndex::read(BufReader::new(File::open(fai)?))?;
+            if check_fai && FastaIndex::build(input::open(&fasta)?.0)? != index {
+                return Err(error("FAI names or geometry disagree with FASTA"));
+            }
+            let mut reader = if let Some(gzi) = gzi {
+                IndexedFasta::open_bgzf(fasta, index, gzi)?
+            } else {
+                IndexedFasta::open(fasta, index)?
+            };
+            if reader
+                .len(contig)
+                .is_none_or(|length| interval.end() > length)
+            {
+                return Err(error(format!("invalid sequence span for {contig}")));
+            }
+            writeln!(
+                output,
+                ">{contig}:{}-{}",
+                interval.start() + 1,
+                interval.end()
+            )?;
+            let mut wrapped = FastaLines {
+                output: &mut *output,
+                column: 0,
+            };
+            reader.copy_span(contig, interval, &mut wrapped)?;
+            if wrapped.column != 0 {
+                writeln!(output)?;
+            }
+        }
+        Command::TranscriptSequence(command) => {
+            let db = open(&command.database)?;
+            let id = single_transcript_id(&db, &command.id)?;
+            let sequence = transcripts::transcript_sequence(&db, id)?;
+            write_transcript_fasta(output, &command.id, &sequence)?;
+        }
+        Command::Cds(command) => {
+            let db = open(&command.database)?;
+            let id = single_transcript_id(&db, &command.id)?;
+            let coding = transcripts::coding_sequence(&db, id)?;
+            write_transcript_fasta(output, &command.id, &coding.bases)?;
+        }
+        Command::Translate(command) => {
+            let db = open(&command.transcript.database)?;
+            let id = single_transcript_id(&db, &command.transcript.id)?;
+            let coding = transcripts::coding_sequence(&db, id)?;
+            let protein = coding.translate(TranslationOptions {
+                code: command
+                    .genetic_code
+                    .map(GeneticCode::try_from)
+                    .transpose()?,
+                allow_partial: command.allow_partial,
+            })?;
+            write_transcript_fasta(output, &command.transcript.id, &protein)?;
+        }
+        Command::Project(command) => {
+            let db = open(&command.database)?;
+            let interval = Interval::new(command.start, command.end)?;
+            let transcript = single_transcript_id(&db, &command.id)?;
+            let projection = TranscriptProjection::from_reference(&db, transcript)?;
+            let segments = match command.from {
+                CoordinateSpace::Genome => projection.genomic_to_transcript(interval),
+                CoordinateSpace::Transcript => projection.transcript_to_genomic(interval)?,
+            };
+            for segment in segments {
+                writeln!(
+                    output,
+                    "{}\t{}\t{}\t{}\t{}\t{}",
+                    projection.contig,
+                    segment.genomic.start(),
+                    segment.genomic.end(),
+                    segment.transcript.start(),
+                    segment.transcript.end(),
+                    projection.strand.symbol()
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn single_transcript_id(db: &ReferenceDb, id: &str) -> Result<FeatureId, Error> {
+    let mut matches = db.lookup(Lookup::Id(id))?;
+    let row = matches
+        .next()
+        .transpose()?
+        .ok_or_else(|| error("unknown transcript identifier"))?;
+    if matches.next().transpose()?.is_some() {
+        return Err(error("operation requires a single transcript record"));
+    }
+    Ok(row)
+}
+
+fn write_transcript_fasta(output: &mut dyn Write, id: &str, seq: &[u8]) -> Result<(), Error> {
+    if id
+        .chars()
+        .any(|symbol| symbol.is_whitespace() || symbol.is_control())
+    {
+        return Err(error(
+            "FASTA identifier contains whitespace or control characters",
+        ));
+    }
+    writeln!(output, ">{id}")?;
+    for line in seq.chunks(60) {
+        output.write_all(line)?;
+        writeln!(output)?;
+    }
+    Ok(())
+}
+
+fn relationship(
+    output: &mut dyn Write,
+    db: &ReferenceDb,
+    command: &IdQuery,
+    toward_parents: bool,
+    transitive: bool,
+) -> Result<(), Error> {
+    let mut results = BTreeSet::new();
+    for id in db.lookup(Lookup::Id(&command.id))? {
+        let id = id?;
+        if transitive {
+            results.extend(db.traverse(id, toward_parents)?);
+        } else if toward_parents {
+            for row in db.parents(id)? {
+                results.insert(row?);
+            }
+        } else {
+            for row in db.children(id)? {
+                results.insert(row?);
+            }
+        }
+    }
+    emit_view(output, db, results.into_iter().map(Ok), &command.view)
+}
+
+pub fn execute() -> ExitCode {
+    let cli = Cli::parse();
+    let mut output = BufWriter::new(io::stdout().lock());
+    match run(cli, &mut output).and_then(|()| output.flush().map_err(Error::from)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Error::Io(error)) if error.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("kira-reference: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}

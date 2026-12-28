@@ -1,0 +1,421 @@
+use super::*;
+#[derive(Parser)]
+#[command(version, about, arg_required_else_help = true)]
+pub(super) struct Cli {
+    /// Use file-backed mapping only when the database cannot change during the command.
+    #[arg(long, global = true)]
+    pub(super) mmap_immutable: bool,
+    /// Builder staging or snapshot allocation budget in bytes.
+    #[arg(long, global = true, default_value_t = 1_073_741_824)]
+    pub(super) memory_limit: usize,
+    #[command(subcommand)]
+    pub(super) command: Command,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(super) enum VerifyLevel {
+    Checksum,
+    Structural,
+    Semantic,
+}
+#[derive(Subcommand)]
+pub(super) enum Command {
+    /// Build a new indexed reference from annotations, FASTA, or both.
+    Build(Build),
+    /// Build an annotation-only reference.
+    Create(Create),
+    /// Read metadata from the database header.
+    Inspect(Database),
+    /// Print ordered source and sequence digests.
+    Identity(Database),
+    /// Check an existing database's checksums and index structure.
+    Verify {
+        #[arg(long, value_enum, default_value = "semantic")]
+        level: VerifyLevel,
+        #[command(flatten)]
+        database: Database,
+        #[arg(long)]
+        fasta: Option<PathBuf>,
+    },
+    /// Parse annotations and validate their structural relationships.
+    Validate(Validate),
+    /// Normalize annotations to GFF3, inferring missing GTF parents by default.
+    #[command(visible_alias = "convert")]
+    Normalize(Normalize),
+    /// Find physical records by exact biological identifier.
+    Get {
+        #[command(flatten)]
+        query: IdQuery,
+        /// Ignore a terminal decimal version. Ambiguous matches are errors.
+        #[arg(long)]
+        version_insensitive: bool,
+    },
+    /// Find genomic overlaps.
+    Region(RegionQuery),
+    /// Find genomic overlaps through BED12 blocks or genePred/refFlat exons.
+    RegionBlocks(RegionQuery),
+    /// Find all features tied for the smallest genomic gap.
+    Nearest(RegionQuery),
+    /// Find direct structural parents.
+    Parents(IdQuery),
+    /// Find direct structural children.
+    Children(IdQuery),
+    /// Traverse all structural ancestors.
+    Ancestors(IdQuery),
+    /// Traverse all structural descendants.
+    Descendants(IdQuery),
+    /// Find records by exact alias.
+    Aliases(IdQuery),
+    /// Enumerate feature records.
+    #[command(visible_alias = "export")]
+    Features(View),
+    /// Enumerate gene records.
+    Genes(View),
+    /// Enumerate transcript and mRNA records.
+    Transcripts(View),
+    /// Query with an optional identifier, region, type, and exact attribute filter.
+    Query(Query),
+    /// Explain which index a query will use.
+    Explain(Query),
+    /// Export feature intervals and their groups as SAF for kira-count.
+    ExportSaf {
+        #[command(flatten)]
+        database: Database,
+        #[arg(long = "type", default_value = "exon")]
+        feature_type: String,
+        #[arg(long, default_value = "gene_id")]
+        group_by: String,
+        #[arg(long, visible_alias = "out")]
+        output: Option<PathBuf>,
+    },
+    /// Count feature records by type.
+    Stats(Database),
+    /// Emit transcript and gene biological IDs as two tab-separated columns.
+    GeneMap {
+        #[arg(long, default_value = "ID")]
+        transcript_key: String,
+        #[arg(long, default_value = "ID")]
+        gene_key: String,
+        #[arg(long)]
+        allow_incomplete: bool,
+        #[arg(long)]
+        allow_ambiguous: bool,
+        #[command(flatten)]
+        database: Database,
+        #[arg(long, visible_alias = "out")]
+        output: Option<PathBuf>,
+    },
+    /// Retrieve a contiguous reference interval as FASTA.
+    Sequence(Sequence),
+    /// Build the five-column index for plain or BGZF FASTA.
+    Index {
+        #[arg(long)]
+        fasta: PathBuf,
+        /// Read BGZF; use bgzip separately to generate the GZI index.
+        #[arg(long)]
+        bgzf: bool,
+        #[arg(long, visible_alias = "out")]
+        output: PathBuf,
+    },
+    /// Emit a SAM sequence dictionary from a FAI.
+    Dict {
+        #[arg(long)]
+        fai: PathBuf,
+    },
+    /// Compare SAM dictionary names and lengths with the database.
+    CheckDict {
+        #[command(flatten)]
+        database: Database,
+        #[arg(long)]
+        dict: PathBuf,
+    },
+    /// Read a ten-column NCBI assembly report as JSON.
+    AssemblyReport { report: PathBuf },
+    /// Query a local GFF3 BGZF file with an existing TBI or CSI index.
+    Tabix {
+        annotation: PathBuf,
+        #[arg(long)]
+        region: String,
+    },
+    /// Retrieve a contiguous interval using a FASTA and its matching indexes.
+    Faidx {
+        #[arg(long)]
+        fasta: PathBuf,
+        #[arg(long)]
+        fai: PathBuf,
+        /// GZI index for a BGZF-compressed FASTA.
+        #[arg(long)]
+        gzi: Option<PathBuf>,
+        /// Rebuild geometry and compare every named record before reading.
+        #[arg(long)]
+        check_fai: bool,
+        /// One-based inclusive CONTIG:START-END.
+        #[arg(long)]
+        region: String,
+    },
+    /// Project an interval through a transcript's annotated exons.
+    Project(Project),
+    /// Extract a spliced transcript as DNA FASTA.
+    TranscriptSequence(TranscriptInput),
+    /// Extract the joined CDS segments as DNA FASTA.
+    Cds(TranscriptInput),
+    /// Translate the joined CDS as protein FASTA.
+    Translate(Translate),
+}
+
+#[derive(Args)]
+pub(super) struct Build {
+    #[arg(long)]
+    pub(super) annotation: Vec<PathBuf>,
+    #[arg(long)]
+    pub(super) fasta: Vec<PathBuf>,
+    #[arg(long, value_enum)]
+    pub(super) input_format: Option<InputFormat>,
+    #[arg(long, default_value = "")]
+    pub(super) assembly: String,
+    #[arg(long)]
+    pub(super) assembly_accession: Option<String>,
+    #[arg(long)]
+    pub(super) annotation_release: Option<String>,
+    #[arg(long, visible_alias = "output")]
+    pub(super) out: PathBuf,
+    #[arg(long)]
+    pub(super) tmp_dir: Option<PathBuf>,
+    /// Use two workers for independent index sorts.
+    #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u32).range(1..=2))]
+    pub(super) threads: u32,
+    #[arg(long, value_enum, default_value = "strict")]
+    pub(super) id_scope: kira_reference::IdScope,
+}
+
+#[derive(Args)]
+pub(super) struct Create {
+    #[command(flatten)]
+    pub(super) input: AnnotationInput,
+    #[arg(long, visible_alias = "out")]
+    pub(super) output: PathBuf,
+}
+
+#[derive(Args)]
+pub(super) struct Validate {
+    #[command(flatten)]
+    pub(super) input: AnnotationInput,
+    #[arg(long, value_enum, default_value = "structural")]
+    pub(super) profile: ProfileArg,
+    /// Check annotation coordinates against this FASTA.
+    #[arg(long)]
+    pub(super) fasta: Option<PathBuf>,
+    /// Select a FASTA alphabet for embedded or external sequences.
+    #[arg(long, value_enum, default_value = "permissive")]
+    pub(super) alphabet: AlphabetArg,
+    /// Write a JSON diagnostic report. Use '-' for standard output.
+    #[arg(long)]
+    pub(super) report: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(super) enum ProfileArg {
+    Syntax,
+    Structural,
+    #[value(alias = "strict")]
+    Gff3Strict,
+    Biological,
+    Gencode,
+    Ensembl,
+    Ncbi,
+}
+
+impl From<ProfileArg> for ValidationProfile {
+    fn from(profile: ProfileArg) -> Self {
+        match profile {
+            ProfileArg::Syntax => Self::Syntax,
+            ProfileArg::Structural => Self::Structural,
+            ProfileArg::Gff3Strict => Self::Gff3Strict,
+            ProfileArg::Biological => Self::Biological,
+            ProfileArg::Gencode => Self::Gencode,
+            ProfileArg::Ensembl => Self::Ensembl,
+            ProfileArg::Ncbi => Self::Ncbi,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(super) enum AlphabetArg {
+    Permissive,
+    Dna,
+    Rna,
+    Protein,
+    AlignedDna,
+}
+
+impl From<AlphabetArg> for SequenceAlphabet {
+    fn from(alphabet: AlphabetArg) -> Self {
+        match alphabet {
+            AlphabetArg::Permissive => Self::Permissive,
+            AlphabetArg::Dna => Self::Dna,
+            AlphabetArg::Rna => Self::Rna,
+            AlphabetArg::Protein => Self::Protein,
+            AlphabetArg::AlignedDna => Self::AlignedDna,
+        }
+    }
+}
+
+#[derive(Args)]
+pub(super) struct Normalize {
+    #[command(flatten)]
+    pub(super) input: AnnotationInput,
+    /// Convert records independently without inferring missing GTF parents.
+    #[arg(long)]
+    pub(super) streaming: bool,
+}
+
+#[derive(Args)]
+pub(super) struct AnnotationInput {
+    pub(super) annotation: PathBuf,
+    #[arg(long, value_enum)]
+    pub(super) input_format: Option<InputFormat>,
+}
+
+#[derive(Args)]
+pub(super) struct Database {
+    #[arg(index = 1, required_unless_present = "db", conflicts_with = "db")]
+    pub(super) database: Option<PathBuf>,
+    #[arg(long, value_name = "PATH")]
+    pub(super) db: Option<PathBuf>,
+}
+
+impl Database {
+    pub(super) fn path(&self) -> &Path {
+        self.database
+            .as_deref()
+            .or(self.db.as_deref())
+            .expect("clap requires a database path")
+    }
+}
+
+#[derive(Args)]
+pub(super) struct View {
+    #[command(flatten)]
+    pub(super) database: Database,
+    #[arg(long = "type")]
+    pub(super) kind: Option<String>,
+    #[arg(long, value_enum, default_value = "tsv")]
+    pub(super) format: OutputFormat,
+    /// Include structural ancestors and emit each row once in GFF3 output.
+    #[arg(long)]
+    pub(super) with_parents: bool,
+}
+
+#[derive(Args)]
+pub(super) struct IdQuery {
+    #[command(flatten)]
+    pub(super) view: View,
+    #[arg(long)]
+    pub(super) id: String,
+}
+
+#[derive(Args)]
+pub(super) struct RegionQuery {
+    #[command(flatten)]
+    pub(super) view: View,
+    /// One-based inclusive CONTIG:START-END.
+    #[arg(long)]
+    pub(super) region: String,
+}
+
+#[derive(Args)]
+pub(super) struct Query {
+    #[command(flatten)]
+    pub(super) view: View,
+    #[arg(long)]
+    pub(super) id: Option<String>,
+    /// One-based inclusive CONTIG:START-END.
+    #[arg(long)]
+    pub(super) region: Option<String>,
+    #[arg(long, value_name = "KEY=VALUE", value_parser = attribute_arg)]
+    pub(super) attribute: Vec<(String, String)>,
+    #[arg(long)]
+    pub(super) explain: bool,
+}
+
+#[derive(Args)]
+pub(super) struct Sequence {
+    #[command(flatten)]
+    pub(super) database: Database,
+    /// One-based inclusive CONTIG:START-END.
+    #[arg(long)]
+    pub(super) region: String,
+}
+
+#[derive(Args)]
+pub(super) struct TranscriptInput {
+    #[command(flatten)]
+    pub(super) database: Database,
+    #[arg(long)]
+    pub(super) id: String,
+}
+
+#[derive(Args)]
+pub(super) struct Translate {
+    #[command(flatten)]
+    pub(super) transcript: TranscriptInput,
+    /// Select NCBI genetic code 1 or 2. An annotated transl_table is used by default.
+    #[arg(long)]
+    pub(super) genetic_code: Option<u8>,
+    /// Translate complete codons in a partial CDS.
+    #[arg(long)]
+    pub(super) allow_partial: bool,
+}
+
+#[derive(Args)]
+pub(super) struct Project {
+    #[command(flatten)]
+    pub(super) database: Database,
+    #[arg(long)]
+    pub(super) id: String,
+    /// Zero-based start in the source coordinate system.
+    #[arg(long)]
+    pub(super) start: u64,
+    /// Exclusive end in the source coordinate system.
+    #[arg(long)]
+    pub(super) end: u64,
+    #[arg(long, value_enum)]
+    pub(super) from: CoordinateSpace,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(super) enum CoordinateSpace {
+    Genome,
+    Transcript,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(super) enum InputFormat {
+    Gff3,
+    Gtf,
+    Bed,
+    GenePred,
+    RefFlat,
+}
+
+impl From<InputFormat> for Format {
+    fn from(format: InputFormat) -> Self {
+        match format {
+            InputFormat::Gff3 => Self::Gff3,
+            InputFormat::Gtf => Self::Gtf,
+            InputFormat::Bed => Self::Bed,
+            InputFormat::GenePred => Self::GenePred,
+            InputFormat::RefFlat => Self::RefFlat,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(super) enum OutputFormat {
+    Tsv,
+    Gff3,
+    Bed,
+    Bed12,
+    Gtf,
+    Jsonl,
+}

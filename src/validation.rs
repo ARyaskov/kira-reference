@@ -242,21 +242,28 @@ pub fn validate_reference(
         for contig in db.contigs() {
             let (name, length) = contig?;
             let Some(length) = length else { continue };
-            let seq = db.sequence(name, Interval::new(0, length)?)?;
-            if let Some((offset, symbol)) = seq
-                .iter()
-                .copied()
-                .enumerate()
-                .find(|&(_, byte)| !alphabet.accepts(byte))
-            {
-                report.error(
-                    "sequence_alphabet",
-                    format!(
-                        "contig {name} has disallowed symbol {:?} at position {}",
-                        char::from(symbol),
-                        offset + 1,
-                    ),
-                );
+            let mut seq = Vec::with_capacity(crate::storage::SEQUENCE_BLOCK_SIZE);
+            for start in (0..length).step_by(crate::storage::SEQUENCE_BLOCK_SIZE) {
+                let end =
+                    length.min(start.saturating_add(crate::storage::SEQUENCE_BLOCK_SIZE as u64));
+                seq.clear();
+                db.copy_sequence(name, Interval::new(start, end)?, &mut seq)?;
+                if let Some((offset, symbol)) = seq
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .find(|&(_, byte)| !alphabet.accepts(byte))
+                {
+                    report.error(
+                        "sequence_alphabet",
+                        format!(
+                            "contig {name} has disallowed symbol {:?} at position {}",
+                            char::from(symbol),
+                            start + offset as u64 + 1,
+                        ),
+                    );
+                    break;
+                }
             }
         }
     }

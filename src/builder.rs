@@ -1,3 +1,4 @@
+use crate::db::Category;
 use crate::identity::{SequenceDigest, Source};
 use crate::staging::{Sorter, Table};
 use crate::{
@@ -94,7 +95,7 @@ struct Inference {
     original_id: String,
 }
 
-type LookupKey = (u64, [u64; 2], [u64; 2]);
+type LookupKey = (Category, [u64; 2], [u64; 2]);
 
 /// Build a reference from sequential readers. Sequences are spooled to a
 /// temporary file. Row buffers and index sorts spill independently. Names and the graph stay in memory.
@@ -428,7 +429,7 @@ impl ReferenceBuilder {
         let [source_offset, source_len] = self.pool.intern(&feature.source);
         let kind = self.pool.intern(&feature.kind);
         let record = self.records.len() as u64;
-        self.index((1, kind, [0, 0]), record)?;
+        self.index((Category::Kind, kind, [0, 0]), record)?;
         let attr_start = self.attributes.len() as u64;
         for (group, attribute) in feature.attributes.iter().enumerate() {
             let key = self.pool.intern(&attribute.key);
@@ -436,14 +437,14 @@ impl ReferenceBuilder {
                 let val = self.pool.intern(value);
                 self.attributes
                     .push([pack(key)?, pack(val)?, group as u64])?;
-                self.index((2, key, val), record)?;
+                self.index((Category::Attribute, key, val), record)?;
                 match attribute.key.as_str() {
                     "ID" => {
-                        self.index((0, val, [0, 0]), record)?;
+                        self.index((Category::Id, val, [0, 0]), record)?;
                         self.names.entry(val).or_default().push(record);
                     }
                     key if crate::annotation::is_indexed_alias(key) => {
-                        self.index((3, val, [0, 0]), record)?;
+                        self.index((Category::Alias, val, [0, 0]), record)?;
                     }
                     "Parent" => {
                         self.charge(24)?;
@@ -487,10 +488,10 @@ impl ReferenceBuilder {
         if record >= 1 << 62 {
             return Err(invalid("KREF row count exceeds posting limit"));
         }
-        self.lookup
-            .push([category << 62 | record, pack(key)?, pack(value)?], |row| {
-                self.pool.posting(row)
-            })?;
+        self.lookup.push(
+            [(category as u64) << 62 | record, pack(key)?, pack(value)?],
+            |row| self.pool.posting(row),
+        )?;
         Ok(())
     }
 
