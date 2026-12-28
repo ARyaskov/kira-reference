@@ -1354,3 +1354,76 @@ fn a_separate_annotated_stop_keeps_the_last_cds_codon_internal() {
         assert_eq!(report["diagnostic_counts"][code]["warnings"], 1, "{report}");
     }
 }
+
+#[test]
+fn separate_stop_export_requires_an_integral_cds_after_the_initial_phase() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let mut gtf = String::new();
+    let mut fasta = String::new();
+    let mut expected = Vec::new();
+    for (orientation, strand) in [("forward", "+"), ("reverse", "-")] {
+        for phase in 0..=2 {
+            for extra in 0..=1 {
+                let name = format!("{orientation}{phase}{extra}");
+                let cds_len = 6 + phase + extra;
+                let length = cds_len + 3;
+                let (start, end, stop_start, stop_end, dna) = if strand == "+" {
+                    (
+                        1,
+                        cds_len,
+                        cds_len + 1,
+                        length,
+                        format!("{}TAA", "A".repeat(cds_len)),
+                    )
+                } else {
+                    (4, length, 1, 3, format!("TTA{}", "T".repeat(cds_len)))
+                };
+                fasta.push_str(&format!(">{name}\n{dna}\n"));
+                let attrs = format!("gene_id \"g_{name}\"; transcript_id \"{name}\";");
+                for kind in ["transcript", "exon"] {
+                    gtf.push_str(&format!(
+                        "{name}\ts\t{kind}\t1\t{length}\t.\t{strand}\t.\t{attrs}\n"
+                    ));
+                }
+                gtf.push_str(&format!(
+                    "{name}\ts\tCDS\t{start}\t{end}\t.\t{strand}\t{phase}\t{attrs}\n{name}\ts\tstop_codon\t{stop_start}\t{stop_end}\t.\t{strand}\t0\t{attrs}\n"
+                ));
+                expected.push((
+                    name,
+                    strand,
+                    phase,
+                    if extra == 0 {
+                        (1, length)
+                    } else {
+                        (start, end)
+                    },
+                    extra != 0,
+                ));
+            }
+        }
+    }
+    fs::write(path.join("test.gtf"), gtf).unwrap();
+    fs::write(path.join("reference.fa"), fasta).unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "test.gtf",
+            "--fasta",
+            "reference.fa",
+            "--out",
+            "ref.kref",
+        ],
+    );
+    let exported = stdout(path, &["features", "ref.kref", "--format", "gff3"]);
+    for (name, strand, phase, (start, end), unknown) in expected {
+        let prefix = format!("{name}\ts\tCDS\t{start}\t{end}\t.\t{strand}\t{phase}\t");
+        let row = exported
+            .lines()
+            .find(|line| line.starts_with(&prefix))
+            .unwrap_or_else(|| panic!("missing {prefix} in {exported}"));
+        assert_eq!(row.contains("kref_cds_stop_unknown=true"), unknown, "{row}");
+    }
+}

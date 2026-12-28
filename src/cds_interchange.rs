@@ -199,7 +199,12 @@ fn build_plan<'db>(
         }
         let stops = &associations.as_ref().unwrap().by_model[ordinal][1];
         if target == StopConvention::Included {
-            match added_stop(db, &model, coding, projection.as_ref(), stops)? {
+            let added = if complete_coding_bases(coding, phase).is_some() {
+                added_stop(db, &model, coding, projection.as_ref(), stops)?
+            } else {
+                None
+            };
+            match added {
                 None => plan.extend(
                     coding
                         .segments
@@ -295,6 +300,15 @@ fn include_spans(mut feature: Feature, spans: &[Interval]) -> Result<Vec<Feature
     Ok(converted)
 }
 
+fn complete_coding_bases(coding: &CodingModel<'_>, initial_phase: u8) -> Option<u64> {
+    let length = coding
+        .segments
+        .iter()
+        .try_fold(0u64, |total, row| total.checked_add(row.interval.len()))?;
+    let coding_bases = length.checked_sub(u64::from(initial_phase))?;
+    (coding_bases != 0 && coding_bases.is_multiple_of(3)).then_some(coding_bases)
+}
+
 fn removed_stop<'db>(
     db: &ReferenceDb,
     model: &TranscriptModel<'_>,
@@ -317,14 +331,8 @@ fn removed_stop<'db>(
             break;
         }
     }
-    let total = coding
-        .segments
-        .iter()
-        .map(|row| row.interval.len())
-        .sum::<u64>();
     if remaining != 0
-        || total <= 3 + u64::from(initial_phase)
-        || !(total - u64::from(initial_phase)).is_multiple_of(3)
+        || complete_coding_bases(coding, initial_phase).is_none_or(|length| length <= 3)
     {
         return Ok(Vec::new());
     }

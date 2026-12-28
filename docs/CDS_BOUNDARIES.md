@@ -20,7 +20,8 @@ triplet retains its previous terminal interpretation.
 
 Graph-aware GTF to GFF3 export incorporates a separately annotated
 three-base stop when the transcript geometry puts it immediately after
-the CDS. It does not duplicate a stop already in the CDS. When sequence
+the CDS and the spliced coding length after the initial phase is a multiple
+of three. It does not duplicate a stop already in the CDS. When sequence
 is available, the stop must also be valid under the model's genetic code.
 If sequence contradicts the stop annotation or the source lacks a
 resolvable stop, the CDS geometry is preserved and
