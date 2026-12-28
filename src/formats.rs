@@ -464,6 +464,7 @@ pub fn write_gtf_from_reference(
 ) -> Result<(), Error> {
     let mut pairs = BTreeSet::new();
     let mut conversion_owners = BTreeMap::new();
+    let mut codon_model = None;
     if crate::is_gene(row.kind) {
         if db.parents(row.id)?.next().transpose()?.is_some() {
             return Err(invalid("GTF gene rows cannot represent structural parents"));
@@ -479,7 +480,31 @@ pub fn write_gtf_from_reference(
         ));
     } else {
         let mut transcript_owners = BTreeMap::new();
-        for transcript in direct_owners(db, row.id, OwnerKind::Transcript)? {
+        let owners = if matches!(
+            crate::classify(row.kind),
+            crate::FeatureClass::StartCodon | crate::FeatureClass::StopCodon
+        ) {
+            let mut owners = Vec::new();
+            for parent in db.parents(row.id)? {
+                let part = db.feature(parent?)?;
+                if crate::validation::is_cds(part.kind) {
+                    let id = crate::transcripts::coding_identifier(part)?
+                        .ok_or_else(|| invalid("codon parent requires a CDS identifier"))?;
+                    if codon_model.replace(id).is_some_and(|old| old != id) {
+                        return Err(invalid("multiple CDS owners for one GTF codon"));
+                    }
+                    owners.extend(direct_owners(db, part.id, OwnerKind::Transcript)?);
+                } else if crate::is_transcript(part.kind) {
+                    owners.push(part);
+                } else {
+                    return Err(invalid("unsupported GTF codon owner"));
+                }
+            }
+            owners
+        } else {
+            direct_owners(db, row.id, OwnerKind::Transcript)?
+        };
+        for transcript in owners {
             let tx = owner_label(transcript, OwnerKind::Transcript, false)?;
             let gene = gtf_gene_for_transcript(db, transcript)?;
             let identity = owner_identity(transcript)?;
@@ -528,6 +553,14 @@ pub fn write_gtf_from_reference(
             vec![row.to_owned()?]
         };
         for mut feature in features {
+            if let Some(id) = codon_model {
+                feature
+                    .attributes
+                    .retain(|a| a.key != crate::cds_interchange::CODON_MODEL);
+                feature
+                    .attributes
+                    .push(single(crate::cds_interchange::CODON_MODEL, id));
+            }
             // Preserve non-group attributes and their ordering, including repeated values.
             feature.attributes.retain(|attr| {
                 !matches!(attr.key.as_str(), "Parent" | "gene_id" | "transcript_id")

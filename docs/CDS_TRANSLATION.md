@@ -77,3 +77,14 @@ Translation classifies coding exceptions before emitting a protein. Use the
 retained annotation to interpret discrepancies, programmed rearrangements
 and recoded codons. `--allow-partial` permits partial CDS ends and does not
 apply to these exceptions.
+
+An ambiguous start is accepted only when every expansion is a supported
+initiator for the selected table. For example, ATN always initiates under
+table 2. [Terminal boundaries](CDS_BOUNDARIES.md) describe how a known
+GFF3 end differs from a separate GTF stop. The validation profile also
+checks CDS groups with a gene parent or no parent. Transcript sequence
+and translation commands still require a transcript ID.
+
+Rust callers can match `Error::Biological { code, .. }` and serialize
+`BiologicalError` to a stable snake_case category. Diagnostic text remains
+intended for human readers.

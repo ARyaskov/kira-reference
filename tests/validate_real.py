@@ -34,7 +34,12 @@ class Record:
 
     def signature(self):
         return (self.contig, self.source, self.kind, self.begin, self.end,
-                self.strand, self.score, self.phase, self.gene, self.transcript)
+                self.strand, self.score, self.phase, self.gene, self.transcript, source_attributes(self.attrs))
+
+
+def source_attributes(attributes):
+    # Structural graph fields are synthesized by the GTF reader.
+    return tuple(sorted((key, value) for key, value in attributes if key not in {"ID", "Parent"}))
 
 
 def digest(path):
@@ -63,19 +68,21 @@ def read_gtf(path):
     return rows
 
 
-def read_single_contig(path):
+def read_genomes(path):
     opener = gzip.open if path.suffix == ".gz" else open
+    genomes = {}
     with opener(path, "rb") as reader:
-        header = reader.readline()
-        if not header.startswith(b">"):
-            raise ValueError("expected FASTA header")
-        name = header[1:].split()[0].decode("ascii")
-        genome = bytearray()
         for line in reader:
             if line.startswith(b">"):
-                raise ValueError("expected a single chromosome in FASTA")
-            genome.extend(line.rstrip())
-        return name, genome
+                name = line[1:].split()[0].decode("ascii")
+                if name in genomes:
+                    raise ValueError(f"duplicate FASTA contig {name}")
+                genomes[name] = genome = bytearray()
+            elif genomes:
+                genome.extend(line.rstrip())
+            else:
+                raise ValueError("expected FASTA header")
+    return genomes
 
 
 def json_signature(record):
@@ -83,7 +90,9 @@ def json_signature(record):
     return (record["contig"], record["source"], record["type"],
             record["start"], record["end"], record["strand"],
             record["score"], record["phase"], attrs.get("gene_id", ""),
-            attrs.get("transcript_id", ""))
+            attrs.get("transcript_id", ""),
+            source_attributes((attr["key"], value) for attr in record["attributes"]
+                              for value in attr["values"]))
 
 
 def compare_counts(observed, expected, label):
@@ -156,17 +165,56 @@ def canonicalize_provider(sequences, *, protein):
     return seen
 
 
-def resolve_triplet(code, codon):
+def triplet_expansions(codon):
     from itertools import product
     choices = dict(zip(b"TCAGYWMHKSBRDVN",
                        (b"T", b"C", b"A", b"G", b"TC", b"TA", b"CA", b"TCA",
                         b"TG", b"CG", b"TCG", b"AG", b"TAG", b"CAG", b"TCAG")))
-    amino = {code[bytes(bases)] for bases in product(*(choices[b] for b in codon))}
+    return (bytes(bases) for bases in product(*(choices[b] for b in codon)))
+
+
+def resolve_triplet(code, codon):
+    amino = {code[bases] for bases in triplet_expansions(codon)}
     return amino.pop() if len(amino) == 1 else "X"
 
 
+TRANSCRIPTS = {"transcript", "mRNA", "lnc_RNA", "ncRNA", "tRNA", "rRNA"}
+
+
+def coding_key(row):
+    attrs = dict(row.attrs)
+    return attrs.get("kref_cds_id") or attrs.get("protein_id")
+
+
+def group_loci(records):
+    grouped = defaultdict(list)
+    for row in records:
+        if row.transcript:
+            grouped[row.transcript, row.contig, row.strand].append(row)
+    result = {}
+    for prefix, rows in grouped.items():
+        declared = [row for row in rows if row.kind in TRANSCRIPTS]
+        if not declared:
+            raise ValueError(f"missing declaration for {prefix}")
+        for owner in declared:
+            key = (*prefix, owner.begin, owner.end)
+            if key in result:
+                raise ValueError(f"duplicate declaration for {key}")
+            result[key] = [owner]
+        for row in rows:
+            if row.kind in TRANSCRIPTS:
+                continue
+            owners = declared if len(declared) == 1 else [
+                tx for tx in declared if tx.begin <= row.begin and row.end <= tx.end]
+            if len(owners) != 1:
+                raise ValueError(f"unresolved declaration for {prefix}")
+            owner = owners[0]
+            result[*prefix, owner.begin, owner.end].append(row)
+    return result
+
+
 def expected_model(genome, rows, genetic_code=None):
-    declared = [row for row in rows if row.kind in {"transcript", "mRNA", "lnc_RNA", "ncRNA", "tRNA", "rRNA"}]
+    declared = [row for row in rows if row.kind in TRANSCRIPTS]
     if len(declared) != 1:
         raise ValueError(f"all-model GTF audit requires a unique transcript row for {rows[0].transcript}")
     tx = declared[0]
@@ -184,7 +232,7 @@ def expected_model(genome, rows, genetic_code=None):
     result = {"transcript": (transcript, "exon_geometry_or_bases")}
     if not cds_rows:
         return result | {"cds": (None, "noncoding"), "protein": (None, "noncoding")}
-    protein_ids = {dict(row.attrs).get("protein_id") for row in cds_rows}
+    protein_ids = {coding_key(row) for row in cds_rows}
     if len(protein_ids) != 1:
         return result | {"cds": (None, "ambiguous_coding_models"), "protein": (None, "ambiguous_coding_models")}
     segments_ok = tx.strand in {"+", "-"} and all(map(in_locus, cds_rows)) and nonoverlap(cds_rows)
@@ -223,13 +271,15 @@ def expected_model(genome, rows, genetic_code=None):
         for row in [tx, *ordered] for key, value in row.attrs
     ) or bool(tags & {"cds_start_NF", "cds_end_NF"})
     recoded = any(key in {"exception", "transl_except"} for row in [tx, *ordered] for key, _ in row.attrs)
+    recoded |= any(key == "pseudo" and value == "true"
+                   for row in [tx, *ordered] for key, value in row.attrs)
     recoded |= any(row.kind.lower() in {"selenocysteine", "so:0001455"} for row in rows)
     triplets = [trimmed[i:i + 3] for i in range(0, len(trimmed), 3)]
     if recoded:
         result["protein"] = None, "annotated_exception"
     elif phase or partial or len(trimmed) % 3 or not triplets:
         result["protein"] = None, "partial_cds"
-    elif triplets[0] not in starts:
+    elif not all(start in starts for start in triplet_expansions(triplets[0])):
         result["protein"] = None, "unsupported_start"
     else:
         protein = "M" + "".join(code.get(codon) or resolve_triplet(code, codon) for codon in triplets[1:])
@@ -276,11 +326,31 @@ def provider_id(rows, op):
     return next(iter(ids)) if len(ids) == 1 else None
 
 
-def audit_models(args, genome, records, sequence_output):
-    annotated = defaultdict(list)
-    for row in records:
-        if row.transcript:
-            annotated[row.transcript].append(row)
+def compare_alternatives(observed, genome, rows, genetic_code, differences):
+    ids = {coding_key(row) for row in rows if row.kind == "CDS"}
+    alternatives = observed.get("alternatives", {})
+    expected = ids if len(ids) > 1 else set()
+    if set(alternatives) != expected:
+        differences.append(f"{observed['id']}: coding model identifiers differ")
+        return
+    for key, products in alternatives.items():
+        selected = [row for row in rows if row.kind != "CDS" or coding_key(row) == key]
+        reference = expected_model(genome, selected, genetic_code)
+        for op in ("cds", "protein"):
+            sequence, reason = reference[op]
+            if sequence is None:
+                ok = rejected_as_expected(products[op], reason)
+            else:
+                ok = products[op].get("sequence") == sequence.decode("ascii")
+            if not ok:
+                differences.append(f"{observed['id']} {key}: incorrect {op}")
+
+
+def audit_models(args, genomes, records, sequence_output):
+    annotated = group_loci(records)
+    by_name = defaultdict(list)
+    for key in annotated:
+        by_name[key[0]].append(key)
     counts = {op: Counter() for op in ("transcript", "cds", "protein")}
     provider = {
         op: canonicalize_provider(fasta_records(path), protein=op == "protein")
@@ -294,11 +364,19 @@ def audit_models(args, genome, records, sequence_output):
     with subprocess.Popen([args.batch.resolve(), args.reference], stdout=subprocess.PIPE, text=True) as proc:
         for line in proc.stdout:
             observed = json.loads(line)
-            tx = observed["id"]
+            name = observed["id"]
+            if "contig" in observed:
+                tx = tuple(observed[k] for k in ("id", "contig", "strand", "begin", "end"))
+            elif len(by_name[name]) == 1:
+                tx = by_name[name][0]
+            else:
+                raise ValueError(f"historical audit cannot resolve locus for {name}")
             if tx in observed_ids or tx not in annotated:
                 differences.append(f"unexpected or repeated transcript {tx}")
                 continue
             observed_ids.add(tx)
+            genome = genomes[tx[1]]
+            compare_alternatives(observed, genome, annotated[tx], args.genetic_code, differences)
             expected = expected_model(genome, annotated[tx], args.genetic_code)
             for op, (sequence, reason) in expected.items():
                 outcome = observed[op]
@@ -374,9 +452,9 @@ def validate(args):
         return "".join(lines).encode("ascii")
 
     records = read_gtf(args.gtf)
-    contig, genome = read_single_contig(args.fasta)
-    assert records and genome, "expected nonempty chromosome data"
-    assert {row.contig for row in records} == {contig}, "GTF and FASTA contig names differ"
+    genomes = read_genomes(args.fasta)
+    assert records and genomes and all(genomes.values()), "expected nonempty chromosome data"
+    assert {row.contig for row in records} == set(genomes), "GTF and FASTA contig names differ"
     expected_map = {(row.transcript, row.gene) for row in records if row.transcript and row.gene}
     mapping = command("gene-map")
     compare_counts(
@@ -393,47 +471,50 @@ def validate(args):
         "original annotation records",
     )
     del exported
-    first = min(row.begin for row in records)
-    last = max(row.end for row in records)
-    assert last <= len(genome), "annotation exceeds FASTA length"
-    windows = {
-        (0, 1),
-        (len(genome) - 1, len(genome)),
-        (max(first - 1, 0), min(first + 4096, len(genome))),
-        (max(last - 4096, 0), min(last + 1, len(genome))),
-        (len(genome) // 2 - 1024, len(genome) // 2 + 1024),
-        (max(first - 1, 0), first + 1),
-        (last - 1, last),
-    }
-    # Include windows anchored in covered loci even when chromosome edges have no features.
-    for q in [1, 2, 3, 4, 5, 6, 7]:
-        row = records[q * len(records) // 8]
-        windows.add((row.begin, min(row.begin + 2749, len(genome))))
     comparisons = []
     nonempty_regions = 0
     compared_bases = 0
-    for begin, end in sorted(windows):
-        region = f"{contig}:{begin + 1}-{end}"
-        expected = Counter(
-            row.signature() for row in records if row.begin < end and begin < row.end
-        )
-        result = command("region", "--region", region, "--format", "jsonl")
-        observed = Counter(
-            json_signature(row) for row in map(json.loads, result.splitlines())
-            if row["source"] != "kira-reference"
-        )
-        compare_counts(observed, expected, region)
-        observed_seq = sequence_output("sequence", region, "--region", region)
-        mismatch(observed_seq, genome[begin:end], f"{region} reference sequence")
-        nonempty_regions += bool(expected)
-        compared_bases += end - begin
-        comparisons.append({"region": region, "original_rows": expected.total()})
-    assert nonempty_regions >= 5, "region fixtures must exercise nonempty results"
+    for contig, genome in genomes.items():
+        local = [row for row in records if row.contig == contig]
+        first = min(row.begin for row in local)
+        last = max(row.end for row in local)
+        assert last <= len(genome), "annotation exceeds FASTA length"
+        windows = {
+            (0, 1),
+            (len(genome) - 1, len(genome)),
+            (max(first - 1, 0), min(first + 4096, len(genome))),
+            (max(last - 4096, 0), min(last + 1, len(genome))),
+            (max(0, len(genome) // 2 - 1024), min(len(genome), len(genome) // 2 + 1024)),
+            (max(first - 1, 0), first + 1),
+            (last - 1, last),
+        }
+        # Include windows anchored in covered loci even when chromosome edges have no features.
+        for q in [1, 2, 3, 4, 5, 6, 7]:
+            row = local[q * len(local) // 8]
+            windows.add((row.begin, min(row.begin + 2749, len(genome))))
+        for begin, end in sorted(windows):
+            region = f"{contig}:{begin + 1}-{end}"
+            expected = Counter(
+                row.signature() for row in local if row.begin < end and begin < row.end
+            )
+            result = command("region", "--region", region, "--format", "jsonl")
+            observed = Counter(
+                json_signature(row) for row in map(json.loads, result.splitlines())
+                if row["source"] != "kira-reference"
+            )
+            compare_counts(observed, expected, region)
+            observed_seq = sequence_output("sequence", region, "--region", region)
+            mismatch(observed_seq, genome[begin:end], f"{region} reference sequence")
+            nonempty_regions += bool(expected)
+            compared_bases += end - begin
+            comparisons.append({"region": region, "original_rows": expected.total()})
 
-    models, provider, differences, cli_strands = audit_models(args, genome, records, sequence_output)
+
+    assert nonempty_regions >= min(5, len(comparisons)), "insufficient regional coverage"
+    models, provider, differences, cli_strands = audit_models(args, genomes, records, sequence_output)
 
     print(json.dumps({
-        "contig": contig, "reference_bases": len(genome),
+        "contig": contig if len(genomes) == 1 else sorted(genomes), "reference_bases": sum(map(len, genomes.values())),
         "original_annotation_rows": len(records), "unique_transcript_gene_pairs": len(expected_map),
         "reference_bases_compared": compared_bases, "nonempty_regions": nonempty_regions,
         "region_comparisons": comparisons,

@@ -697,3 +697,39 @@ fn gtf_export_rejects_distinct_gene_parents_sharing_a_label() {
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("requires one logical gene parent"));
 }
+
+#[test]
+fn shared_terminal_coordinates_preserve_each_models_stop_evidence() {
+    let dir = tempdir().unwrap();
+    let path = dir.path();
+    for owner in ["Parent=a", "Parent=t;kref_codon_cds_id=a"] {
+        let data = format!(
+            concat!(
+                "##gff-version 3\n",
+                "c\ts\tgene\t1\t9\t.\t+\t.\tID=g\n",
+                "c\ts\tmRNA\t1\t9\t.\t+\t.\tID=t;Parent=g\n",
+                "c\ts\texon\t1\t9\t.\t+\t.\tParent=t\n",
+                "c\ts\tCDS\t1\t9\t.\t+\t0\tID=a;Parent=t\n",
+                "c\ts\tCDS\t1\t9\t.\t+\t0\tID=b;Parent=t\n",
+                "c\ts\tstop_codon\t7\t9\t.\t+\t0\t{}\n",
+                "##FASTA\n>c\nATGAAATAA\n"
+            ),
+            owner
+        );
+        fs::write(path.join("models.gff3"), data).unwrap();
+        let db = if owner == "Parent=a" {
+            "a.kref"
+        } else {
+            "t.kref"
+        };
+        stdout(path, &["create", "models.gff3", "--out", db]);
+        let gtf = stdout(path, &["features", db, "--format", "gtf"]);
+        assert_eq!(gtf.matches("\tstop_codon\t7\t9\t").count(), 2, "{gtf}");
+        for id in ["a", "b"] {
+            assert_eq!(
+                gtf.matches(&format!("kref_codon_cds_id \"{id}\";")).count(),
+                1
+            );
+        }
+    }
+}

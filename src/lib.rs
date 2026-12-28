@@ -8,6 +8,35 @@ mod loci;
 pub use hardware::{Backend, Hardware};
 use std::{fmt, io};
 
+/// Stable rejection categories independent of diagnostic wording.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum BiologicalError {
+    UnsupportedCode,
+    CdsPhase,
+    CdsGeometry,
+    ExonGeometryOrBases,
+    InvalidBases,
+    Noncoding,
+    PartialCds,
+    UnsupportedStart,
+    InternalStop,
+    MissingTerminalStop,
+    AnnotatedException,
+    CdsInternalGap,
+    AmbiguousCodingModels,
+}
+
+impl BiologicalError {
+    pub(crate) fn error(self, message: impl Into<String>) -> Error {
+        Error::Biological {
+            code: self,
+            message: message.into(),
+        }
+    }
+}
+
 /// Failures encountered while building or querying a reference.
 #[derive(Debug)]
 #[non_exhaustive]
@@ -15,8 +44,18 @@ pub enum Error {
     Io(io::Error),
     UnsupportedHardware,
     Invalid(String),
-    Annotation { line: u64, message: String },
-    AmbiguousIdentifier { query: String, matches: Vec<String> },
+    Biological {
+        code: BiologicalError,
+        message: String,
+    },
+    Annotation {
+        line: u64,
+        message: String,
+    },
+    AmbiguousIdentifier {
+        query: String,
+        matches: Vec<String>,
+    },
 }
 
 impl fmt::Display for Error {
@@ -26,7 +65,7 @@ impl fmt::Display for Error {
             Self::UnsupportedHardware => f.write_str(
                 "requires x86_64 with AVX2 and OS support, or aarch64 with Advanced SIMD",
             ),
-            Self::Invalid(message) => f.write_str(message),
+            Self::Invalid(message) | Self::Biological { message, .. } => f.write_str(message),
             Self::Annotation { line, message } => write!(f, "annotation line {line}: {message}"),
             Self::AmbiguousIdentifier { query, matches } => {
                 write!(f, "ambiguous identifier {query}: {}", matches.join(", "))

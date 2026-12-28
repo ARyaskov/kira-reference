@@ -24,7 +24,10 @@ impl<'a> TranscriptProjection<'a> {
     pub fn from_reference(db: &'a ReferenceDb, transcript: FeatureId) -> Result<Self, Error> {
         crate::transcripts::TranscriptModel::load(db, transcript)?
             .projection()?
-            .ok_or_else(|| invalid("projection requires annotated exon intervals"))
+            .ok_or_else(|| {
+                crate::BiologicalError::ExonGeometryOrBases
+                    .error("projection requires annotated exon intervals")
+            })
     }
 
     pub(crate) fn from_exons(
@@ -33,7 +36,8 @@ impl<'a> TranscriptProjection<'a> {
         origin: Option<u64>,
     ) -> Result<Self, Error> {
         if !matches!(row.strand, Strand::Forward | Strand::Reverse) {
-            return Err(invalid("projection requires a known transcript strand"));
+            return Err(crate::BiologicalError::ExonGeometryOrBases
+                .error("projection requires a known transcript strand"));
         }
         let length = exons.iter().try_fold(0u64, |length, exon| {
             length

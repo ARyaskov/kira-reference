@@ -20,7 +20,7 @@ impl TryFrom<u8> for GeneticCode {
         match code {
             1 => Ok(Self::Standard),
             2 => Ok(Self::VertebrateMitochondrial),
-            _ => Err(invalid(format!(
+            _ => Err(crate::BiologicalError::UnsupportedCode.error(format!(
                 "unsupported genetic code {code}; supported codes are 1 and 2"
             ))),
         }
@@ -130,13 +130,17 @@ impl GeneticCode {
             _ => b'X',
         }
     }
-    pub(crate) fn is_start(self, codon: [u8; 3]) -> bool {
-        let codon = codon.map(|base| base.to_ascii_uppercase());
+    /// True only when every concrete expansion is a supported initiator.
+    pub fn is_start(self, codon: [u8; 3]) -> bool {
+        let [first, second, third] = codon.map(base_mask);
+        if second != 1 || first == 0 || third == 0 {
+            return false;
+        }
         match self {
-            Self::Standard => matches!(&codon, b"ATG" | b"CTG" | b"TTG"),
-            Self::VertebrateMitochondrial => {
-                matches!(&codon, b"ATT" | b"ATC" | b"ATA" | b"ATG" | b"GTG")
-            }
+            // T, C or A followed by TG.
+            Self::Standard => first & !7 == 0 && third == 8,
+            // ATN, GTG, and mixtures in which every triplet is a start.
+            Self::VertebrateMitochondrial => first == 4 || (first & !12 == 0 && third == 8),
         }
     }
 }
@@ -209,7 +213,7 @@ impl GeneticCodeResolver {
             .zip(configured)
             .is_some_and(|(left, right)| left != right)
         {
-            return Err(invalid(format!(
+            return Err(crate::BiologicalError::UnsupportedCode.error(format!(
                 "transl_table disagrees with the configured genetic code for {contig}"
             )));
         }
@@ -333,12 +337,13 @@ impl CodingException {
 
 fn annotated_code(row: FeatureRef<'_>, current: &mut Option<GeneticCode>) -> Result<(), Error> {
     for value in row.values("transl_table") {
-        let id = value?
-            .parse::<u8>()
-            .map_err(|_| invalid("invalid transl_table attribute"))?;
+        let id = value?.parse::<u8>().map_err(|_| {
+            crate::BiologicalError::UnsupportedCode.error("invalid transl_table attribute")
+        })?;
         let code = GeneticCode::try_from(id)?;
         if current.is_some_and(|previous| previous != code) {
-            return Err(invalid("conflicting transl_table annotations"));
+            return Err(crate::BiologicalError::UnsupportedCode
+                .error("conflicting transl_table annotations"));
         }
         *current = Some(code);
     }
@@ -360,7 +365,8 @@ pub(crate) fn coding_identifier(row: FeatureRef<'_>) -> Result<Option<&str>, Err
         if let Some(id) = first
             && (id.is_empty() || ids.any(|value| !matches!(value, Ok(other) if other == id)))
         {
-            return Err(invalid("CDS segment has an ambiguous model identifier"));
+            return Err(crate::BiologicalError::AmbiguousCodingModels
+                .error("CDS segment has an ambiguous model identifier"));
         }
         Ok(first)
     };
@@ -369,9 +375,8 @@ pub(crate) fn coding_identifier(row: FeatureRef<'_>) -> Result<Option<&str>, Err
     if let (Some(id), Some(other)) = (structural, preserved)
         && id != other
     {
-        return Err(invalid(
-            "CDS ID disagrees with its preserved GTF model identifier",
-        ));
+        return Err(crate::BiologicalError::AmbiguousCodingModels
+            .error("CDS ID disagrees with its preserved GTF model identifier"));
     }
     match structural.or(preserved) {
         Some(id) => Ok(Some(id)),
@@ -387,12 +392,12 @@ pub(crate) fn cds_phase(rows: &[FeatureRef<'_>]) -> Result<Option<u8>, Error> {
     };
     let first_phase = first_row
         .phase
-        .ok_or_else(|| invalid("first CDS segment has no phase"))?;
+        .ok_or_else(|| crate::BiologicalError::CdsPhase.error("first CDS segment has no phase"))?;
     let mut consumed_modulo = (3 - u64::from(first_phase)) % 3;
     for row in rows {
         let expected = ((3 - consumed_modulo) % 3) as u8;
         if row.interval.is_empty() || row.phase != Some(expected) {
-            return Err(invalid(format!(
+            return Err(crate::BiologicalError::CdsPhase.error(format!(
                 "CDS segment {} has phase {:?}; expected {expected} in transcript order",
                 row.id.0, row.phase
             )));
@@ -427,7 +432,8 @@ impl<'a> TranscriptModel<'a> {
     pub(crate) fn load(db: &'a ReferenceDb, id: FeatureId) -> Result<Self, Error> {
         let row = db.feature(id)?;
         if !crate::is_transcript(row.kind) {
-            return Err(invalid("projection requires a transcript feature"));
+            return Err(crate::BiologicalError::ExonGeometryOrBases
+                .error("projection requires a transcript feature"));
         }
         let parts = crate::interop::logical_parts(db, row)?;
         let circular_origin = if parts.len() > 1 {
@@ -494,12 +500,12 @@ impl<'a> TranscriptModel<'a> {
             return Ok(None);
         }
         if self.invalid_exon {
-            return Err(invalid(
-                "exon lies outside the transcript contig, strand, or bounds",
-            ));
+            return Err(crate::BiologicalError::ExonGeometryOrBases
+                .error("exon lies outside the transcript contig, strand, or bounds"));
         }
         if self.overlapping_exons() {
-            return Err(invalid("projection requires nonoverlapping exon intervals"));
+            return Err(crate::BiologicalError::ExonGeometryOrBases
+                .error("projection requires nonoverlapping exon intervals"));
         }
         TranscriptProjection::from_exons(self.row, &self.exons, self.circular_origin).map(Some)
     }
@@ -772,9 +778,8 @@ pub(crate) fn group_cds<'a>(
             .push(row);
     }
     if grouped.len() > 1 && grouped.contains_key(&None) {
-        return Err(invalid(
-            "cannot assign unidentified CDS segments alongside identified coding models",
-        ));
+        return Err(crate::BiologicalError::AmbiguousCodingModels
+            .error("cannot assign unidentified CDS segments alongside identified coding models"));
     }
     Ok(grouped
         .into_iter()
@@ -801,11 +806,11 @@ fn select_model<'a>(
             .ok_or_else(|| invalid(format!("no coding model with identifier {id}")));
     }
     match models.len() {
-        0 => Err(invalid("transcript has no direct CDS segments")),
+        0 => Err(crate::BiologicalError::Noncoding.error("transcript has no direct CDS segments")),
         1 => Ok(models.into_iter().next().unwrap()),
         _ => {
             let names: Vec<_> = models.iter().filter_map(|model| model.id).collect();
-            Err(invalid(format!(
+            Err(crate::BiologicalError::AmbiguousCodingModels.error(format!(
                 "transcript has multiple coding models ({}); select one explicitly",
                 names.join(", ")
             )))
@@ -846,9 +851,8 @@ pub fn coding_sequence_for(
     let model = TranscriptModel::load(db, id)?;
     let transcript = model.row;
     if !matches!(transcript.strand, Strand::Forward | Strand::Reverse) {
-        return Err(invalid(
-            "CDS extraction requires a transcript with a known strand",
-        ));
+        return Err(crate::BiologicalError::CdsGeometry
+            .error("CDS extraction requires a transcript with a known strand"));
     }
     let models = model.coding_models()?;
     if models.is_empty()
@@ -856,7 +860,9 @@ pub fn coding_sequence_for(
         && let Some(spans) = crate::formats::gene_pred_coding_spans(transcript)?
     {
         if spans.is_empty() {
-            return Err(invalid("genePred/refFlat transcript is noncoding"));
+            return Err(
+                crate::BiologicalError::Noncoding.error("genePred/refFlat transcript is noncoding")
+            );
         }
         let bases = splice_spans(db, transcript.contig, transcript.strand, spans)?;
         let genetic_code = resolve_genetic_code(db, transcript, &[])?;
@@ -897,9 +903,8 @@ pub(crate) fn sequence_for_model(
     let transcript = model.anchor();
     let rows = coding.segments;
     if projection.is_some_and(|projection| cds_has_internal_gap(projection, &rows)) {
-        return Err(invalid(
-            "CDS segments are discontinuous in transcript coordinates",
-        ));
+        return Err(crate::BiologicalError::CdsInternalGap
+            .error("CDS segments are discontinuous in transcript coordinates"));
     }
     let phase = cds_phase(&rows)?.ok_or_else(|| invalid("coding model has no segments"))?;
     let mut completeness = cds_completeness(transcript, &rows, phase)?;
@@ -918,19 +923,16 @@ pub(crate) fn sequence_for_model(
     let mut previous: Option<Interval> = None;
     for &row in &rows {
         if !model.contains(row) {
-            return Err(invalid(
-                "CDS segment falls outside the transcript locus or strand",
-            ));
+            return Err(crate::BiologicalError::CdsGeometry
+                .error("CDS segment falls outside the transcript locus or strand"));
         }
         if previous.is_some_and(|interval| interval.overlaps(row.interval)) {
-            return Err(invalid(
-                "overlapping CDS segments require biological reconciliation",
-            ));
+            return Err(crate::BiologicalError::CdsGeometry
+                .error("overlapping CDS segments require biological reconciliation"));
         }
         if !model.covers_cds(row) {
-            return Err(invalid(
-                "CDS segment includes bases outside its transcript exons",
-            ));
+            return Err(crate::BiologicalError::CdsGeometry
+                .error("CDS segment includes bases outside its transcript exons"));
         }
         previous = Some(row.interval);
     }
@@ -1019,7 +1021,7 @@ impl CodingSequence {
     /// codons by 'X'. A separately annotated GTF stop codon is not appended.
     pub fn translate(&self, options: TranslationOptions) -> Result<Vec<u8>, Error> {
         if !self.exceptions.is_empty() {
-            return Err(invalid(format!(
+            return Err(crate::BiologicalError::AnnotatedException.error(format!(
                 "annotated recoding exception requires a dedicated interpreter ({})",
                 self.exceptions
                     .iter()
@@ -1033,34 +1035,33 @@ impl CodingSequence {
             .zip(self.genetic_code)
             .is_some_and(|(a, b)| a != b)
         {
-            return Err(invalid(
-                "selected genetic code disagrees with the annotation or reference policy",
-            ));
+            return Err(crate::BiologicalError::UnsupportedCode
+                .error("selected genetic code disagrees with the annotation or reference policy"));
         }
         let code = options.code.or(self.genetic_code).unwrap_or_default();
-        let coding = self
-            .bases
-            .get(usize::from(self.phase)..)
-            .ok_or_else(|| invalid("CDS is shorter than its initial phase"))?;
+        let coding = self.bases.get(usize::from(self.phase)..).ok_or_else(|| {
+            crate::BiologicalError::CdsPhase.error("CDS is shorter than its initial phase")
+        })?;
         if coding.len() < 3 {
-            return Err(invalid("CDS contains no complete codon"));
+            return Err(crate::BiologicalError::PartialCds.error("CDS contains no complete codon"));
         }
         if self.completeness.internal_gap {
-            return Err(invalid("internal CDS gap prevents reliable translation"));
+            return Err(crate::BiologicalError::CdsInternalGap
+                .error("internal CDS gap prevents reliable translation"));
         }
         let complete_start = !self.completeness.five_prime_partial
             && !self.completeness.unspecified_partial
             && self.phase == 0;
         if !options.allow_partial && (self.partial || !coding.len().is_multiple_of(3)) {
-            return Err(invalid("partial CDS requires explicit allow_partial"));
+            return Err(crate::BiologicalError::PartialCds
+                .error("partial CDS requires explicit allow_partial"));
         }
         let mut protein = Vec::with_capacity(coding.len() / 3);
         for (index, &codon) in coding.as_chunks::<3>().0.iter().enumerate() {
             let amino_acid = if index == 0 && complete_start {
                 if !code.is_start(codon) {
-                    return Err(invalid(
-                        "complete CDS does not begin with a supported start codon",
-                    ));
+                    return Err(crate::BiologicalError::UnsupportedStart
+                        .error("complete CDS does not begin with a supported start codon"));
                 }
                 b'M'
             } else {
@@ -1069,15 +1070,15 @@ impl CodingSequence {
             protein.push(amino_acid);
         }
         if protein[..protein.len() - 1].contains(&b'*') {
-            return Err(invalid("CDS translation contains an internal stop codon"));
+            return Err(crate::BiologicalError::InternalStop
+                .error("CDS translation contains an internal stop codon"));
         }
         if self.requires_terminal_stop()
             && coding.len().is_multiple_of(3)
             && protein.last() != Some(&b'*')
         {
-            return Err(invalid(
-                "complete GFF3 CDS lacks an included terminal stop codon",
-            ));
+            return Err(crate::BiologicalError::MissingTerminalStop
+                .error("complete GFF3 CDS lacks an included terminal stop codon"));
         }
         Ok(protein)
     }
@@ -1110,9 +1111,8 @@ pub(crate) fn splice_spans(
         .iter()
         .any(|&base| !SequenceAlphabet::Dna.accepts(base))
     {
-        return Err(invalid(
-            "transcript extraction requires an IUPAC DNA reference",
-        ));
+        return Err(crate::BiologicalError::InvalidBases
+            .error("transcript extraction requires an IUPAC DNA reference"));
     }
     if strand == Strand::Reverse {
         sequence.reverse();
@@ -1140,7 +1140,11 @@ fn complement(base: u8) -> Result<u8, Error> {
         b'H' => b'D',
         b'V' => b'B',
         b'N' => b'N',
-        _ => return Err(invalid("unsupported DNA symbol in transcript")),
+        _ => {
+            return Err(
+                crate::BiologicalError::InvalidBases.error("unsupported DNA symbol in transcript")
+            );
+        }
     };
     Ok(if base.is_ascii_lowercase() {
         symbol.to_ascii_lowercase()

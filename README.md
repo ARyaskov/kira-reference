@@ -91,7 +91,7 @@ immutability requirement. [Library examples](docs/LIBRARY_API.md)
 
 ## Performance and interoperability
 
-See the [chr22, chrM, GENCODE and Ensembl comparison](docs/VALIDATION_PANEL.md)
+See the [chr22, chrM, GENCODE and Ensembl comparison](docs/VALIDATION_ROUND4.md)
 for paired release measurements and independent source checks. The historical
 [synthetic benchmark](docs/BENCHMARKS.md) used a different file layout. The
 [KIRA integration review](docs/KIRA_INTEGRATION.md) identifies verified

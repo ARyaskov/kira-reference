@@ -229,11 +229,14 @@ fn remove_stop(
     let Some((span, phase)) = matching else {
         return original();
     };
-    let already_annotated = tail.iter().all(|&(_, span)| {
-        model.codons[1].iter().any(|stop| {
-            stop.contig == row.contig && stop.strand == row.strand && stop.interval == span
-        })
-    });
+    let mut annotated = Vec::new();
+    let codons = model.codon_rows(db)?;
+    for &stop in &codons[1] {
+        if model.contains(stop) && coding.annotation_identity(db, stop)? != Some(false) {
+            annotated.push(stop.interval);
+        }
+    }
+    let already_annotated = tail.iter().all(|&(_, span)| annotated.contains(&span));
     if has_sequence {
         let code = resolve_genetic_code(db, model.row, &coding.segments)?.unwrap_or_default();
         let bases = crate::transcripts::splice_spans(
@@ -261,7 +264,7 @@ fn remove_stop(
         };
         output.push(cds);
     }
-    if !already_annotated {
+    if !annotated.contains(&span) {
         let mut stop = row.to_owned()?;
         stop.kind = "stop_codon".into();
         stop.interval = span;
