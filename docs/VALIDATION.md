@@ -45,3 +45,17 @@ The CLI defaults to semantic verification, which checks expected postings,
 Parent links, acyclicity and the sequence block checksums. The Rust method
 `verify()` retains structural semantics. Select `verify_with_level` for other scopes.
 Use `--fasta` separately to compare an external reference with the stored manifest.
+
+Biological profiles report per-rule counts in the JSON `checks` object.
+They check exon overlaps, CDS membership in annotated exons, and phase
+continuity within each coding model. With FASTA, they flag incomplete
+edge codons, unsupported initiation, internal stops, and unexpected bases
+in annotated start or stop codons. Annotated codon boundaries are
+compared in spliced coordinates when the transcript has one coding
+model and a usable exon map. Sequence checks omitted due to missing
+FASTA appear as `coding_models_without_sequence`.
+
+Partial codons and unusual sequence patterns are warnings because they
+can be intentional. A gap or recoding exception is also reported as a
+warning and requires a separate interpreter. The report does not certify
+annotations without diagnostics.

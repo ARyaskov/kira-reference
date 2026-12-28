@@ -112,3 +112,80 @@ fn syntax_mode_accepts_a_row_without_its_parent_definition() {
     assert!(!result.status.success());
     assert_eq!(json(&result)["errors"], 1);
 }
+
+#[test]
+fn biological_validation_reports_coverage_and_distinguishes_sequence_findings() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("source.gff3"),
+        concat!(
+            "##gff-version 3\n",
+            "f\ttest\tmRNA\t1\t15\t.\t+\t.\tID=t\n",
+            "f\ttest\texon\t1\t15\t.\t+\t.\tParent=t\n",
+            "f\ttest\tCDS\t1\t10\t.\t+\t0\tParent=t\n",
+            "f\ttest\tstart_codon\t2\t4\t.\t+\t.\tParent=t\n",
+        ),
+    )
+    .unwrap();
+    fs::write(path.join("source.fa"), ">f\nATGTAGAAAGATGTA\n").unwrap();
+    let run_model = |extra: &[&str]| {
+        let mut args = vec!["source.gff3", "--profile", "biological", "--report", "-"];
+        args.extend_from_slice(extra);
+        let result = run(path, &args);
+        json(&result)
+    };
+    let annotation_only = run_model(&[]);
+    assert_eq!(
+        annotation_only["checks"]["coding_models_without_sequence"],
+        1
+    );
+    let combined = run_model(&["--fasta", "source.fa"]);
+    assert_eq!(combined["checks"]["coding_models_with_sequence"], 1);
+    assert_eq!(combined["checks"]["cds_exon_membership"], 1);
+    assert_eq!(combined["checks"]["annotated_codon_geometry"], 1);
+    assert_eq!(combined["checks"]["annotated_codon_sequence"], 1);
+    let diagnostics = combined["diagnostics"].as_array().unwrap();
+    for code in [
+        "annotated_codon_geometry",
+        "annotated_codon_sequence",
+        "trailing_partial_codon",
+        "internal_stop",
+    ] {
+        assert!(
+            diagnostics.iter().any(|row| row["code"] == code),
+            "{combined}"
+        );
+    }
+}
+
+#[test]
+fn biological_validation_checks_exon_geometry_without_fasta() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("source.gff3"),
+        concat!(
+            "##gff-version 3\n",
+            "f\ttest\tmRNA\t1\t15\t.\t+\t.\tID=t\n",
+            "f\ttest\texon\t1\t5\t.\t+\t.\tParent=t\n",
+            "f\ttest\texon\t4\t7\t.\t+\t.\tParent=t\n",
+            "f\ttest\tCDS\t1\t9\t.\t+\t0\tParent=t\n",
+        ),
+    )
+    .unwrap();
+    let result = run(
+        path,
+        &["source.gff3", "--profile", "biological", "--report", "-"],
+    );
+    assert!(!result.status.success());
+    let report = json(&result);
+    assert_eq!(report["checks"]["exon_geometry"], 1);
+    let codes: Vec<_> = report["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["code"].as_str().unwrap())
+        .collect();
+    assert_eq!(codes, ["overlapping_exons", "cds_outside_exons"]);
+}

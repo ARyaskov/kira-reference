@@ -31,7 +31,7 @@ impl TryFrom<u8> for GeneticCode {
 }
 
 impl GeneticCode {
-    fn amino_acid(self, codon: [u8; 3]) -> u8 {
+    pub(crate) fn amino_acid(self, codon: [u8; 3]) -> u8 {
         let first = codon[0].to_ascii_uppercase();
         let second = codon[1].to_ascii_uppercase();
         let third = codon[2].to_ascii_uppercase();
@@ -52,7 +52,7 @@ impl GeneticCode {
         }
     }
 
-    fn is_start(self, codon: [u8; 3]) -> bool {
+    pub(crate) fn is_start(self, codon: [u8; 3]) -> bool {
         let codon = codon.map(|base| base.to_ascii_uppercase());
         match self {
             Self::Standard => matches!(&codon, b"ATG" | b"CTG" | b"TTG"),
@@ -290,6 +290,15 @@ pub fn coding_sequence_for(
         });
     }
     let model = select_model(models, model_id)?;
+    sequence_for_model(db, transcript, model)
+}
+
+pub(crate) fn sequence_for_model(
+    db: &ReferenceDb,
+    transcript: FeatureRef<'_>,
+    model: CodingModel<'_>,
+) -> Result<CodingSequence, Error> {
+    let id = transcript.id;
     let rows = model.segments;
     let phase = cds_phase(&rows)?.ok_or_else(|| invalid("coding model has no segments"))?;
     let mut genetic_code = None;
@@ -361,6 +370,10 @@ pub fn coding_sequence_for(
 }
 
 impl CodingSequence {
+    pub(crate) fn has_recoding(&self) -> bool {
+        self.recoding
+    }
+
     /// Translate complete triplets. Stops are represented by '*', ambiguous
     /// codons by 'X'. A separately annotated GTF stop codon is not appended.
     pub fn translate(&self, options: TranslationOptions) -> Result<Vec<u8>, Error> {
@@ -414,7 +427,7 @@ impl CodingSequence {
     }
 }
 
-fn append_span(
+pub(crate) fn append_span(
     db: &ReferenceDb,
     contig: &str,
     span: Interval,
