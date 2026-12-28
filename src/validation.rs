@@ -3,8 +3,8 @@
 use crate::projection::TranscriptProjection;
 use crate::transcripts::{
     CodingContext, CodingException, CodingModel, CodingSequence, StopConvention, TranscriptModel,
-    associate_codons, coding_identifier, coding_sequence, contains, group_cds,
-    internal_codon_count, resolve_genetic_code, sequence_for_model, splice_spans,
+    annotated_stop_boundary, associate_codons, coding_identifier, coding_sequence, contains,
+    group_cds, resolve_genetic_code, sequence_for_model, splice_spans,
 };
 use crate::{Error, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand, invalid};
 use serde_json::{Value, json};
@@ -864,7 +864,21 @@ fn validate_coding_model(
         skip_coding_bases(report, codons);
         return Ok(());
     }
-    match sequence_for_model(db, model, &coding, phase, exceptions, genetic_code) {
+    let terminal = match (model, codons, stop_convention) {
+        (CodingContext::Transcript(model), Some(codons), StopConvention::Separate) => {
+            annotated_stop_boundary(model, &coding, projection, &codons[1]).map(|(kind, _)| kind)
+        }
+        _ => None,
+    };
+    match sequence_for_model(
+        db,
+        model,
+        &coding,
+        phase,
+        exceptions,
+        genetic_code,
+        terminal,
+    ) {
         Ok(coding) => {
             if let Some(codons) = codons {
                 validate_codon_bases(db, model, &coding, codons, report)?;
@@ -1077,7 +1091,7 @@ fn validate_coding_bases(
             true,
         );
     }
-    let internal = &codons[..internal_codon_count(codons.len(), remainder)];
+    let internal = &codons[..coding.internal_codon_count(codons.len(), remainder)];
     if internal
         .iter()
         .any(|&codon| code.classify_codon(codon) == crate::transcripts::CodonOutcome::PossibleStop)

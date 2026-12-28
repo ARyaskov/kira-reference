@@ -6,8 +6,8 @@ use crate::{
     interop::{OwnerIdentity, owner_identity},
     projection::TranscriptProjection,
     transcripts::{
-        CodingContext, CodingModel, StopConvention, TranscriptModel, associate_codons,
-        resolve_genetic_code,
+        CodingContext, CodingModel, StopConvention, TranscriptModel, annotated_stop_boundary,
+        associate_codons, resolve_genetic_code,
     },
 };
 
@@ -259,72 +259,17 @@ fn added_stop(
     projection: Option<&TranscriptProjection<'_>>,
     stop_rows: &[FeatureRef<'_>],
 ) -> Result<Option<Vec<Interval>>, Error> {
-    let Some(last) = coding.segments.last() else {
+    let Some((convention, stops)) = annotated_stop_boundary(model, coding, projection, stop_rows)
+    else {
         return Ok(None);
     };
-    // The transcript coordinate axis makes the same adjacency rule work across an
-    // intron and on either strand. Without exons only physical adjacency is known.
-    let axis = |interval: Interval| {
-        if let Some(projection) = projection {
-            projection.project_exon_span(interval)
-        } else if last.strand == Strand::Reverse {
-            Interval::new(u64::MAX - interval.end(), u64::MAX - interval.start()).ok()
-        } else {
-            Some(interval)
-        }
-    };
-    let Some(boundary) = axis(last.interval).map(Interval::end) else {
-        return Ok(None);
-    };
-    let mut stops = Vec::new();
-    for &stop in stop_rows {
-        if !model.contains(stop) {
-            continue;
-        }
-        if let Some(span) = axis(stop.interval) {
-            stops.push((span, stop));
-        }
-    }
-    let window = |start: u64, end: u64| {
-        let mut candidates = stops
-            .iter()
-            .copied()
-            .filter(|(span, _)| span.start() >= start && span.end() <= end)
-            .collect::<Vec<_>>();
-        candidates.sort_unstable_by_key(|(span, _)| *span);
-        let mut cursor = start;
-        for (span, _) in &candidates {
-            if span.start() != cursor {
-                return None;
-            }
-            cursor = span.end();
-        }
-        (cursor == end).then_some(candidates)
-    };
-    let included = boundary
-        .checked_sub(3)
-        .and_then(|start| window(start, boundary));
-    let separate = boundary
-        .checked_add(3)
-        .and_then(|end| window(boundary, end));
-    let (stops, already_included) = match (included, separate) {
-        (Some(stops), None) => (stops, true),
-        (None, Some(stops)) => (stops, false),
-        _ => return Ok(None),
-    };
-    if !terminal_stop_supported(
-        db,
-        model,
-        coding,
-        stops.iter().map(|(_, stop)| stop.interval),
-        true,
-    )? {
+    if !terminal_stop_supported(db, model, coding, stops.iter().copied(), true)? {
         return Ok(None);
     }
-    Ok(Some(if already_included {
+    Ok(Some(if convention == StopConvention::Included {
         Vec::new()
     } else {
-        stops.into_iter().map(|(_, stop)| stop.interval).collect()
+        stops
     }))
 }
 

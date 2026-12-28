@@ -1280,3 +1280,77 @@ fn translation_reports_ambiguous_stops_and_code_assumptions() {
     assert_eq!(value["genetic_code"], 11);
     assert_eq!(value["genetic_code_source"], "annotation_or_reference");
 }
+
+#[test]
+fn a_separate_annotated_stop_keeps_the_last_cds_codon_internal() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("reference.fa"),
+        ">exact\nATGAAATGATAA\n>ambiguous\nATGAAATGNTAA\n>included\nATGAAATGA\n",
+    )
+    .unwrap();
+    let mut gtf = String::new();
+    for (name, end, stop_start) in [("exact", 12, 10), ("ambiguous", 12, 10), ("included", 9, 7)] {
+        let attrs = format!("gene_id \"g_{name}\"; transcript_id \"{name}\";");
+        for (kind, start, end, phase) in [
+            ("transcript", 1, end, "."),
+            ("exon", 1, end, "."),
+            ("CDS", 1, 9, "0"),
+            ("stop_codon", stop_start, end, "0"),
+        ] {
+            gtf.push_str(&format!(
+                "{name}\ts\t{kind}\t{start}\t{end}\t.\t+\t{phase}\t{attrs}\n"
+            ));
+        }
+    }
+    fs::write(path.join("test.gtf"), gtf).unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "test.gtf",
+            "--fasta",
+            "reference.fa",
+            "--out",
+            "ref.kref",
+        ],
+    );
+    let exact = run(path, &["translate", "ref.kref", "--id", "exact"]);
+    assert!(!exact.status.success());
+    assert!(String::from_utf8_lossy(&exact.stderr).contains("internal stop codon"));
+    assert_eq!(
+        stdout(path, &["translate", "ref.kref", "--id", "included"]),
+        ">included\nMK*\n"
+    );
+    let possible = run(
+        path,
+        &[
+            "translate",
+            "ref.kref",
+            "--id",
+            "ambiguous",
+            "--reject-possible-internal-stop",
+        ],
+    );
+    assert!(!possible.status.success());
+    assert!(String::from_utf8_lossy(&possible.stderr).contains("ambiguous codon 3"));
+    let report: serde_json::Value = serde_json::from_str(&stdout(
+        path,
+        &[
+            "validate",
+            "test.gtf",
+            "--profile",
+            "biological",
+            "--fasta",
+            "reference.fa",
+            "--report",
+            "-",
+        ],
+    ))
+    .unwrap();
+    for code in ["internal_stop", "possible_internal_stop"] {
+        assert_eq!(report["diagnostic_counts"][code]["warnings"], 1, "{report}");
+    }
+}

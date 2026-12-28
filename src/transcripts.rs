@@ -311,6 +311,7 @@ pub struct CodingSequence {
     pub completeness: CdsCompleteness,
     pub(crate) stop_convention: StopConvention,
     phase_from_annotation: bool,
+    annotated_stop_is_separate: bool,
     exceptions: BTreeSet<CodingException>,
 }
 
@@ -1007,6 +1008,68 @@ pub(crate) fn associate_codons<'a>(
     })
 }
 
+/// Find an unambiguous, ordered, three-base annotation at the CDS end.
+pub(crate) fn annotated_stop_boundary(
+    model: &TranscriptModel<'_>,
+    coding: &CodingModel<'_>,
+    projection: Option<&TranscriptProjection<'_>>,
+    stop_rows: &[FeatureRef<'_>],
+) -> Option<(StopConvention, Vec<Interval>)> {
+    let last = coding.segments.last()?;
+    // The transcript coordinate axis makes the same adjacency rule work across an
+    // intron and on either strand. Without exons only physical adjacency is known.
+    let axis = |interval: Interval| {
+        if let Some(projection) = projection {
+            projection.project_exon_span(interval)
+        } else if last.strand == Strand::Reverse {
+            Interval::new(u64::MAX - interval.end(), u64::MAX - interval.start()).ok()
+        } else {
+            Some(interval)
+        }
+    };
+    let boundary = axis(last.interval)?.end();
+    let mut stops = Vec::new();
+    for &stop in stop_rows {
+        if !model.contains(stop) {
+            continue;
+        }
+        if let Some(span) = axis(stop.interval) {
+            stops.push((span, stop.interval));
+        }
+    }
+    let window = |start: u64, end: u64| {
+        let mut candidates = stops
+            .iter()
+            .copied()
+            .filter(|(span, _)| span.start() >= start && span.end() <= end)
+            .collect::<Vec<_>>();
+        candidates.sort_unstable_by_key(|(span, _)| *span);
+        let mut cursor = start;
+        for (span, _) in &candidates {
+            if span.start() != cursor {
+                return None;
+            }
+            cursor = span.end();
+        }
+        (cursor == end).then_some(candidates)
+    };
+    let included = boundary
+        .checked_sub(3)
+        .and_then(|start| window(start, boundary));
+    let separate = boundary
+        .checked_add(3)
+        .and_then(|end| window(boundary, end));
+    let (stops, convention) = match (included, separate) {
+        (Some(stops), None) => (stops, StopConvention::Included),
+        (None, Some(stops)) => (stops, StopConvention::Separate),
+        _ => return None,
+    };
+    Some((
+        convention,
+        stops.into_iter().map(|(_, span)| span).collect(),
+    ))
+}
+
 fn codon_fits_model(
     row: FeatureRef<'_>,
     coding: &CodingModel<'_>,
@@ -1127,19 +1190,16 @@ pub(crate) fn group_cds<'a>(
         .collect())
 }
 
-fn select_model<'a>(
-    models: Vec<CodingModel<'a>>,
-    model_id: Option<&str>,
-) -> Result<CodingModel<'a>, Error> {
+fn select_model(models: &[CodingModel<'_>], model_id: Option<&str>) -> Result<usize, Error> {
     if let Some(id) = model_id {
         return models
-            .into_iter()
-            .find(|model| model.id == Some(id))
+            .iter()
+            .position(|model| model.id == Some(id))
             .ok_or_else(|| invalid(format!("no coding model with identifier {id}")));
     }
     match models.len() {
         0 => Err(crate::BiologicalError::Noncoding.error("transcript has no direct CDS segments")),
-        1 => Ok(models.into_iter().next().unwrap()),
+        1 => Ok(0),
         _ => {
             let names: Vec<_> = models.iter().filter_map(|model| model.id).collect();
             Err(crate::BiologicalError::AmbiguousCodingModels.error(format!(
@@ -1201,6 +1261,7 @@ pub fn coding_sequence_for(
             bases,
             phase: coding.phase.unwrap_or_default(),
             phase_from_annotation: coding.phase.is_some(),
+            annotated_stop_is_separate: false,
             genetic_code,
             partial: completeness.is_partial(),
             completeness,
@@ -1208,15 +1269,36 @@ pub fn coding_sequence_for(
             exceptions: model.exceptions_for(db, None)?,
         });
     }
-    let coding = select_model(models, model_id)?;
+    let selected = select_model(&models, model_id)?;
+    let coding = &models[selected];
     let projection = model.projection()?;
     let context = CodingContext::Transcript(&model);
     let phase = context
-        .geometry(&coding, projection.as_ref())
+        .geometry(coding, projection.as_ref())
         .require_phase()?;
-    let exceptions = context.exceptions_for(db, &coding)?;
+    let exceptions = context.exceptions_for(db, coding)?;
     let genetic_code = resolve_genetic_code(db, transcript, &coding.segments)?;
-    sequence_for_model(db, &context, &coding, phase, exceptions, genetic_code)
+    let terminal = if coding.stop_convention(db)? == StopConvention::Separate {
+        let associations = associate_codons(db, &model, &models, projection.as_ref())?;
+        annotated_stop_boundary(
+            &model,
+            coding,
+            projection.as_ref(),
+            &associations.by_model[selected][1],
+        )
+        .map(|(convention, _)| convention)
+    } else {
+        None
+    };
+    sequence_for_model(
+        db,
+        &context,
+        coding,
+        phase,
+        exceptions,
+        genetic_code,
+        terminal,
+    )
 }
 
 pub(crate) fn sequence_for_model(
@@ -1226,6 +1308,7 @@ pub(crate) fn sequence_for_model(
     phase: u8,
     exceptions: BTreeSet<CodingException>,
     genetic_code: Option<GeneticCode>,
+    annotated_stop: Option<StopConvention>,
 ) -> Result<CodingSequence, Error> {
     let transcript = model.anchor();
     let completeness = model.completeness(coding, phase)?;
@@ -1246,6 +1329,7 @@ pub(crate) fn sequence_for_model(
         stop_convention,
         exceptions,
         phase_from_annotation: true,
+        annotated_stop_is_separate: annotated_stop == Some(StopConvention::Separate),
     })
 }
 
@@ -1275,6 +1359,14 @@ pub(crate) fn resolve_genetic_code(
 }
 
 impl CodingSequence {
+    /// The last complete triplet may be terminal only at the end of an
+    /// integral CDS with no separately annotated stop following it.
+    pub(crate) fn internal_codon_count(&self, complete_codons: usize, remainder: &[u8]) -> usize {
+        complete_codons.saturating_sub(usize::from(
+            remainder.is_empty() && !self.annotated_stop_is_separate,
+        ))
+    }
+
     /// Inspect annotation exceptions independently of CDS sequence extraction.
     pub const fn exceptions(&self) -> &BTreeSet<CodingException> {
         &self.exceptions
@@ -1356,7 +1448,7 @@ impl CodingSequence {
         }
         let (codons, remainder) = coding.as_chunks::<3>();
         let mut protein = Vec::with_capacity(codons.len());
-        let internal = internal_codon_count(codons.len(), remainder);
+        let internal = self.internal_codon_count(codons.len(), remainder);
         let mut possible_internal_stops = Vec::new();
         let mut unresolved_codons = 0;
         for (index, &codon) in codons.iter().enumerate() {
@@ -1418,11 +1510,6 @@ impl CodingSequence {
             unresolved_codons,
         })
     }
-}
-
-/// Every complete codon precedes the CDS boundary when a partial codon follows it.
-pub(crate) fn internal_codon_count(complete_codons: usize, remainder: &[u8]) -> usize {
-    complete_codons.saturating_sub(usize::from(remainder.is_empty()))
 }
 
 /// Spans arrive in transcription order. Reverse their order before applying

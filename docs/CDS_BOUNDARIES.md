@@ -12,6 +12,12 @@ KREF v1 records source formats as physical row ranges in the optional
 `annotation_rows` manifest field, without adding exported attributes.
 Earlier KREF v1 files use their database-wide source format fallback.
 
+A uniquely associated three-base stop annotation immediately following a GTF
+CDS makes every full triplet inside the CDS internal, including the last one.
+Validation and translation use the same boundary calculation. When no
+terminal annotation proves a separate stop, the final integral coding
+triplet retains its previous terminal interpretation.
+
 Graph-aware GTF to GFF3 export incorporates a separately annotated
 three-base stop when the transcript geometry puts it immediately after
 the CDS. It does not duplicate a stop already in the CDS. When sequence
