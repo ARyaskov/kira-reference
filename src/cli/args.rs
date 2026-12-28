@@ -137,12 +137,17 @@ pub(super) enum Command {
         #[arg(long)]
         fai: PathBuf,
     },
-    /// Compare SAM dictionary names and lengths with the database.
+    /// Check a SAM sequence dictionary against the database.
     CheckDict {
         #[command(flatten)]
         database: Database,
         #[arg(long)]
         dict: PathBuf,
+        #[arg(long, value_enum, default_value = "subset")]
+        mode: formats::DictionaryMode,
+        /// Two-column external-name to reference-name alias table.
+        #[arg(long)]
+        aliases: Option<PathBuf>,
     },
     /// Read a ten-column NCBI assembly report as JSON.
     AssemblyReport { report: PathBuf },

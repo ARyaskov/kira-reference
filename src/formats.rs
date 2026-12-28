@@ -561,21 +561,120 @@ pub fn write_sam_dictionary<'a>(
     Ok(())
 }
 
+/// Required agreement between an external SAM dictionary and the reference.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, clap::ValueEnum)]
+pub enum DictionaryMode {
+    /// Validate the supplied subset by name and length.
+    #[default]
+    Subset,
+    /// Require the complete set, regardless of order.
+    Exact,
+    /// Require the complete set in original FASTA order.
+    Ordered,
+    /// Require the complete set and an M5 digest for each entry.
+    Sequence,
+}
+
+impl DictionaryMode {
+    pub const fn checks(self) -> &'static str {
+        match self {
+            Self::Subset => "subset names and lengths",
+            Self::Exact => "complete names and lengths",
+            Self::Ordered => "complete names, lengths and FASTA order",
+            Self::Sequence => "complete names, lengths and M5 digests",
+        }
+    }
+}
+
 /// Compare each dictionary entry with the reference using name and length.
 pub fn check_sam_dictionary(
     db: &ReferenceDb,
     entries: &[SequenceDictionaryEntry],
 ) -> Result<(), Error> {
-    let contigs = db.contigs().collect::<Result<BTreeMap<_, _>, _>>()?;
-    for row in entries {
-        if contigs.get(row.name.as_str()).copied().flatten() != Some(row.length) {
+    let names = crate::interop::ReferenceNames::from_reference(db)?;
+    map_sam_dictionary(db, &names, entries, DictionaryMode::Subset)?;
+    Ok(())
+}
+
+/// Validate the dictionary and return canonical names in external reference ID order.
+pub fn map_sam_dictionary<'a>(
+    db: &ReferenceDb,
+    names: &'a crate::interop::ReferenceNames,
+    entries: &[SequenceDictionaryEntry],
+    mode: DictionaryMode,
+) -> Result<Vec<&'a str>, Error> {
+    let mapping =
+        names.map_dictionary(entries.iter().map(|row| (row.name.as_str(), row.length)))?;
+    if mode == DictionaryMode::Subset {
+        return Ok(mapping);
+    }
+    let mut remaining = db
+        .contigs()
+        .filter_map(|result| {
+            result
+                .map(|(name, length)| length.map(|n| (name, n)))
+                .transpose()
+        })
+        .collect::<Result<BTreeMap<_, _>, _>>()?;
+    for (name, entry) in mapping.iter().zip(entries) {
+        if remaining.remove(name) != Some(entry.length) {
             return Err(invalid(format!(
-                "SAM sequence dictionary disagrees with reference at {}",
-                row.name
+                "dictionary contig {name} disagrees with reference"
             )));
         }
     }
-    Ok(())
+    if let Some((name, _)) = remaining.first_key_value() {
+        return Err(invalid(format!(
+            "dictionary is missing reference contig {name}"
+        )));
+    }
+    match mode {
+        DictionaryMode::Subset | DictionaryMode::Exact => {}
+        DictionaryMode::Ordered | DictionaryMode::Sequence => {
+            let identity = db.identity()?;
+            let sequences = identity["sequences"]
+                .as_array()
+                .filter(|rows| rows.len() == entries.len() && !rows.is_empty())
+                .ok_or_else(|| invalid("missing or incomplete FASTA identity manifest"))?;
+            if mode == DictionaryMode::Ordered {
+                for (&name, row) in mapping.iter().zip(sequences) {
+                    if row["name"].as_str() != Some(name) {
+                        return Err(invalid(format!("dictionary order disagrees at {name}")));
+                    }
+                }
+            } else {
+                let mut digests = BTreeMap::new();
+                for row in sequences {
+                    let name = row["name"]
+                        .as_str()
+                        .ok_or_else(|| invalid("missing contig name in manifest"))?;
+                    let md5 = row["M5"]
+                        .as_str()
+                        .ok_or_else(|| invalid("missing M5 in manifest"))?;
+                    let length = row["length"]
+                        .as_u64()
+                        .ok_or_else(|| invalid("missing sequence length in manifest"))?;
+                    if digests.insert(name, (length, md5)).is_some() {
+                        return Err(invalid("duplicate contig in manifest"));
+                    }
+                }
+                for (&name, entry) in mapping.iter().zip(entries) {
+                    let (length, expected) = digests
+                        .get(name)
+                        .ok_or_else(|| invalid(format!("missing manifest digest for {name}")))?;
+                    let actual = entry.tags.get("M5").ok_or_else(|| {
+                        invalid(format!("missing dictionary M5 for {}", entry.name))
+                    })?;
+                    if *length != entry.length || !expected.eq_ignore_ascii_case(actual) {
+                        return Err(invalid(format!(
+                            "dictionary M5 or length disagrees at {name}"
+                        )));
+                    }
+                }
+            }
+        }
+    }
+    Ok(mapping)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

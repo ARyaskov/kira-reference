@@ -344,3 +344,51 @@ fn strict_fai_checks_names_even_when_lengths_match() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("FAI names"));
 }
+
+#[test]
+fn dictionary_modes_distinguish_subsets_order_aliases_and_m5() {
+    let dir = tempdir().unwrap();
+    let path = dir.path();
+    fs::write(path.join("ref.fa"), ">z\nAaaa\n>a\nCccc\n").unwrap();
+    fs::write(path.join("aliases.tsv"), "external-z\tz\n").unwrap();
+    stdout(path, &["build", "--fasta", "ref.fa", "--out", "db.kref"]);
+    let check = |mode: &str, dict: &str| {
+        fs::write(path.join("input.dict"), dict).unwrap();
+        run(
+            path,
+            &[
+                "check-dict",
+                "db.kref",
+                "--dict",
+                "input.dict",
+                "--mode",
+                mode,
+                "--aliases",
+                "aliases.tsv",
+            ],
+        )
+    };
+    let z = "@SQ\tSN:external-z\tLN:4\tM5:098890DDE069E9ABAD63F19A0D9E1F32\n";
+    let a = "@SQ\tSN:a\tLN:4\tM5:b41c1949bef0cb7c83998d0a5d83bcc2\n";
+    assert!(check("subset", z).status.success());
+    assert!(!check("exact", z).status.success());
+    let reversed = format!("{a}{z}");
+    assert!(check("exact", &reversed).status.success());
+    assert!(!check("ordered", &reversed).status.success());
+    assert!(check("ordered", &format!("{z}{a}")).status.success());
+    assert!(check("sequence", &reversed).status.success());
+    let incomplete = "@SQ\tSN:a\tLN:4\n";
+    assert!(
+        !check("sequence", &format!("{z}{incomplete}"))
+            .status
+            .success()
+    );
+    let different = format!(
+        "{z}{}",
+        a.replace(
+            "b41c1949bef0cb7c83998d0a5d83bcc2",
+            "098890dde069e9abad63f19a0d9e1f32"
+        )
+    );
+    assert!(!check("sequence", &different).status.success());
+}

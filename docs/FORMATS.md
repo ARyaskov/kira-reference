@@ -21,14 +21,22 @@ GTF export requires `gene_id` and, for rows other than genes, `transcript_id`.
 It preserves repeated attributes and escaping. The KREF structural
 attributes `ID` and `Parent` are represented by GTF group identifiers.
 
+`check-dict --mode subset` validates the names and lengths supplied, while
+`exact` requires a complete set and `ordered` also requires FASTA order.
+`sequence` checks the complete set and requires an M5 digest on every entry
+to match the reference manifest. The default subset check does not establish
+sequence identity. Use `--aliases` for an explicit external-to-KREF name
+mapping. Each external reference ID must resolve to a distinct canonical
+contig. Use semantic verification to check the stored sequence against the
+manifest.
+
 The FAI specifies offsets in the uncompressed byte stream. The GZI supplies
 matching compressed block offsets. Sequence reads preserve case and support
 CRLF. Indexes must be built for the exact input bytes. Tabix requires an
 installed HTSlib executable and accepts local files with their corresponding
 indexes. Its output and interval semantics follow tabix.
 
-Dictionary export follows the original FAI order. Dictionary checking compares
-names and lengths without checking sequence content or reassigning names.
+Dictionary export follows the original FAI order.
 Assembly report output preserves GenBank and RefSeq accession fields separately,
 including their stated relationship. It does not apply implicit chromosome aliases.
 

@@ -467,13 +467,21 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 &mut *output,
             )?;
         }
-        Command::CheckDict { database, dict } => {
+        Command::CheckDict {
+            database,
+            dict,
+            mode,
+            aliases,
+        } => {
             let entries = formats::read_sam_dictionary(BufReader::new(File::open(dict)?))?;
-            formats::check_sam_dictionary(
-                &open_subset(&database, ReferenceScope::Dictionary)?,
-                &entries,
-            )?;
+            let db = open_subset(&database, ReferenceScope::Dictionary)?;
+            let mut names = kira_reference::interop::ReferenceNames::from_reference(&db)?;
+            if let Some(path) = aliases {
+                names = names.with_aliases(BufReader::new(File::open(path)?))?;
+            }
+            formats::map_sam_dictionary(&db, &names, &entries, mode)?;
             writeln!(output, "ok")?;
+            eprintln!("checked {} entries for {}", entries.len(), mode.checks());
         }
         Command::AssemblyReport { report } => {
             let report = formats::read_assembly_report(BufReader::new(File::open(report)?))?;
