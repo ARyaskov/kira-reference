@@ -438,3 +438,66 @@ fn gtf_roundtrip_preserves_each_shared_exon_parent() {
     assert!(result.stdout.is_empty());
     assert!(String::from_utf8_lossy(&result.stderr).contains("disagree with its parent graph"));
 }
+
+#[test]
+fn gtf_roundtrip_preserves_cds_models_and_protein_accessions() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    let gff = concat!(
+        "##gff-version 3\n",
+        "chr1\ts\tgene\t1\t21\t.\t+\t.\tID=g\n",
+        "chr1\ts\tmRNA\t1\t21\t.\t+\t.\tID=t;Parent=g\n",
+        "chr1\ts\texon\t1\t21\t.\t+\t.\tParent=t\n",
+        "chr1\ts\tCDS\t1\t4\t.\t+\t0\tID=first;Parent=t;protein_id=original.1\n",
+        "chr1\ts\tCDS\t5\t9\t.\t+\t2\tID=first;Parent=t;protein_id=original.1\n",
+        "chr1\ts\tCDS\t13\t21\t.\t+\t0\tID=second;Parent=t\n",
+    );
+    fs::write(path.join("models.gff3"), gff).unwrap();
+    fs::write(path.join("ref.fa"), ">chr1\nATGAAATAANNNATGCCCTAA\n").unwrap();
+    let build = |annotation, db| {
+        stdout(
+            path,
+            &[
+                "build",
+                "--annotation",
+                annotation,
+                "--fasta",
+                "ref.fa",
+                "--out",
+                db,
+            ],
+        );
+    };
+    build("models.gff3", "gff.kref");
+    let gtf = stdout(path, &["features", "gff.kref", "--format", "gtf"]);
+    assert_eq!(gtf.matches("kref_cds_id \"first\";").count(), 2);
+    assert_eq!(gtf.matches("protein_id \"original.1\";").count(), 2);
+    let second = gtf
+        .lines()
+        .find(|line| line.contains("\"second\""))
+        .unwrap();
+    assert!(!second.contains("protein_id"));
+    fs::write(path.join("models.gtf"), gtf).unwrap();
+    build("models.gtf", "gtf.kref");
+    for db in ["gff.kref", "gtf.kref"] {
+        assert!(!run(path, &["translate", db, "--id", "t"]).status.success());
+        for (id, cds, protein) in [
+            ("first", "ATGAAATAA", "MK*"),
+            ("second", "ATGCCCTAA", "MP*"),
+        ] {
+            for (operation, expected) in [("cds", cds), ("translate", protein)] {
+                assert_eq!(
+                    stdout(path, &[operation, db, "--id", "t", "--cds-id", id]),
+                    format!(">{id}\n{expected}\n"),
+                );
+            }
+        }
+    }
+
+    let conflicting = gff.replace("ID=second;Parent=t", "ID=second;Parent=t;kref_cds_id=other");
+    fs::write(path.join("conflicting.gff3"), conflicting).unwrap();
+    build("conflicting.gff3", "conflicting.kref");
+    let result = run(path, &["features", "conflicting.kref", "--format", "gtf"]);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("CDS ID disagrees"));
+}

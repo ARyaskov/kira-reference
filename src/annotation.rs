@@ -3,6 +3,9 @@
 use crate::{Error, Hardware, Interval, invalid};
 use std::io::BufRead;
 
+/// GTF attribute that carries the structural identity of a coding model.
+pub(crate) const CDS_MODEL_ATTRIBUTE: &str = "kref_cds_id";
+
 const DEFAULT_LINE_LIMIT: usize = 16 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

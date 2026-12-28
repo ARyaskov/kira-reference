@@ -2,7 +2,7 @@
 
 use crate::{
     Error, FeatureRef, Interval, ReferenceDb,
-    annotation::{Attribute, Feature, Strand},
+    annotation::{Attribute, CDS_MODEL_ATTRIBUTE, Feature, Strand},
     invalid,
 };
 use std::{
@@ -503,12 +503,9 @@ pub fn write_gtf_from_reference(
 
     let mut feature = row.to_owned()?;
     // Preserve non-group attributes and their ordering, including repeated values.
-    feature.attributes.retain(|attr| {
-        !matches!(
-            attr.key.as_str(),
-            "ID" | "Parent" | "gene_id" | "transcript_id"
-        )
-    });
+    feature
+        .attributes
+        .retain(|attr| !matches!(attr.key.as_str(), "Parent" | "gene_id" | "transcript_id"));
     if crate::is_gene(row.kind) {
         feature.kind = "gene".into();
     }
@@ -570,31 +567,68 @@ pub fn write_gtf(feature: &Feature, mut output: impl Write) -> Result<(), Error>
 
 fn gtf_attributes(feature: &Feature) -> Result<String, Error> {
     let mut output = String::new();
+    let mut append = |key: &str, value: &str| -> Result<(), Error> {
+        let key = token(key)?;
+        if key.contains(['=', ';', '"']) {
+            return Err(invalid("attribute key cannot be represented in GTF"));
+        }
+        if value.chars().any(char::is_control) {
+            return Err(invalid("attribute value cannot be represented in GTF"));
+        }
+        if !output.is_empty() {
+            output.push(' ');
+        }
+        output.push_str(key);
+        output.push_str(" \"");
+        for symbol in value.chars() {
+            if matches!(symbol, '\\' | '"') {
+                output.push('\\');
+            }
+            output.push(symbol);
+        }
+        output.push_str("\";");
+        Ok(())
+    };
+
+    let mut add_model_id = None;
+    if crate::validation::is_cds(&feature.kind) {
+        let model_id = |key: &'static str| -> Result<Option<&str>, Error> {
+            let mut values = feature.values(key);
+            let first = values.next();
+            if let Some(id) = first
+                && (id.is_empty() || values.any(|value| value != id))
+            {
+                return Err(invalid(
+                    "conflicting or empty CDS model identifier in GTF export",
+                ));
+            }
+            Ok(first)
+        };
+        let structural = model_id("ID")?;
+        let preserved = model_id(CDS_MODEL_ATTRIBUTE)?;
+        match (structural, preserved) {
+            (Some(id), Some(other)) if id != other => {
+                return Err(invalid(
+                    "CDS ID disagrees with its preserved GTF model identifier",
+                ));
+            }
+            (Some(id), None) => add_model_id = Some(id),
+            (None, None) => {
+                model_id("protein_id")?;
+            }
+            _ => {}
+        }
+    }
     for item in &feature.attributes {
         if matches!(item.key.as_str(), "ID" | "Parent") {
             continue;
         }
-        let key = token(&item.key)?;
-        if key.contains(['=', ';', '"']) {
-            return Err(invalid("attribute key cannot be represented in GTF"));
-        }
         for value in &item.values {
-            if value.chars().any(char::is_control) {
-                return Err(invalid("attribute value cannot be represented in GTF"));
-            }
-            if !output.is_empty() {
-                output.push(' ');
-            }
-            output.push_str(key);
-            output.push_str(" \"");
-            for symbol in value.chars() {
-                if matches!(symbol, '\\' | '"') {
-                    output.push('\\');
-                }
-                output.push(symbol);
-            }
-            output.push_str("\";");
+            append(&item.key, value)?;
         }
+    }
+    if let Some(id) = add_model_id {
+        append(CDS_MODEL_ATTRIBUTE, id)?;
     }
     Ok(output)
 }

@@ -15,8 +15,11 @@ as `project`. CDS extraction joins the direct coding segments in transcription
 order, checks their phases and verifies their exonic coverage when exons are
 present. It retains the original bases even at annotated partial ends.
 
-GFF3 segments sharing a CDS `ID` belong to one model. The `protein_id`
-attribute identifies a model when CDS IDs are absent, including in GTF.
+GFF3 segments sharing a CDS ID belong to one model. GTF export preserves
+this identity in the custom attribute kref_cds_id without changing
+protein_id. On import, kref_cds_id takes precedence over protein_id.
+Consumers that ignore the custom attribute may be unable to distinguish
+CDS models of the same transcript.
 If every segment lacks a model identifier, they form a single model.
 A transcript with multiple identified models requires `--cds-id` for
 `cds` or `translate`. The selected identifier becomes the FASTA label.

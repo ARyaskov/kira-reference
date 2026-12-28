@@ -170,23 +170,36 @@ fn annotated_code(row: FeatureRef<'_>, current: &mut Option<GeneticCode>) -> Res
 
 /// One annotated coding model within a transcript, in transcription order.
 pub struct CodingModel<'a> {
-    /// GFF3 CDS ID or the protein identifier when no CDS ID is available.
+    /// Structural CDS ID, preserved GTF model ID, or protein identifier.
     pub id: Option<&'a str>,
     /// Segments in transcription order.
     pub segments: Vec<FeatureRef<'a>>,
 }
 
 fn coding_identifier(row: FeatureRef<'_>) -> Result<Option<&str>, Error> {
-    for attribute in ["ID", "protein_id"] {
+    let identifier = |attribute: &'static str| -> Result<Option<&str>, Error> {
         let mut ids = row.values(attribute);
-        if let Some(id) = ids.next().transpose()? {
-            if id.is_empty() || ids.any(|value| !matches!(value, Ok(other) if other == id)) {
-                return Err(invalid("CDS segment has an ambiguous model identifier"));
-            }
-            return Ok(Some(id));
+        let first = ids.next().transpose()?;
+        if let Some(id) = first
+            && (id.is_empty() || ids.any(|value| !matches!(value, Ok(other) if other == id)))
+        {
+            return Err(invalid("CDS segment has an ambiguous model identifier"));
         }
+        Ok(first)
+    };
+    let structural = identifier("ID")?;
+    let preserved = identifier(crate::annotation::CDS_MODEL_ATTRIBUTE)?;
+    if let (Some(id), Some(other)) = (structural, preserved)
+        && id != other
+    {
+        return Err(invalid(
+            "CDS ID disagrees with its preserved GTF model identifier",
+        ));
     }
-    Ok(None)
+    match structural.or(preserved) {
+        Some(id) => Ok(Some(id)),
+        None => identifier("protein_id"),
+    }
 }
 
 /// Resolve direct CDS children into independent models.
