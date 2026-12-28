@@ -17,19 +17,17 @@ directly and retains its own persistent block tree.
 
 ## Local consumer builds
 
-All four consumer changes use the optional `kref` feature. Their manifests
-currently resolve `../kira-reference` locally. Keep the checkouts adjacent
-even when resolving their lockfiles without that feature. Independent
-distribution requires a published, API-compatible kira-reference release
-and a registry dependency in each consumer. The following checks target
-the local commits, with Rust 1.100.1 and each project's locked dependencies.
+Each consumer builds independently with its normal Cargo manifest. To
+enable the unpublished local adapter, [prepare an integration manifest](../integrations/README.md)
+and use it for the commands below with `--manifest-path`. This project
+pins Rust 1.100.1. Use the generated lockfile for integration checks.
 
-| Consumer | Revision | Runtime check with `cargo test --locked --features kref` |
-| --- | --- | --- |
-| kira-count | `4beb401` | `--test kref` compares exon and intron counts with SAF |
-| kira-bam | `5618fb6` | `--test reference_concordance cram_uses_kref` checks CRAM and M5 |
-| kira-ls-aligner | `4490fa1` | `--test kref` compares order and normalized bases with FASTA |
-| kira-bio-tools | `a46c8fc` | `--test kref` checks both reference readers across a block boundary |
+| Consumer | Runtime check with `cargo test --locked --features kref` |
+| --- | --- |
+| kira-count | `--test kref` compares exon and intron counts with SAF |
+| kira-bam | `--test reference_concordance cram_uses_kref` checks CRAM and M5 |
+| kira-ls-aligner | `--test kref` compares order and normalized bases with FASTA |
+| kira-bio-tools | `--test kref` checks both reference readers across a block boundary |
 
 These are direct input tests. They do not cover every CLI route, the
 complete variant calling pipeline, CUDA or an installation from crates.io.
