@@ -820,6 +820,13 @@ impl ReferenceBuilder {
     }
 
     fn push_feature(&mut self, feature: &Feature) -> Result<(), Error> {
+        if feature
+            .attributes
+            .iter()
+            .any(|a| a.key.starts_with("kref_"))
+        {
+            crate::formats::validate_internal(feature)?;
+        }
         self.charge(2)?;
         let contig = self.contig(&feature.contig);
         contig.annotation_start = Some(
@@ -1059,7 +1066,8 @@ impl ReferenceBuilder {
         let identity = self.metadata_pool.intern(&manifest.to_string());
         for (name, contig) in &self.contigs {
             let len = contig.sequence_len.unwrap_or(u64::MAX);
-            if self.flags == 3 && contig.annotation_end > 0 && contig.sequence_len.is_none() {
+            if self.flags == 3 && contig.annotation_start.is_some() && contig.sequence_len.is_none()
+            {
                 return Err(invalid(format!(
                     "annotation contig {name} is absent from FASTA"
                 )));

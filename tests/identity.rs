@@ -117,3 +117,43 @@ fn semantic_verification_rejects_checksummed_policy_for_unknown_contig() {
         .verify_with_level(VerificationLevel::Semantic)
         .unwrap();
 }
+
+#[test]
+fn interpreted_fields_and_empty_bed_sites_require_valid_geometry() {
+    use kira_reference::{VerificationLevel, annotation::Format};
+    let dir = tempfile::tempdir().unwrap();
+    for attr in [
+        "kref_block_start=0",
+        "kref_block_start=0;kref_block_end=8",
+        "kref_circular_origin=bad",
+        "kref_circular_group=4",
+        "kref_multipart_id=t",
+        "kref_codon_cds_id=bad",
+        "kref_cds_stop_unknown=false",
+        "kref_thick_end=2",
+    ] {
+        let text = format!("x\ts\texon\t1\t4\t.\t+\t.\t{attr}\n");
+        let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+        assert!(
+            b.add_annotation(text.as_bytes(), Format::Gff3).is_err(),
+            "{attr}"
+        );
+    }
+    for (contig, end) in [("missing", 0), ("missing", 1), ("x", 0)] {
+        let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+        b.add_fasta(&b">x\nACGT\n"[..]).unwrap();
+        b.add_annotation(format!("{contig}\t{end}\t{end}\n").as_bytes(), Format::Bed)
+            .unwrap();
+        let path = dir.path().join(format!("{contig}{end}"));
+        let result = b.finish(&path);
+        if contig == "missing" {
+            assert!(result.is_err() && !path.exists());
+        } else {
+            result.unwrap();
+            ReferenceDb::open(path)
+                .unwrap()
+                .verify_with_level(VerificationLevel::Semantic)
+                .unwrap();
+        }
+    }
+}

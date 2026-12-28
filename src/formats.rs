@@ -1001,3 +1001,63 @@ pub fn read_assembly_report(input: impl BufRead) -> Result<AssemblyReport, Error
     }
     Ok(report)
 }
+
+/// Validate only fields that affect interpretation. Unknown user attributes
+/// remain opaque so future extensions can still pass through a v1 reader.
+pub(crate) fn validate_internal(feature: &Feature) -> Result<(), Error> {
+    use crate::cds_interchange::{CODON_MODEL, UNKNOWN_STOP};
+    let single = |key| -> Result<Option<&str>, Error> {
+        let mut values = feature.values(key);
+        let first = values.next();
+        if first.is_some_and(|v| v.is_empty() || v.chars().any(char::is_control))
+            || values.next().is_some()
+        {
+            return Err(invalid(format!("invalid or repeated {key}")));
+        }
+        Ok(first)
+    };
+    let blocks = feature.blocks()?;
+    let start = single(THICK_START)?.map(number).transpose()?;
+    let end = single(THICK_END)?.map(number).transpose()?;
+    match (start, end) {
+        (None, None) => {}
+        (Some(lo), Some(hi))
+            if blocks.is_some()
+                && feature.interval.start() <= lo
+                && lo <= hi
+                && hi <= feature.interval.end() => {}
+        _ => return Err(invalid("invalid KREF thick bounds")),
+    }
+    if let Some(rgb) = single(RGB)? {
+        item_rgb(rgb)?;
+    }
+    let origin = single(crate::circular::ORIGIN)?.map(number).transpose()?;
+    if origin
+        .is_some_and(|n| n == 0 || (feature.interval.start() != 0 && feature.interval.start() != n))
+    {
+        return Err(invalid("invalid circular fragment origin"));
+    }
+    if let Some(group) = single(crate::circular::GROUP)? {
+        number(group)?;
+        if origin.is_none() {
+            return Err(invalid("circular group requires an origin"));
+        }
+    }
+    let kind = crate::classify(&feature.kind);
+    if single(UNKNOWN_STOP)?.is_some_and(|v| v != "true" || kind != crate::FeatureClass::Cds)
+        || (single(CDS_MODEL_ATTRIBUTE)?.is_some() && kind != crate::FeatureClass::Cds)
+        || (single(CODON_MODEL)?.is_some()
+            && !matches!(
+                kind,
+                crate::FeatureClass::StartCodon | crate::FeatureClass::StopCodon
+            ))
+        || (single(MULTIPART_OWNER_ATTRIBUTE)?.is_some()
+            && !crate::is_gene(&feature.kind)
+            && !crate::is_transcript(&feature.kind))
+    {
+        return Err(invalid(
+            "KREF model attribute does not match feature type or value",
+        ));
+    }
+    Ok(())
+}

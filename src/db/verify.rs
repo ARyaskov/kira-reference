@@ -147,6 +147,11 @@ impl ReferenceDb {
             if last_coordinate.is_none_or(|(previous, _, _)| previous != name) {
                 contig_length = self.contig_entry(name)?.1;
             }
+            if self.header.has_sequence && contig_length.is_none() {
+                return Err(invalid(
+                    "annotation contig is absent from KREF sequence dictionary",
+                ));
+            }
             if contig_length.is_some_and(|length| interval.end() > length) {
                 return Err(invalid("KREF coordinate exceeds sequence length"));
             }
@@ -255,6 +260,7 @@ impl ReferenceDb {
                 ],
                 lookup_key,
             )?;
+            let mut internal = false;
             let mut has_id = false;
             for slot in 0..feature.attributes.len() / 24 {
                 let [key, value, _] = row::<3>(feature.attributes, slot)?;
@@ -263,7 +269,9 @@ impl ReferenceDb {
                     lookup_key,
                 )?;
                 let [start, len] = unpack(key);
-                match self.text(start, len)? {
+                let name = self.text(start, len)?;
+                internal |= name.starts_with("kref_");
+                match name {
                     "ID" => {
                         if std::mem::replace(&mut has_id, true) || unpack(value)[1] == 0 {
                             return Err(invalid("invalid KREF feature identifier"));
@@ -278,6 +286,9 @@ impl ReferenceDb {
                     }
                     _ => {}
                 }
+            }
+            if internal {
+                crate::formats::validate_internal(&feature.to_owned()?)?;
             }
         }
         let mut actual = 0;

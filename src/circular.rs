@@ -1,6 +1,6 @@
 use crate::{Error, FeatureRef, Interval, ReferenceDb, annotation::Feature, invalid};
 
-const ORIGIN: &str = "kref_circular_origin";
+pub(crate) const ORIGIN: &str = "kref_circular_origin";
 pub(crate) const GROUP: &str = "kref_circular_group";
 
 /// Read the length of a contig declared circular by a full GFF3 landmark.
