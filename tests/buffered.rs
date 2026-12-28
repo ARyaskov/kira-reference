@@ -313,3 +313,23 @@ fn reads_legacy_v1_metadata_strings() {
     assert_eq!(db.identity().unwrap()["version"], 1);
     assert!(ReferenceDb::open(&path).unwrap().verify().is_ok());
 }
+
+#[test]
+fn splicing_batches_masked_reverse_exons_across_blocks() {
+    use kira_reference::{
+        BuildOptions, FeatureId, ReferenceBuilder, annotation::Format,
+        transcripts::transcript_sequence,
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let db = tmp.path().join("spliced");
+    let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    b.add_annotation(b"x\ts\tmRNA\t1\t65539\t.\t-\t.\tID=t\nx\ts\texon\t1\t3\t.\t-\t.\tParent=t\nx\ts\texon\t65536\t65539\t.\t-\t.\tParent=t\n".as_slice(),Format::Gff3).unwrap();
+    let dna = format!(">x\nAgC{}TtAC\n", "N".repeat(65532));
+    b.add_fasta(dna.as_bytes()).unwrap();
+    b.finish(&db).unwrap();
+    let reader = kira_reference::ReferenceDb::open_buffered(&db, 1 << 20).unwrap();
+    assert_eq!(
+        transcript_sequence(&reader, FeatureId(0)).unwrap(),
+        b"GTaAGcT"
+    );
+}

@@ -2,9 +2,9 @@
 
 use crate::projection::TranscriptProjection;
 use crate::transcripts::{
-    CodingContext, CodingException, CodingModel, CodingSequence, TranscriptModel, append_span,
+    CodingContext, CodingException, CodingModel, CodingSequence, TranscriptModel,
     cds_has_internal_gap, cds_phase, coding_identifier, coding_sequence, contains, group_cds,
-    sequence_for_model,
+    sequence_for_model, splice_spans,
 };
 use crate::{Error, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand, invalid};
 use serde_json::{Value, json};
@@ -827,10 +827,12 @@ fn validate_codon_bases(
         if transcript.strand == Strand::Reverse {
             rows.reverse();
         }
-        let mut bases = Vec::with_capacity(3);
-        for row in rows {
-            append_span(db, row.contig, row.interval, row.strand, &mut bases)?;
-        }
+        let bases = splice_spans(
+            db,
+            transcript.contig,
+            transcript.strand,
+            rows.iter().map(|row| row.interval),
+        )?;
         let triplet: [u8; 3] = bases
             .try_into()
             .map_err(|_| invalid("annotated codon does not contain three bases"))?;

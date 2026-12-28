@@ -189,17 +189,12 @@ impl GeneticCodeResolver {
 pub fn transcript_sequence(db: &ReferenceDb, transcript: FeatureId) -> Result<Vec<u8>, Error> {
     let projection = TranscriptProjection::from_reference(db, transcript)?;
     let segments = projection.transcript_to_genomic(Interval::new(0, projection.len())?)?;
-    let mut sequence = Vec::new();
-    for segment in segments {
-        append_span(
-            db,
-            projection.contig,
-            segment.genomic,
-            projection.strand,
-            &mut sequence,
-        )?;
-    }
-    Ok(sequence)
+    splice_spans(
+        db,
+        projection.contig,
+        projection.strand,
+        segments.into_iter().map(|s| s.genomic),
+    )
 }
 
 #[derive(Debug)]
@@ -466,10 +461,10 @@ impl<'a> TranscriptModel<'a> {
 
     /// A CDS row spans at most one exon. Adjacent exons remain distinct annotations.
     pub(crate) fn covers_cds(&self, row: FeatureRef<'_>) -> bool {
-        self.exons.is_empty()
-            || self.exons.iter().any(|exon| {
-                exon.start() <= row.interval.start() && row.interval.end() <= exon.end()
-            })
+        let index = self
+            .exons
+            .partition_point(|exon| exon.start() <= row.interval.start());
+        self.exons.is_empty() || (index > 0 && self.exons[index - 1].end() >= row.interval.end())
     }
 
     pub(crate) fn exceptions_for(
@@ -688,10 +683,7 @@ pub fn coding_sequence_for(
         if spans.is_empty() {
             return Err(invalid("genePred/refFlat transcript is noncoding"));
         }
-        let mut bases = Vec::new();
-        for span in spans {
-            append_span(db, transcript.contig, span, transcript.strand, &mut bases)?;
-        }
+        let bases = splice_spans(db, transcript.contig, transcript.strand, spans)?;
         let mut genetic_code = None;
         annotated_code(transcript, &mut genetic_code)?;
         let genetic_code = db
@@ -746,10 +738,9 @@ pub(crate) fn sequence_for_model(
             completeness.add_tags(part)?;
         }
     }
-    let mut sequence = Vec::new();
     let mut previous: Option<Interval> = None;
     let segment_count = rows.len();
-    for (index, row) in rows.into_iter().enumerate() {
+    for (index, row) in rows.iter().copied().enumerate() {
         if !model.contains(row) {
             return Err(invalid(
                 "CDS segment falls outside the transcript locus or strand",
@@ -767,9 +758,15 @@ pub(crate) fn sequence_for_model(
         }
         annotated_code(row, &mut genetic_code)?;
         completeness.add_cds(row, index == 0, index + 1 == segment_count)?;
-        append_span(db, row.contig, row.interval, row.strand, &mut sequence)?;
+
         previous = Some(row.interval);
     }
+    let sequence = splice_spans(
+        db,
+        transcript.contig,
+        transcript.strand,
+        rows.iter().map(|r| r.interval),
+    )?;
     // NCBI may repeat partial=true across all segments, with ranges at the affected boundaries.
     if completeness.five_prime_partial
         || completeness.three_prime_partial
@@ -856,17 +853,30 @@ impl CodingSequence {
     }
 }
 
-pub(crate) fn append_span(
+/// Spans arrive in transcription order. Reverse their order before applying
+/// one reverse complement to the entire concatenation on the minus strand.
+pub(crate) fn splice_spans(
     db: &ReferenceDb,
     contig: &str,
-    span: Interval,
     strand: Strand,
-    output: &mut Vec<u8>,
-) -> Result<(), Error> {
-    let mut buf = Vec::new();
-    db.copy_sequence(contig, span, &mut buf)?;
-    let bases = buf.as_slice();
-    if bases
+    spans: impl IntoIterator<Item = Interval>,
+) -> Result<Vec<u8>, Error> {
+    let mut spans: Vec<_> = spans.into_iter().map(|span| (contig, span)).collect();
+    let bytes = spans
+        .iter()
+        .try_fold(0usize, |len, (_, span)| {
+            len.checked_add(usize::try_from(span.len()).ok()?)
+        })
+        .ok_or_else(|| invalid("spliced sequence exceeds address space"))?;
+    let mut sequence = Vec::new();
+    sequence
+        .try_reserve_exact(bytes)
+        .map_err(|_| invalid("cannot allocate spliced sequence"))?;
+    if strand == Strand::Reverse {
+        spans.reverse();
+    }
+    db.copy_sequences(&spans, &mut sequence)?;
+    if sequence
         .iter()
         .any(|&base| !SequenceAlphabet::Dna.accepts(base))
     {
@@ -874,17 +884,13 @@ pub(crate) fn append_span(
             "transcript extraction requires an IUPAC DNA reference",
         ));
     }
-    output
-        .try_reserve(bases.len())
-        .map_err(|_| invalid("cannot allocate spliced sequence"))?;
     if strand == Strand::Reverse {
-        for &base in bases.iter().rev() {
-            output.push(complement(base)?);
+        sequence.reverse();
+        for base in &mut sequence {
+            *base = complement(*base)?;
         }
-    } else {
-        output.extend_from_slice(bases);
     }
-    Ok(())
+    Ok(sequence)
 }
 
 fn complement(base: u8) -> Result<u8, Error> {
