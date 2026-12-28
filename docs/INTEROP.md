@@ -55,3 +55,7 @@ Use `dict --db reference.kref` to export SN, LN and M5 in original FASTA
 order. The dictionary reader verifies metadata and lengths. Run semantic
 verification first to check all stored bases. The `--fai` alternative
 exports only SN and LN because a FASTA index carries no sequence digest.
+
+Use `nearest --circular` for the shorter physical distance across a declared
+origin. The default stays linear. Semantic verification checks circular
+landmarks, fragment pairs, geometry, parent identifiers and CDS phase.

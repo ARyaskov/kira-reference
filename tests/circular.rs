@@ -317,3 +317,45 @@ fn early_and_late_landmarks_preserve_wrapped_products() {
         success(path, &["verify", name, "--level", "semantic"]);
     }
 }
+
+#[test]
+fn circular_nearest_wraps_only_when_requested_and_checks_fragment_pairs() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let mut input = String::from(
+        "##gff-version 3\nMT\ts\tregion\t1\t16\t.\t+\t.\tID=mt;Is_circular=true\nMT\ts\tgene\t16\t16\t.\t+\t.\tID=end\nMT\ts\tgene\t4\t5\t.\t+\t.\tID=near\n",
+    );
+    fs::write(path.join("n.gff3"), &input).unwrap();
+    success(
+        path,
+        &["build", "--annotation", "n.gff3", "--out", "n.kref"],
+    );
+    let mut args = vec![
+        "nearest",
+        "n.kref",
+        "--type",
+        "gene",
+        "--region",
+        "MT:1-1",
+        "--distance",
+    ];
+    assert!(success(path, &args).ends_with("near\t2\n"));
+    args.push("--circular");
+    assert!(success(path, &args).ends_with("end\t0\n"));
+    args.extend(["--distance-policy", "bedtools"]);
+    assert!(success(path, &args).ends_with("end\t1\n"));
+    input.push_str("MT\ts\texon\t13\t16\t.\t+\t.\tID=e;kref_circular_origin=12\n");
+    fs::write(path.join("broken.gff3"), input).unwrap();
+    success(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "broken.gff3",
+            "--out",
+            "broken.kref",
+        ],
+    );
+    let failure = run(path, &["verify", "broken.kref", "--level", "semantic"]);
+    assert!(String::from_utf8_lossy(&failure.stderr).contains("missing circular fragment"));
+}

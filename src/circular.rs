@@ -118,3 +118,75 @@ pub(crate) fn feature_origin<'a>(
 pub(crate) fn order_key(span: Interval, origin: Option<u64>) -> (bool, Interval) {
     (origin.is_some_and(|start| span.start() < start), span)
 }
+
+/// Check split rows via their indexed identity. Semantic verification also
+/// checks the postings against the source attributes.
+pub(crate) fn check_pair(db: &ReferenceDb, row: FeatureRef<'_>, length: u64) -> Result<(), Error> {
+    use crate::Lookup;
+    use crate::annotation::Strand;
+    let Some(origin) = feature_origin([row])? else {
+        return Ok(());
+    };
+    let key = match (
+        row.values("ID").next().transpose()?,
+        row.values(GROUP).next().transpose()?,
+    ) {
+        (Some(id), None) => Lookup::Id(id),
+        (None, Some(group)) => Lookup::Attribute {
+            key: GROUP,
+            value: group,
+        },
+        _ => return Err(invalid("ambiguous circular fragment identity")),
+    };
+    let mut other = None;
+    for id in db.lookup(key)? {
+        let part = db.feature(id?)?;
+        if part.id != row.id
+            && feature_origin([part])? == Some(origin)
+            && other.replace(part).is_some()
+        {
+            return Err(invalid("extra circular fragment"));
+        }
+    }
+    let other = other.ok_or_else(|| invalid("missing circular fragment"))?;
+    let (low, high) = if row.interval.start() == 0 {
+        (row, other)
+    } else {
+        (other, row)
+    };
+    if low.contig != high.contig
+        || low.kind != high.kind
+        || low.source != high.source
+        || low.strand != high.strand
+        || low.interval.start() != 0
+        || low.interval.end() > origin
+        || high.interval.start() != origin
+        || high.interval.end() != length
+        || low.interval.is_empty()
+        || high.interval.is_empty()
+    {
+        return Err(invalid("inconsistent circular fragment geometry"));
+    }
+    for key in ["Parent", "gene_id", "transcript_id", "protein_id"] {
+        if low.values(key).collect::<Result<Vec<_>, _>>()?
+            != high.values(key).collect::<Result<Vec<_>, _>>()?
+        {
+            return Err(invalid("inconsistent circular fragment parentage"));
+        }
+    }
+    if crate::classify(high.kind) == crate::FeatureClass::Cds {
+        let (first, later) = match high.strand {
+            Strand::Forward => (high, low),
+            Strand::Reverse => (low, high),
+            _ => return Err(invalid("missing circular CDS orientation")),
+        };
+        if later.phase
+            != first
+                .phase
+                .map(|phase| ((u64::from(phase) + 3 - first.interval.len() % 3) % 3) as u8)
+        {
+            return Err(invalid("inconsistent circular CDS phase"));
+        }
+    }
+    Ok(())
+}

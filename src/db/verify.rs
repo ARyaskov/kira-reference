@@ -230,11 +230,18 @@ impl ReferenceDb {
 
         self.verify_sequence_identities(&manifest)?;
 
-        self.verify_postings(budget, temp_dir)?;
+        self.verify_postings(budget, temp_dir, &manifest)?;
         self.verify_graph(budget, temp_dir)
     }
 
-    fn verify_postings(&self, budget: usize, temp_dir: Option<&Path>) -> Result<(), Error> {
+    fn verify_postings(
+        &self,
+        budget: usize,
+        temp_dir: Option<&Path>,
+        manifest: &serde_json::Value,
+    ) -> Result<(), Error> {
+        let circular = &manifest["circular_contigs"];
+        let mut landmarks = std::collections::BTreeSet::new();
         let mut expected = Sorter::new(budget, temp_dir.map(Path::to_path_buf));
         let lookup_key = |record: &[u64; 3]| self.decoded_lookup_key(*record).ok();
         for index in 0..self.header.feature_count as usize {
@@ -250,6 +257,7 @@ impl ReferenceDb {
                 lookup_key,
             )?;
             let mut internal = false;
+            let mut origin = false;
             let mut has_id = false;
             for slot in 0..feature.attributes.len() / 24 {
                 let [key, value, _] = row::<3>(feature.attributes, slot)?;
@@ -261,6 +269,18 @@ impl ReferenceDb {
                 let name = self.text(start, len)?;
                 internal |= name.starts_with("kref_");
                 match name {
+                    "Is_circular" => {
+                        let [start, len] = unpack(value);
+                        if self.text(start, len)? == "true" {
+                            if feature.interval.start() != 0
+                                || circular[feature.contig].as_u64() != Some(feature.interval.end())
+                            {
+                                return Err(invalid("circular landmark disagrees with manifest"));
+                            }
+                            landmarks.insert(feature.contig);
+                        }
+                    }
+                    crate::circular::ORIGIN => origin = true,
                     "ID" => {
                         if std::mem::replace(&mut has_id, true) || unpack(value)[1] == 0 {
                             return Err(invalid("invalid KREF feature identifier"));
@@ -278,7 +298,19 @@ impl ReferenceDb {
             }
             if internal {
                 crate::formats::validate_internal(&feature.to_owned()?)?;
+                if origin {
+                    crate::circular::check_pair(
+                        self,
+                        feature,
+                        circular[feature.contig]
+                            .as_u64()
+                            .ok_or_else(|| invalid("circular fragment without landmark"))?,
+                    )?;
+                }
             }
+        }
+        if landmarks.len() != circular.as_object().map_or(0, |map| map.len()) {
+            return Err(invalid("missing circular landmark"));
         }
         let mut actual = 0;
         let count = self.lookup_count()?;

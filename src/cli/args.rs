@@ -74,6 +74,9 @@ pub(super) enum Command {
     Nearest {
         #[command(flatten)]
         query: RegionQuery,
+        /// Include paths across the origin of a declared circular contig.
+        #[arg(long)]
+        circular: bool,
         /// Append the distance to each TSV row.
         #[arg(long)]
         distance: bool,

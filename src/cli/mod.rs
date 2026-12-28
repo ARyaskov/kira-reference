@@ -412,6 +412,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             }
         }
         Command::Nearest {
+            circular,
             query,
             distance,
             distance_policy,
@@ -422,8 +423,12 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 Distance::Gap => kira_reference::DistancePolicy::Gap,
                 Distance::Bedtools => kira_reference::DistancePolicy::Bedtools,
             };
-            let ids =
-                db.nearest_with_policy(contig, interval, query.view.kind.as_deref(), policy)?;
+            let nearest = if circular {
+                ReferenceDb::nearest_circular
+            } else {
+                ReferenceDb::nearest_with_policy
+            };
+            let ids = nearest(&db, contig, interval, query.view.kind.as_deref(), policy)?;
             if distance {
                 if !matches!(query.view.format, OutputFormat::Tsv) || query.view.with_parents {
                     return Err(error(

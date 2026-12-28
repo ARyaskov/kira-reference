@@ -762,6 +762,58 @@ impl ReferenceDb {
         self.nearest_with_policy(contig, interval, kind, DistancePolicy::Gap)
     }
 
+    /// Nearest physical rows on a declared circular contig. The best
+    /// wrapping gap must touch a rightmost end or a leftmost start.
+    pub fn nearest_circular(
+        &self,
+        contig: &str,
+        interval: Interval,
+        kind: Option<&str>,
+        policy: DistancePolicy,
+    ) -> Result<Vec<(FeatureId, u64)>, Error> {
+        let length = crate::circular::contig_length(self, contig)?
+            .ok_or_else(|| invalid("missing circular landmark"))?;
+        if interval.end() > length || interval.is_empty() {
+            return Err(invalid("invalid circular query bounds"));
+        }
+        let mut candidates = std::collections::BTreeSet::new();
+        for span in [
+            interval,
+            Interval::new(0, 1)?,
+            Interval::new(length - 1, length)?,
+        ] {
+            for (id, _) in self.nearest_with_policy(contig, span, kind, DistancePolicy::Bedtools)? {
+                candidates.insert((self.feature(id)?.interval, id));
+            }
+        }
+        // Gap policy includes adjacent rows tied with overlapping rows.
+        if policy == DistancePolicy::Gap {
+            for (id, _) in self.nearest_with_policy(contig, interval, kind, policy)? {
+                candidates.insert((self.feature(id)?.interval, id));
+            }
+        }
+        let mut nearest = Vec::new();
+        let mut best = u64::MAX;
+        for (position, id) in candidates {
+            let distance = if position.overlaps(interval) {
+                0
+            } else {
+                let (left, right) = if position.start() < interval.start() {
+                    (position, interval)
+                } else {
+                    (interval, position)
+                };
+                let wrap = length
+                    .checked_sub(right.end())
+                    .ok_or_else(|| invalid("feature exceeds circular length"))?
+                    + left.start();
+                wrap.min(right.start() - left.end()) + u64::from(policy == DistancePolicy::Bedtools)
+            };
+            update_nearest(&mut nearest, &mut best, id, distance);
+        }
+        Ok(nearest)
+    }
+
     /// Select the tie and distance convention without changing coordinate order.
     pub fn nearest_with_policy(
         &self,
