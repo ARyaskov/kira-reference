@@ -135,12 +135,66 @@ impl Feature {
                 if index != 0 {
                     write!(output, ",")?;
                 }
-                write!(output, "{}", encode(value, false))?;
+                match attribute.key.as_str() {
+                    "Target" => write!(output, "{}", target_text(value)?)?,
+                    "Gap" => {
+                        validate_gap(value)?;
+                        write!(output, "{value}")?;
+                    }
+                    _ => write!(output, "{}", encode(value, false))?,
+                }
             }
         }
         writeln!(output)?;
         Ok(())
     }
+}
+
+/// Split from the right because a decoded target ID may itself contain spaces.
+fn target_text(value: &str) -> Result<String, Error> {
+    let (span, strand) = match value.rsplit_once(' ') {
+        Some((span, strand @ ("+" | "-"))) => (span, Some(strand)),
+        _ => (value, None),
+    };
+    let (prefix, end) = span
+        .rsplit_once(' ')
+        .ok_or_else(|| invalid("missing Target end"))?;
+    let (id, start) = prefix
+        .rsplit_once(' ')
+        .ok_or_else(|| invalid("missing Target start"))?;
+    if id.is_empty() || coordinate(start)? == 0 || coordinate(start)? > coordinate(end)? {
+        return Err(invalid("invalid GFF3 Target interval"));
+    }
+    let mut text = format!("{} {start} {end}", encode(id, false).replace(' ', "%20"));
+    if let Some(strand) = strand {
+        text.push(' ');
+        text.push_str(strand);
+    }
+    Ok(text)
+}
+
+fn validate_gap(value: &str) -> Result<(), Error> {
+    if value.is_empty()
+        || value.split(' ').any(|part| {
+            !matches!(
+                part.as_bytes().first(),
+                Some(b'M' | b'I' | b'D' | b'F' | b'R')
+            ) || !matches!(coordinate(&part[1..]), Ok(1..))
+        })
+    {
+        return Err(invalid("invalid GFF3 Gap operation"));
+    }
+    Ok(())
+}
+
+pub(crate) fn valid_gff_version(line: &str) -> bool {
+    let Some(version) = line.strip_prefix("##gff-version ") else {
+        return false;
+    };
+    let mut parts = version.split('.');
+    parts.next() == Some("3")
+        && parts.clone().count() <= 2
+        && parts.all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 pub(crate) fn encode(value: &str, contig: bool) -> String {
@@ -424,10 +478,23 @@ fn gff_attributes(field: &str) -> Result<Vec<Attribute>, Error> {
             if key.is_empty() || value.contains('=') {
                 return Err(invalid("invalid GFF3 attribute"));
             }
-            Ok(Attribute {
-                key: decode(key)?,
-                values: value.split(',').map(decode).collect::<Result<_, _>>()?,
-            })
+            let key = decode(key)?;
+            let values = value
+                .split(',')
+                .map(decode)
+                .collect::<Result<Vec<_>, _>>()?;
+            match key.as_str() {
+                "Target" if values.len() == 1 => {
+                    let canonical = target_text(&values[0])?;
+                    if canonical.matches(' ').count() != value.matches(' ').count() {
+                        return Err(invalid("escape spaces within a GFF3 Target ID as %20"));
+                    }
+                }
+                "Gap" if values.len() == 1 => validate_gap(&values[0])?,
+                "Target" | "Gap" => return Err(invalid("multiple alignment attribute values")),
+                _ => {}
+            }
+            Ok(Attribute { key, values })
         })
         .collect()
 }

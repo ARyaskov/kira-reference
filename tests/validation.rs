@@ -367,3 +367,47 @@ fn biological_validation_resolves_genetic_code_without_fasta() {
             .contains("disagrees with the configured genetic code")
     );
 }
+
+#[test]
+fn strict_gff_version_is_a_physical_header_and_targets_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let row = "c\ts\tmatch\t1\t6\t.\t+\t.\tTarget=sequence%20A 1 6 +;Gap=M3 I1 M2 D1\n";
+    let args = ["a.gff3", "--profile", "gff3-strict"];
+    for (header, ok) in [
+        ("##gff-version 3.1.26\n", true),
+        ("##gff-version 3.1\n", true),
+        ("\n##gff-version 3\n", false),
+        ("##gff-version 3.x\n", false),
+        ("", false),
+    ] {
+        fs::write(
+            dir.path().join("a.gff3"),
+            format!("{header}{row}##gff-version 3\n"),
+        )
+        .unwrap();
+        assert_eq!(run(dir.path(), &args).status.success(), ok, "{header:?}");
+    }
+    fs::write(dir.path().join("a.gff3"), row).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_kira-reference"))
+        .current_dir(dir.path())
+        .args(["normalize", "a.gff3"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!("##gff-version 3\n{row}")
+    );
+    for invalid in [
+        row.replace("%20", " "),
+        row.replace("I1", "Q1"),
+        row.replace("1 6 +", "9 6 +"),
+    ] {
+        fs::write(dir.path().join("a.gff3"), invalid).unwrap();
+        assert!(
+            !run(dir.path(), &["a.gff3", "--profile", "syntax"])
+                .status
+                .success()
+        );
+    }
+}

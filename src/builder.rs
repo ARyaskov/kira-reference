@@ -135,6 +135,7 @@ pub struct ReferenceBuilder {
     inferred: BTreeMap<(String, bool), Inference>,
     comments: Vec<[u64; 2]>,
     gff3_rows: Vec<Range<usize>>,
+    invalid_gff_header: bool,
     sequence_file: BufWriter<File>,
     sequence_length: u64,
     flags: u32,
@@ -213,6 +214,7 @@ impl ReferenceBuilder {
             inferred: BTreeMap::new(),
             comments: Vec::new(),
             gff3_rows: Vec::new(),
+            invalid_gff_header: false,
             sequence_file: BufWriter::with_capacity(128 * 1024, sequence_file),
             sequence_length: 0,
             flags: 0,
@@ -447,7 +449,13 @@ impl ReferenceBuilder {
         self.flags |= 1;
         let start = self.records.len();
         let mut reader = Reader::new(input, format)?;
+        let mut first = true;
         while let Some(entry) = reader.next_entry()? {
+            if first && format == Format::Gff3 {
+                self.invalid_gff_header |= reader.line_number() != 1
+                    || !matches!(&entry,Entry::Directive(line) if crate::annotation::valid_gff_version(line));
+                first = false;
+            }
             match entry {
                 Entry::Feature(mut feature) => {
                     self.transformations.input_rows += 1;
@@ -1039,6 +1047,9 @@ impl ReferenceBuilder {
             },
             "transformations": self.transformations,
         });
+        if self.invalid_gff_header {
+            manifest["invalid_gff_header"] = json!(true);
+        }
         if !self.contig_genetic_codes.is_empty() {
             manifest["contig_genetic_codes"] = json!(self.contig_genetic_codes);
         }

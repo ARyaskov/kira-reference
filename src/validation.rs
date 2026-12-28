@@ -280,10 +280,15 @@ pub fn validate_reference(
     }
     if profile == ValidationProfile::Gff3Strict && db.header().has_annotation {
         let mut directives = db.comments();
-        if directives.next().transpose()? != Some("##gff-version 3") {
+        if !directives
+            .next()
+            .transpose()?
+            .is_some_and(crate::annotation::valid_gff_version)
+            || db.identity()?["invalid_gff_header"] == true
+        {
             report.error(
                 "missing_gff_version",
-                "strict GFF3 requires ##gff-version 3",
+                "strict GFF3 requires a version 3 directive on the first line",
             );
         }
     }
