@@ -1079,10 +1079,7 @@ fn validate_coding_bases(
         );
         return;
     };
-    if !coding.completeness.five_prime_partial
-        && !coding.completeness.unspecified_partial
-        && !code.is_start(*first)
-    {
+    if coding.has_complete_start() && !code.is_start(*first) {
         report.feature(
             db,
             "noncanonical_start",

@@ -68,7 +68,9 @@ the strand-aware CDS start and end statuses and an exon frame for each
 genomically ordered exon. On the reverse strand, the exons and their
 frames are traversed in reverse. UCSC frames describe codon carryover.
 They are converted to the corresponding GFF phase and checked for continuity.
-An unknown CDS status is treated as partial. BED12 thick bounds
+An unknown CDS status is treated as partial. If only the three-prime end
+is unknown, partial translation still uses initiator rules at a confirmed
+five-prime start. BED12 thick bounds
 are display metadata and do not establish a coding model.
 
 The transcript model collects direct exon, CDS and codon children in one

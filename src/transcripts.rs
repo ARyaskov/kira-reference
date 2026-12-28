@@ -312,6 +312,7 @@ pub struct CodingSequence {
     pub(crate) stop_convention: StopConvention,
     phase_from_annotation: bool,
     annotated_stop_is_separate: bool,
+    source_end_statuses: Option<[CdsEndStatus; 2]>,
     exceptions: BTreeSet<CodingException>,
 }
 
@@ -356,6 +357,16 @@ pub enum GeneticCodeSource {
     ExplicitSelection,
     AnnotationOrReference,
     StandardDefault,
+}
+
+/// Evidence about a boundary of the coding sequence in transcript order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CdsEndStatus {
+    Complete,
+    Incomplete,
+    Unknown,
+    NotApplicable,
 }
 
 /// Locations where CDS completeness is uncertain or explicitly partial.
@@ -1262,6 +1273,7 @@ pub fn coding_sequence_for(
             phase: coding.phase.unwrap_or_default(),
             phase_from_annotation: coding.phase.is_some(),
             annotated_stop_is_separate: false,
+            source_end_statuses: coding.end_statuses,
             genetic_code,
             partial: completeness.is_partial(),
             completeness,
@@ -1330,6 +1342,7 @@ pub(crate) fn sequence_for_model(
         exceptions,
         phase_from_annotation: true,
         annotated_stop_is_separate: annotated_stop == Some(StopConvention::Separate),
+        source_end_statuses: None,
     })
 }
 
@@ -1359,6 +1372,35 @@ pub(crate) fn resolve_genetic_code(
 }
 
 impl CodingSequence {
+    /// Return the five-prime and three-prime boundary statuses in transcript order.
+    pub fn end_statuses(&self) -> [CdsEndStatus; 2] {
+        use CdsEndStatus::{Complete, Incomplete, Unknown};
+        let source = self.source_end_statuses.unwrap_or({
+            [if self.completeness.unspecified_partial {
+                Unknown
+            } else {
+                Complete
+            }; 2]
+        });
+        let [five, three] = source;
+        [
+            if self.completeness.five_prime_partial || self.phase != 0 {
+                Incomplete
+            } else {
+                five
+            },
+            if self.completeness.three_prime_partial {
+                Incomplete
+            } else {
+                three
+            },
+        ]
+    }
+
+    pub(crate) fn has_complete_start(&self) -> bool {
+        self.end_statuses()[0] == CdsEndStatus::Complete
+    }
+
     /// The last complete triplet may be terminal only at the end of an
     /// integral CDS with no separately annotated stop following it.
     pub(crate) fn internal_codon_count(&self, complete_codons: usize, remainder: &[u8]) -> usize {
@@ -1373,7 +1415,9 @@ impl CodingSequence {
     }
 
     pub(crate) fn requires_terminal_stop(&self) -> bool {
-        self.stop_convention == StopConvention::Included && self.completeness.complete_end()
+        self.stop_convention == StopConvention::Included
+            && !self.completeness.internal_gap
+            && self.end_statuses()[1] == CdsEndStatus::Complete
     }
 
     /// Translate complete triplets. Stops are represented by '*', unresolved
@@ -1439,9 +1483,7 @@ impl CodingSequence {
             return Err(crate::BiologicalError::CdsInternalGap
                 .error("internal CDS gap prevents reliable translation"));
         }
-        let complete_start = !self.completeness.five_prime_partial
-            && !self.completeness.unspecified_partial
-            && self.phase == 0;
+        let complete_start = self.has_complete_start();
         if !options.allow_partial && (self.partial || !coding.len().is_multiple_of(3)) {
             return Err(crate::BiologicalError::PartialCds
                 .error("partial CDS requires explicit allow_partial"));

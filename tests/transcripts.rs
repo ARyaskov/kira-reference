@@ -1427,3 +1427,49 @@ fn separate_stop_export_requires_an_integral_cds_after_the_initial_phase() {
         assert_eq!(row.contains("kref_cds_stop_unknown=true"), unknown, "{row}");
     }
 }
+
+#[test]
+fn gene_pred_unknown_three_prime_end_preserves_annotated_start_on_both_strands() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("ends.genePredExt"),
+        concat!(
+            "forward\tf\t+\t0\t6\t0\t6\t1\t0,\t6,\t0\tF\tcmpl\tunk\t0,\n",
+            "reverse\tr\t-\t0\t6\t0\t6\t1\t0,\t6,\t0\tR\tunk\tcmpl\t0,\n",
+            "unknown_start\tf\t+\t0\t6\t0\t6\t1\t0,\t6,\t0\tF\tunk\tcmpl\t0,\n",
+        ),
+    )
+    .unwrap();
+    fs::write(path.join("ends.fa"), ">f\nCTGAAA\n>r\nTTTCAG\n").unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "ends.genePredExt",
+            "--fasta",
+            "ends.fa",
+            "--out",
+            "ends.kref",
+        ],
+    );
+    for (id, peptide) in [
+        ("forward", "MK"),
+        ("reverse", "MK"),
+        ("unknown_start", "LK"),
+    ] {
+        assert!(
+            !run(path, &["translate", "ends.kref", "--id", id])
+                .status
+                .success()
+        );
+        assert_eq!(
+            stdout(
+                path,
+                &["translate", "ends.kref", "--id", id, "--allow-partial"]
+            ),
+            format!(">{id}\n{peptide}\n")
+        );
+    }
+}

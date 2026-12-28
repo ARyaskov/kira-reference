@@ -320,18 +320,13 @@ pub fn parse_gene_pred(line: &str, ref_flat: bool) -> Result<Feature, Error> {
     })
 }
 
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum GenePredStatus {
-    Complete,
-    Incomplete,
-    Unknown,
-}
-
-fn gene_pred_status(value: &str) -> Result<GenePredStatus, Error> {
+fn gene_pred_status(value: &str) -> Result<crate::transcripts::CdsEndStatus, Error> {
+    use crate::transcripts::CdsEndStatus;
     match value {
-        "cmpl" => Ok(GenePredStatus::Complete),
-        "incmpl" => Ok(GenePredStatus::Incomplete),
-        "unk" | "none" => Ok(GenePredStatus::Unknown),
+        "cmpl" => Ok(CdsEndStatus::Complete),
+        "incmpl" => Ok(CdsEndStatus::Incomplete),
+        "unk" => Ok(CdsEndStatus::Unknown),
+        "none" => Ok(CdsEndStatus::NotApplicable),
         _ => Err(invalid("invalid genePredExt CDS status")),
     }
 }
@@ -386,6 +381,7 @@ pub(crate) struct GenePredCoding {
     pub spans: Vec<Interval>,
     pub phase: Option<u8>,
     pub completeness: crate::transcripts::CdsCompleteness,
+    pub end_statuses: Option<[crate::transcripts::CdsEndStatus; 2]>,
 }
 
 fn gene_pred_frame_evidence(
@@ -395,10 +391,10 @@ fn gene_pred_frame_evidence(
     blocks: &[Interval],
     coding: Interval,
     strand: Strand,
-) -> Result<(Option<u8>, crate::transcripts::CdsCompleteness), Error> {
-    use crate::transcripts::CdsCompleteness;
+) -> Result<(Option<u8>, Option<[crate::transcripts::CdsEndStatus; 2]>), Error> {
+    use crate::transcripts::CdsEndStatus;
     let status = match (values.is_empty(), start, end) {
-        (true, None, None) => return Ok((None, CdsCompleteness::default())),
+        (true, None, None) => return Ok((None, None)),
         (false, Some(start), Some(end)) => [gene_pred_status(start)?, gene_pred_status(end)?],
         _ => return Err(invalid("incomplete genePredExt frame evidence")),
     };
@@ -408,20 +404,11 @@ fn gene_pred_frame_evidence(
         status
     };
     let phase = check_gene_pred_frames(blocks, coding, strand, values)?;
-    if five == GenePredStatus::Complete && phase.is_some_and(|value| value != 0) {
+    if five == CdsEndStatus::Complete && phase.is_some_and(|value| value != 0) {
         return Err(crate::BiologicalError::CdsPhase
             .error("genePredExt complete CDS start disagrees with the initial exon frame"));
     }
-    Ok((
-        phase,
-        CdsCompleteness {
-            five_prime_partial: five == GenePredStatus::Incomplete || phase.is_some_and(|n| n != 0),
-            three_prime_partial: three == GenePredStatus::Incomplete,
-            unspecified_partial: five == GenePredStatus::Unknown
-                || three == GenePredStatus::Unknown,
-            ..CdsCompleteness::default()
-        },
-    ))
+    Ok((phase, Some([five, three])))
 }
 
 /// Return the exonic coding spans and frame evidence of a genePred or refFlat import.
@@ -446,7 +433,7 @@ pub(crate) fn gene_pred_coding(row: FeatureRef<'_>) -> Result<Option<GenePredCod
     let frames = row
         .values(GENE_PRED_FRAMES)
         .collect::<Result<Vec<_>, _>>()?;
-    let (phase, completeness) = gene_pred_frame_evidence(
+    let (phase, end_statuses) = gene_pred_frame_evidence(
         &frames,
         individual_group(row, GENE_PRED_CDS_START)?,
         individual_group(row, GENE_PRED_CDS_END)?,
@@ -454,11 +441,22 @@ pub(crate) fn gene_pred_coding(row: FeatureRef<'_>) -> Result<Option<GenePredCod
         coding,
         row.strand,
     )?;
+    use crate::transcripts::{CdsCompleteness, CdsEndStatus};
+    let mut completeness = CdsCompleteness::default();
+    if let Some([five, three]) = end_statuses {
+        completeness.five_prime_partial =
+            five == CdsEndStatus::Incomplete || phase.is_some_and(|phase| phase != 0);
+        completeness.three_prime_partial = three == CdsEndStatus::Incomplete;
+        completeness.unspecified_partial = [five, three]
+            .iter()
+            .any(|status| matches!(status, CdsEndStatus::Unknown | CdsEndStatus::NotApplicable));
+    }
     if coding.is_empty() {
         return Ok(Some(GenePredCoding {
             spans: Vec::new(),
             phase,
             completeness,
+            end_statuses,
         }));
     }
     let mut spans = blocks
@@ -485,6 +483,7 @@ pub(crate) fn gene_pred_coding(row: FeatureRef<'_>) -> Result<Option<GenePredCod
         spans,
         phase,
         completeness,
+        end_statuses,
     }))
 }
 
