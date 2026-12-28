@@ -138,7 +138,7 @@ def fasta_records(path):
             if line.startswith(">"):
                 if name is not None:
                     yield name, "".join(chunks)
-                name, chunks = line[1:].split()[0], []
+                name, chunks = line[1:].split()[0].split("|")[0], []
             elif name is not None:
                 chunks.append(line.strip())
         if name is not None:
@@ -156,7 +156,7 @@ def canonicalize_provider(sequences, *, protein):
     return seen
 
 
-def expected_model(genome, rows):
+def expected_model(genome, rows, genetic_code=None):
     declared = [row for row in rows if row.kind in {"transcript", "mRNA", "lnc_RNA", "ncRNA", "tRNA", "rRNA"}]
     if len(declared) != 1:
         raise ValueError(f"all-model GTF audit requires a unique transcript row for {rows[0].transcript}")
@@ -184,6 +184,12 @@ def expected_model(genome, rows):
     ))):
         return result | {"cds": (None, "cds_geometry"), "protein": (None, "cds_geometry")}
     ordered = sorted(cds_rows, key=lambda row: (row.begin, row.end), reverse=tx.strand == "-")
+    # Inside the coding extent, every exonic base must be covered exactly once.
+    first = min(r.begin for r in ordered)
+    last = max(r.end for r in ordered)
+    exonic = sum(max(0, min(last, e.end) - max(first, e.begin)) for e in exons)
+    if exons and exonic != sum(r.end - r.begin for r in ordered):
+        return result | {"cds": (None, "cds_internal_gap"), "protein": (None, "cds_internal_gap")}
     phase = ordered[0].phase
     offset = -(phase or 0)
     for row in ordered:
@@ -192,6 +198,8 @@ def expected_model(genome, rows):
         offset += row.end - row.begin
 
     codes = {value for row in [tx, *ordered] for key, value in row.attrs if key == "transl_table"}
+    if genetic_code is not None:
+        codes.add(str(genetic_code))
     if len(codes) > 1 or any(value not in {"1", "2"} for value in codes):
         return result | {"cds": (None, "unsupported_code"), "protein": (None, "unsupported_code")}
     code, starts = CODES[int(next(iter(codes), "1"))]
@@ -220,19 +228,43 @@ def expected_model(genome, rows):
     return result
 
 
-REJECTIONS = {
-    "noncoding": "no direct CDS segments",
-    "partial_cds": "partial CDS requires explicit allow_partial",
-    "unsupported_start": "does not begin with a supported start codon",
-    "internal_stop": "internal stop codon",
-    "annotated_exception": "recoding exception",
+# Historical examples did not emit codes. Only accept these complete messages
+# when comparing to a pre-change executable, never a substring or a catch-all.
+LEGACY = {
+    "transcript has no direct CDS segments": "noncoding",
+    "partial CDS requires explicit allow_partial": "partial_cds",
+    "complete CDS does not begin with a supported start codon": "unsupported_start",
+    "CDS translation contains an internal stop codon": "internal_stop",
+    "annotated recoding exception requires a dedicated interpreter": "annotated_exception",
+}
+REJECTIONS = set(LEGACY.values()) | {
+    "cds_geometry", "cds_phase", "cds_internal_gap", "ambiguous_coding_models",
+    "unsupported_code", "invalid_bases", "exon_geometry_or_bases",
 }
 
 
-def rejected_as_expected(outcome, reason):
+def rejected_as_expected(outcome, reason, legacy=False):
     error = outcome.get("error")
-    return (outcome.get("sequence") is None and isinstance(error, str)
-            and bool(error) and REJECTIONS.get(reason, "") in error)
+    if "sequence" in outcome or not isinstance(error, str) or not error:
+        return False
+    code = outcome.get("code")
+    if legacy and "code" not in outcome:
+        code = LEGACY.get(error)
+    return reason in REJECTIONS and code == reason
+
+
+def provider_id(rows, op):
+    prefix = "transcript" if op == "transcript" else "protein"
+    ids = set()
+    for row in rows:
+        attrs = dict(row.attrs)
+        name = attrs.get(prefix + "_id")
+        if name:
+            version = attrs.get(prefix + "_version")
+            ids.add(f"{name}.{version}" if version and "." not in name else name)
+    if not ids and op == "protein" and rows[0].transcript.startswith("YP_"):
+        ids.add(rows[0].transcript)
+    return next(iter(ids)) if len(ids) == 1 else None
 
 
 def audit_models(args, genome, records, sequence_output):
@@ -258,34 +290,40 @@ def audit_models(args, genome, records, sequence_output):
                 differences.append(f"unexpected or repeated transcript {tx}")
                 continue
             observed_ids.add(tx)
-            expected = expected_model(genome, annotated[tx])
+            expected = expected_model(genome, annotated[tx], args.genetic_code)
             for op, (sequence, reason) in expected.items():
                 outcome = observed[op]
                 counts[op]["examined"] += 1
                 got = outcome.get("sequence")
-                if sequence is None and rejected_as_expected(outcome, reason):
+                if sequence is None and rejected_as_expected(outcome, reason, args.legacy_errors):
                     counts[op]["expected_rejection"] += 1
                     counts[op][reason] += 1
-                elif sequence is not None and got is not None and got.encode("ascii") == sequence:
+                elif sequence is not None and "error" not in outcome and got is not None and got.encode("ascii") == sequence:
                     counts[op]["matched"] += 1
                 else:
                     counts[op]["differences"] += 1
                     differences.append(f"{tx} {op}: expected {reason or str(len(sequence)) + ' bases/symbols'}, got "
                                        f"{outcome.get('error') if got is None else str(len(got)) + ' bases/symbols'}")
-                if op in provider and got is not None:
-                    attribute = "transcript_id" if op == "transcript" else "protein_id"
-                    identifiers = {value for row in annotated[tx] for key, value in row.attrs if key == attribute}
-                    if len(identifiers) != 1 or next(iter(identifiers)) not in provider[op]:
-                        provider_counts[op]["missing_provider_id"] += 1
+                if op in provider:
+                    identifier = provider_id(annotated[tx], op)
+                    if identifier is None and reason == "noncoding":
+                        continue
+                    if identifier not in provider[op]:
+                        provider_counts[op]["missing_provider_id" if got is not None else "missing_rejected_id"] += 1
+                        continue
+                    if got is None:
+                        provider_counts[op]["provider_available_but_rejected"] += 1
                         continue
                     observed_seq = got.upper().removesuffix("*") if op == "protein" else got.upper()
-                    status = "matched" if observed_seq == provider[op][next(iter(identifiers))] else "different"
+                    status = "matched" if observed_seq == provider[op][identifier] else "different"
                     provider_counts[op][status] += 1
+                    if status == "different":
+                        differences.append(f"{tx} {op}: differs from provider {identifier}")
             strand = annotated[tx][0].strand
-            if strand not in cli_strands and all(sequence is not None for sequence, _ in expected.values()):
+            if strand not in cli_strands and all(observed[op].get("sequence") is not None for op in expected) and all(sequence is not None for sequence, _ in expected.values()):
                 structural = observed["structural_id"]
                 for op, command in [("transcript", "transcript-sequence"), ("cds", "cds"), ("protein", "translate")]:
-                    mismatch(sequence_output(command, structural, "--id", structural), expected[op][0], f"{tx} CLI {op}")
+                    mismatch(sequence_output(command, structural, "--id", structural), observed[op]["sequence"].encode("ascii"), f"{tx} CLI {op}")
                 cli_strands.add(strand)
         if proc.wait():
             raise RuntimeError("transcript audit example failed")
@@ -293,6 +331,9 @@ def audit_models(args, genome, records, sequence_output):
         differences.append(f"{len(missing)} missing transcripts, first {sorted(missing)[:3]}")
     if not observed_ids:
         differences.append("no transcript models observed")
+    for op, values in provider_counts.items():
+        if not (values["matched"] + values["different"]) or values["missing_provider_id"]:
+            differences.append(f"{op}: incomplete provider comparison: {dict(values)}")
     return counts, provider_counts, differences, sorted(cli_strands)
 
 
@@ -402,6 +443,8 @@ def main():
     parser.add_argument("--batch", type=Path, required=True, help="path to the transcript_audit example binary")
     parser.add_argument("--provider-transcripts", type=Path, help="optional same-release transcript FASTA")
     parser.add_argument("--provider-proteins", type=Path, help="optional same-release protein FASTA")
+    parser.add_argument("--genetic-code", type=int, choices=sorted(CODES))
+    parser.add_argument("--legacy-errors", action="store_true", help="compare historical observations without error codes")
     validate(parser.parse_args())
 
 
