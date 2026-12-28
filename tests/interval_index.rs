@@ -1,0 +1,49 @@
+use kira_reference::{
+    BuildOptions, FeatureId, Interval, ReferenceBuilder, ReferenceDb, annotation::Format,
+};
+use std::{fmt::Write, io::Cursor};
+
+#[test]
+fn indexed_queries_keep_distinct_contigs_and_enclosing_landmarks() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("intervals.kref");
+    let mut annotation = "chr1\ttest\tregion\t1\t4096\t.\t.\t.\tID=landmark\n".to_owned();
+    for position in (3..=2049).step_by(2) {
+        writeln!(
+            annotation,
+            "chr1\ttest\texon\t{position}\t{position}\t.\t+\t.\t."
+        )
+        .unwrap();
+    }
+    annotation.push_str("chr2\ttest\tregion\t1\t4096\t.\t.\t.\tID=outer\n");
+
+    let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    builder
+        .add_annotation(Cursor::new(annotation), Format::Gff3)
+        .unwrap();
+    builder.finish(&path).unwrap();
+    let db = ReferenceDb::open(&path).unwrap();
+    db.verify().unwrap();
+    let query = Interval::new(2046, 2047).unwrap();
+    let hits = db
+        .region("chr1", query)
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(hits, [FeatureId(0), FeatureId(1023)]);
+
+    let after_last_exon = Interval::new(2050, 2051).unwrap();
+    assert_eq!(
+        db.nearest("chr1", after_last_exon, None).unwrap(),
+        [(FeatureId(0), 0)]
+    );
+    assert_eq!(
+        db.nearest("chr1", after_last_exon, Some("exon")).unwrap(),
+        [(FeatureId(1024), 1)]
+    );
+    let between_exons = Interval::new(2047, 2048).unwrap();
+    assert_eq!(
+        db.nearest("chr1", between_exons, Some("exon")).unwrap(),
+        [(FeatureId(1023), 0), (FeatureId(1024), 0)]
+    );
+}

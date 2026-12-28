@@ -6,13 +6,14 @@
   feature types, decoded attribute pairs, and aliases share an encoding while
   retaining distinct namespaces. Version-insensitive lookup seeks an identifier
   prefix and then compares the full stem before returning any match.
-- Coordinates sort by contig, start, end, and physical row ID. A per-contig prefix
-  maximum of end coordinates bounds the left search. Queries perform binary
-  searches followed by a candidate scan and exact half-open comparisons.
-  Worst-case cost is linear for long enclosing intervals.
-- Nearest search walks outward from the query start in the coordinate
-  index. Adjacent starts bound the right scan and prefix maximum ends bound
-  the left scan. Equal minimum gaps are returned in coordinate order.
+- Coordinates sort by contig, start, end, and physical row ID. Binary searches
+  bound candidates to one contig and exclude starts beyond the query. A
+  hierarchy of maximum ends over 32-row blocks skips subtrees before exact
+  half-open comparisons. One chromosome-wide feature keeps its own leaf
+  eligible while unrelated leaves can still be skipped.
+- Nearest search walks outward from the query start. Adjacent starts bound
+  the right scan, and the max-end tree prunes the left scan using the best gap
+  found so far. Equal minimum gaps are returned in coordinate order.
 - Graph construction resolves forward references, emits both edge directions,
   sorts and deduplicates edges, and rejects cycles via a topological walk.
   Each repeated parent ID produces an edge to each physical segment.

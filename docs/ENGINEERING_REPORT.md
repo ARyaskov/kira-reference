@@ -21,7 +21,7 @@ and [library examples](LIBRARY_API.md).
 ## Architecture and measured tradeoffs
 
 KREF uses portable little-endian sections, interned strings, fixed-width
-feature rows, sorted exact-key postings, a prefix-maximum coordinate index,
+feature rows, sorted exact-key postings, a hierarchical max-end coordinate index,
 and paired graph edges. Its sequence section stores flat case-preserved bytes.
 The builder resolves forward graph references, checks for missing parents and
 cycles, and distinguishes compatible multipart IDs from conflicting or

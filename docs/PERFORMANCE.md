@@ -14,5 +14,5 @@ annotation memory limit if its contig metadata fits and disk is available.
 
 The current benchmark's KREF occupies approximately 2.1 times the SQLite
 database size. Fixed 64-bit offsets, repeated lookup entries, and the
-coordinate prefix-max table are candidates for profiling and compression.
+sorted coordinate table are candidates for profiling and compression.
 See [measurements](BENCHMARKS.md) for construction time and query latency.

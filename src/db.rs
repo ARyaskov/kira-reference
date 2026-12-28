@@ -1,7 +1,7 @@
 use crate::{
     Error, Hardware, Interval,
     annotation::{Attribute, Feature, Strand},
-    invalid,
+    interval_index, invalid,
     storage::*,
 };
 use memmap2::{Mmap, MmapOptions};
@@ -223,7 +223,8 @@ impl ReferenceDb {
             (FEATURES, 13),
             (ATTRIBUTES, 5),
             (LOOKUP, 6),
-            (COORDINATES, 6),
+            (COORDINATES, 5),
+            (INTERVAL_MAXIMA, 1),
             (GRAPH, 3),
             (CONTIGS, 4),
             (METADATA, 2),
@@ -239,7 +240,9 @@ impl ReferenceDb {
                 != 4 * directory[SEQUENCES]
                     .length
                     .div_ceil(SEQUENCE_BLOCK_SIZE as u64)
-            || directory[COORDINATES].length / 48 != feature_count
+            || directory[COORDINATES].length / 40 != feature_count
+            || directory[INTERVAL_MAXIMA].length / 8
+                != interval_index::word_count(feature_count as usize) as u64
             || (flags & 1 == 0
                 && [FEATURES, ATTRIBUTES, LOOKUP, GRAPH, COMMENTS]
                     .iter()
@@ -435,17 +438,20 @@ impl ReferenceDb {
         Ok(ids)
     }
 
-    fn coordinate(&self, index: usize) -> Result<(&str, Interval, FeatureId, u64), Error> {
-        let [key, key_len, start, end, id, maximum] = row::<6>(self.section(COORDINATES), index)?;
-        if id >= self.header.feature_count || maximum < end {
+    fn coordinate(&self, index: usize) -> Result<(&str, Interval, FeatureId), Error> {
+        let [key, key_len, start, end, id] = row::<5>(self.section(COORDINATES), index)?;
+        if id >= self.header.feature_count {
             return Err(invalid("invalid KREF coordinate row"));
         }
         Ok((
             self.text(key, key_len)?,
             Interval::new(start, end)?,
             FeatureId(id),
-            maximum,
         ))
+    }
+
+    fn interval_maximum(&self, index: usize) -> Result<u64, Error> {
+        row::<1>(self.section(INTERVAL_MAXIMA), index).map(|[maximum]| maximum)
     }
 
     /// Enumerate overlaps in contig, start, end, and stable row order.
@@ -455,26 +461,39 @@ impl ReferenceDb {
         interval: Interval,
     ) -> Result<impl Iterator<Item = Result<FeatureId, Error>> + '_, Error> {
         self.require_annotation()?;
-        let count = table_len::<6>(self.section(COORDINATES))?;
-        let mut end = 0;
-        let mut start = 0;
-        if !interval.is_empty() {
-            let contig_start = partition(0, count, |index| Ok(self.coordinate(index)?.0 < contig))?;
-            end = partition(contig_start, count, |index| {
-                let (name, position, _, _) = self.coordinate(index)?;
+        let count = table_len::<5>(self.section(COORDINATES))?;
+        let candidates = if interval.is_empty() {
+            0..0
+        } else {
+            let start = partition(0, count, |index| Ok(self.coordinate(index)?.0 < contig))?;
+            let end = partition(start, count, |index| {
+                let (name, position, _) = self.coordinate(index)?;
                 Ok(name == contig && position.start() < interval.end())
             })?;
-            start = partition(contig_start, end, |index| {
-                Ok(self.coordinate(index)?.3 <= interval.start())
-            })?;
-        }
-        Ok(
-            (start..end).filter_map(move |index| match self.coordinate(index) {
-                Ok((_, position, id, _)) if position.overlaps(interval) => Some(Ok(id)),
-                Ok(_) => None,
-                Err(error) => Some(Err(error)),
-            }),
-        )
+            start..end
+        };
+        let mut cursor = interval_index::Cursor::new(count, candidates, false);
+        let mut leaf = 0..0;
+        Ok(std::iter::from_fn(move || {
+            loop {
+                if let Some(index) = leaf.next() {
+                    match self.coordinate(index) {
+                        Ok((_, position, id)) if position.overlaps(interval) => {
+                            return Some(Ok(id));
+                        }
+                        Ok(_) => continue,
+                        Err(error) => return Some(Err(error)),
+                    }
+                }
+                leaf = match cursor.next(interval.start().saturating_add(1), |index| {
+                    self.interval_maximum(index)
+                }) {
+                    Ok(Some(rows)) => rows,
+                    Ok(None) => return None,
+                    Err(error) => return Some(Err(error)),
+                };
+            }
+        }))
     }
 
     /// Find all equally nearest nonempty features. An overlap or an abutting
@@ -489,7 +508,7 @@ impl ReferenceDb {
         if interval.is_empty() {
             return Err(invalid("nearest query requires a nonempty interval"));
         }
-        let count = table_len::<6>(self.section(COORDINATES))?;
+        let count = table_len::<5>(self.section(COORDINATES))?;
         let low = partition(0, count, |index| Ok(self.coordinate(index)?.0 < contig))?;
         let high = partition(low, count, |index| Ok(self.coordinate(index)?.0 == contig))?;
         let middle = partition(low, high, |index| {
@@ -497,23 +516,26 @@ impl ReferenceDb {
         })?;
         let mut best = u64::MAX;
         let mut nearest = Vec::new();
-        for index in (low..middle).rev() {
-            let (_, position, id, maximum_end) = self.coordinate(index)?;
-            if interval.start().saturating_sub(maximum_end) > best {
-                break;
-            }
-            if !position.is_empty() && (kind.is_none() || Some(self.feature(id)?.kind) == kind) {
-                update_nearest(
-                    &mut nearest,
-                    &mut best,
-                    id,
-                    interval.start().saturating_sub(position.end()),
-                );
+        let mut cursor = interval_index::Cursor::new(count, low..middle, true);
+        while let Some(leaf) = cursor.next(interval.start().saturating_sub(best), |index| {
+            self.interval_maximum(index)
+        })? {
+            for index in leaf.rev() {
+                let (_, position, id) = self.coordinate(index)?;
+                if !position.is_empty() && (kind.is_none() || Some(self.feature(id)?.kind) == kind)
+                {
+                    update_nearest(
+                        &mut nearest,
+                        &mut best,
+                        id,
+                        interval.start().saturating_sub(position.end()),
+                    );
+                }
             }
         }
         nearest.reverse();
         for index in middle..high {
-            let (_, position, id, _) = self.coordinate(index)?;
+            let (_, position, id) = self.coordinate(index)?;
             let gap = position.start().saturating_sub(interval.end());
             if gap > best {
                 break;
@@ -801,18 +823,16 @@ impl ReferenceDb {
             }
             last_contig = Some(name);
         }
+        let count = self.header.feature_count as usize;
+        let leaves = interval_index::leaf_base(count);
         let mut last_coordinate = None;
         let mut maximum = 0;
-        let mut seen = vec![false; self.header.feature_count as usize];
-        for index in 0..self.header.feature_count as usize {
-            let (name, interval, id, stored_maximum) = self.coordinate(index)?;
-            if last_coordinate.is_none_or(|(last_name, _, _)| last_name != name) {
-                maximum = 0;
-            }
+        let mut seen = vec![false; count];
+        for index in 0..count {
+            let (name, interval, id) = self.coordinate(index)?;
             maximum = maximum.max(interval.end());
             let key = (name, interval, id);
-            if stored_maximum != maximum
-                || last_coordinate.is_some_and(|last| last >= key)
+            if last_coordinate.is_some_and(|last| last >= key)
                 || std::mem::replace(&mut seen[id.0 as usize], true)
             {
                 return Err(invalid("invalid KREF coordinate order or row identity"));
@@ -825,6 +845,30 @@ impl ReferenceDb {
                 value?;
             }
             last_coordinate = Some(key);
+            if (index + 1).is_multiple_of(interval_index::BLOCK_ROWS) || index + 1 == count {
+                if self.interval_maximum(leaves + index / interval_index::BLOCK_ROWS)? != maximum {
+                    return Err(invalid("KREF interval leaf disagrees with coordinates"));
+                }
+                maximum = 0;
+            }
+        }
+        if count != 0 {
+            for index in leaves + count.div_ceil(interval_index::BLOCK_ROWS)..2 * leaves {
+                if self.interval_maximum(index)? != 0 {
+                    return Err(invalid("nonzero KREF interval padding"));
+                }
+            }
+            for index in 1..leaves {
+                let expected = self
+                    .interval_maximum(2 * index)?
+                    .max(self.interval_maximum(2 * index + 1)?);
+                if self.interval_maximum(index)? != expected {
+                    return Err(invalid("inconsistent KREF interval maximum"));
+                }
+            }
+            if self.interval_maximum(0)? != 0 {
+                return Err(invalid("nonzero KREF interval sentinel"));
+            }
         }
         Ok(())
     }

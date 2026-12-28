@@ -2,7 +2,7 @@ use crate::identity::{SequenceDigest, Source};
 use crate::{
     Error, Hardware, Interval,
     annotation::{Attribute, Entry, Feature, Format, Reader, Strand, read_line},
-    invalid,
+    interval_index, invalid,
     storage::*,
 };
 use serde_json::{Value, json};
@@ -572,12 +572,12 @@ impl ReferenceBuilder {
         Ok(edges)
     }
 
-    fn coordinate_index(&self) -> Vec<[u64; 6]> {
+    fn coordinate_index(&self) -> Vec<[u64; 5]> {
         let mut index: Vec<_> = self
             .records
             .iter()
             .enumerate()
-            .map(|(id, row)| [row[0], row[1], row[6], row[7], id as u64, 0])
+            .map(|(id, row)| [row[0], row[1], row[6], row[7], id as u64])
             .collect();
         index.sort_unstable_by(|left, right| {
             self.pool
@@ -585,17 +585,6 @@ impl ReferenceBuilder {
                 .cmp(self.pool.get([right[0], right[1]]))
                 .then(left[2..5].cmp(&right[2..5]))
         });
-        let mut contig = None;
-        let mut maximum = 0;
-        for row in &mut index {
-            let key = [row[0], row[1]];
-            if contig != Some(key) {
-                contig = Some(key);
-                maximum = 0;
-            }
-            maximum = maximum.max(row[3]);
-            row[5] = maximum;
-        }
         index
     }
 
@@ -669,6 +658,7 @@ impl ReferenceBuilder {
             self.coordinate_index()
         };
         self.lookup = lookup;
+        let interval_maxima = interval_index::build(&coordinates);
         let destination = destination.as_ref();
         let directory = destination
             .parent()
@@ -710,6 +700,7 @@ impl ReferenceBuilder {
                     }
                     METADATA => write_table(&mut buffer, &[metadata, identity])?,
                     COMMENTS => write_table(&mut buffer, &self.comments)?,
+                    INTERVAL_MAXIMA => write_table(&mut buffer, &interval_maxima)?,
                     SEQUENCE_CHECKSUMS => buffer.write_all(&sequence_checksums)?,
                     _ => unreachable!(),
                 }
