@@ -28,13 +28,14 @@ def main():
         source = Path(temp) / "bundle"
         moved = Path(temp) / "relocated"
         subprocess.run([sys.executable, "-B", Path(__file__).with_name("prepare.py"),
-                        source, args.project, "--bundle", "--projects", args.projects, *flags], check=True)
+                        source, args.project, "--registry-manifests", "--projects", args.projects, *flags], check=True)
         source.rename(moved)
         package = moved / args.project
         env = os.environ.copy()
         if "CARGO_TARGET_DIR" in env:
             env["CARGO_TARGET_DIR"] = str(Path(env["CARGO_TARGET_DIR"]).resolve())
         for command in (["check", "--no-default-features", "--lib"],
+                        ["check", "--no-default-features", "--features", "kref", "--lib"],
                         ["test", "--features", "kref", *SUITES[args.project]]):
             subprocess.run(["cargo", command[0], "--locked", *flags, *command[1:]],
                            cwd=package, env=env, check=True)

@@ -81,3 +81,21 @@ rust-version = "1.100.1"
             self.assertEqual(dep["path"], "../kira-reference")
             self.assertTrue((moved / "app" / dep["path"] / "src/lib.rs").is_file())
             self.assertEqual(product["features"]["kref"], ["dep:kira-reference"])
+
+    def test_registry_manifest_has_no_sibling_dependency(self):
+        from prepare import registry_manifests
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("kira-count", "kira-bam"):
+                package = root / name
+                package.mkdir()
+                text = '[dependencies]\nkira-reference = { path = "../kira-reference", version = "=0.1.0", optional = true }\n'
+                if name == "kira-count":
+                    text += 'kira-bam = { path = "../kira-bam", version = "=0.6.3", optional = true }\n'
+                (package / "Cargo.toml").write_text(text)
+            registry_manifests(root, "kira-count")
+            patches = tomllib.loads((root / ".cargo/config.toml").read_text())["patch"]["crates-io"]
+            self.assertEqual(set(patches), {"kira-reference", "kira-bam"})
+            for name in ("kira-count", "kira-bam"):
+                deps = tomllib.loads((root / name / "Cargo.toml").read_text())["dependencies"]
+                self.assertTrue(all("path" not in value and value["optional"] for value in deps.values()))

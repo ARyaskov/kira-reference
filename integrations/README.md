@@ -49,10 +49,28 @@ The bundle is for source builds, not registry publication.
 Run `python3 integrations/check.py kira-count` from the reference repository
 to check a relocated copy with and without the adapter. Supported projects
 are kira-bam, kira-count, kira-ls-aligner and kira-bio-tools. Pass
-`--offline` to use a populated Cargo cache. CI tests the Python checks on
-every PR. Its manual consumer matrix uses the main branches of kira-bam
-and kira-count and the dev branches of the aligner and bio-tools. It
-requires those branches to contain the corresponding adapter changes.
+`--offline` to use a populated Cargo cache. CI tests the Python checks and starts the consumer matrix on pushes to main,
+pull requests and reusable workflow runs. It checks main for kira-bam and
+kira-count and dev for the aligner and bio-tools. Until the corresponding
+adapter is pushed, automatic runs issue an explicit warning and skip that
+consumer. A manually requested consumer run fails on missing adapters.
+The Rust suite exercises both pre-flag and current KREF v1 metadata.
+
+## Registry manifest rehearsal
+
+Use `--registry-manifests` instead of `--bundle` for a release rehearsal.
+Each generated Cargo.toml declares an ordinary optional versioned dependency
+and forwards the kref feature to optional consumers. Only the surrounding
+`.cargo/config.toml` overrides unpublished packages with local sources.
+Run Cargo from within the generated consumer directory to discover the
+override. The consumer matrix moves this tree and tests both feature states
+and the adapter without default features.
+
+The source manifests remain independent until the reference and forwarded
+consumer versions are on the registry. Before adopting the generated
+manifests upstream, remove the override in a staging copy, resolve fresh
+lockfiles and check that the published versions have the required features.
+Do not ship a rehearsal lockfile as proof of registry availability.
 
 | Reader | Earlier v1 | v1 with the metadata string flag |
 | --- | --- | --- |

@@ -68,28 +68,57 @@ def prepare(root, projects, name, *, bundled=False):
     return dst
 
 
+def registry_manifests(root, name):
+    """Use normal registry dependencies and isolate unpublished overrides."""
+    child = {"kira-count": "kira-bam", "kira-bio-tools": "kira-ls-aligner"}.get(name)
+    projects = [name] + ([child] if child else [])
+    for project in projects:
+        path = root / project / "Cargo.toml"
+        text = path.read_text()
+        for dependency in ["kira-reference"] + ([child] if child and project == name else []):
+            prefix = f'{dependency} = {{ path = "../{dependency}", '
+            if text.count(prefix) != 1:
+                raise ValueError(f"{project}: missing versioned path for {dependency}")
+            text = text.replace(prefix, dependency + " = { ", 1)
+            dep = tomllib.loads(text)["dependencies"][dependency]
+            if not dep.get("optional") or not dep.get("version") or "path" in dep:
+                raise ValueError(f"{project}: invalid optional registry dependency")
+        path.write_text(text)
+    config = root / ".cargo"
+    config.mkdir()
+    overrides = ["kira-reference"] + ([child] if child else [])
+    (config / "config.toml").write_text("[patch.crates-io]\n" + "".join(
+        f'{package} = {{ path = "{package}" }}\n' for package in overrides))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path, help="new integration directory")
     parser.add_argument("project", choices=PROJECTS)
     parser.add_argument("--projects", type=Path, default=REFERENCE.parent)
     parser.add_argument("--bundle", action="store_true", help="ship a relocatable, version-checked source tree")
+    parser.add_argument("--registry-manifests", action="store_true",
+                        help="stage ordinary versioned dependencies with a local Cargo override")
     parser.add_argument("--offline", action="store_true")
     args = parser.parse_args()
+    if args.registry_manifests:
+        args.bundle = True
     root = args.destination.resolve()
     root.mkdir(parents=True, exist_ok=False)
     if args.bundle:
         bundle_reference(root)
     dst = prepare(root, args.projects, args.project, bundled=args.bundle)
+    if args.registry_manifests:
+        registry_manifests(root, args.project)
     manifest = dst / "Cargo.toml"
     # Resolve the local paths once. Subsequent builds can and should use --locked.
     subprocess.run(["cargo", "tree", "--manifest-path", manifest, "--features", "kref", "--depth", "0",
-                    *(["--offline"] if args.offline else [])], check=True)
+                    *(["--offline"] if args.offline else [])], check=True, cwd=dst)
     if args.bundle:
         # Each selected project is a standalone consumer entry point.
         (root / "rust-toolchain.toml").write_bytes((REFERENCE / "rust-toolchain.toml").read_bytes())
         metadata = subprocess.check_output(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1",
-                                            "--manifest-path", manifest, "--features", "kref"])
+                                            "--manifest-path", manifest, "--features", "kref"], cwd=dst)
         if not any("kref" in p["features"] for p in json.loads(metadata)["packages"]):
             raise ValueError("Cargo did not expose the KREF feature")
     print(manifest)
