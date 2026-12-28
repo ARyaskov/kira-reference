@@ -22,6 +22,9 @@ impl<'a> TranscriptProjection<'a> {
     /// unstranded, and cross-contig exon models are rejected.
     pub fn from_reference(db: &'a ReferenceDb, transcript: FeatureId) -> Result<Self, Error> {
         let row = db.feature(transcript)?;
+        if !crate::is_transcript(row.kind) {
+            return Err(invalid("projection requires a transcript feature"));
+        }
         if !matches!(row.strand, Strand::Forward | Strand::Reverse) {
             return Err(invalid("projection requires a known transcript strand"));
         }

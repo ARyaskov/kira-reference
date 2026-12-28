@@ -6,6 +6,7 @@ use kira_reference::{
     fai::{FastaIndex, IndexedFasta},
     input, is_gene, is_transcript,
     projection::TranscriptProjection,
+    transcripts::{self, GeneticCode, TranslationOptions},
     validation::{self, SequenceAlphabet, ValidationProfile, ValidationReport},
 };
 use std::{
@@ -123,6 +124,12 @@ enum Command {
     },
     /// Project an interval through a transcript's annotated exons.
     Project(Project),
+    /// Extract a spliced transcript as DNA FASTA.
+    TranscriptSequence(TranscriptInput),
+    /// Extract the joined CDS segments as DNA FASTA.
+    Cds(TranscriptInput),
+    /// Translate the joined CDS as protein FASTA.
+    Translate(Translate),
 }
 
 #[derive(Args)]
@@ -295,6 +302,26 @@ struct Sequence {
     /// One-based inclusive CONTIG:START-END.
     #[arg(long)]
     region: String,
+}
+
+#[derive(Args)]
+struct TranscriptInput {
+    #[command(flatten)]
+    database: Database,
+    #[arg(long)]
+    id: String,
+}
+
+#[derive(Args)]
+struct Translate {
+    #[command(flatten)]
+    transcript: TranscriptInput,
+    /// Select NCBI genetic code 1 or 2. An annotated transl_table is used by default.
+    #[arg(long)]
+    genetic_code: Option<u8>,
+    /// Translate complete codons in a partial CDS.
+    #[arg(long)]
+    allow_partial: bool,
 }
 
 #[derive(Args)]
@@ -950,17 +977,35 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 writeln!(output)?;
             }
         }
+        Command::TranscriptSequence(command) => {
+            let db = open(&command.database)?;
+            let id = single_transcript_id(&db, &command.id)?;
+            let sequence = transcripts::transcript_sequence(&db, id)?;
+            write_transcript_fasta(output, &command.id, &sequence)?;
+        }
+        Command::Cds(command) => {
+            let db = open(&command.database)?;
+            let id = single_transcript_id(&db, &command.id)?;
+            let coding = transcripts::coding_sequence(&db, id)?;
+            write_transcript_fasta(output, &command.id, &coding.bases)?;
+        }
+        Command::Translate(command) => {
+            let db = open(&command.transcript.database)?;
+            let id = single_transcript_id(&db, &command.transcript.id)?;
+            let coding = transcripts::coding_sequence(&db, id)?;
+            let protein = coding.translate(TranslationOptions {
+                code: command
+                    .genetic_code
+                    .map(GeneticCode::try_from)
+                    .transpose()?,
+                allow_partial: command.allow_partial,
+            })?;
+            write_transcript_fasta(output, &command.transcript.id, &protein)?;
+        }
         Command::Project(command) => {
             let db = open(&command.database)?;
             let interval = Interval::new(command.start, command.end)?;
-            let mut ids = db.lookup(Lookup::Id(&command.id))?;
-            let transcript = ids
-                .next()
-                .transpose()?
-                .ok_or_else(|| error("unknown transcript identifier"))?;
-            if ids.next().transpose()?.is_some() {
-                return Err(error("projection requires a single transcript record"));
-            }
+            let transcript = single_transcript_id(&db, &command.id)?;
             let projection = TranscriptProjection::from_reference(&db, transcript)?;
             let segments = match command.from {
                 CoordinateSpace::Genome => projection.genomic_to_transcript(interval),
@@ -979,6 +1024,35 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 )?;
             }
         }
+    }
+    Ok(())
+}
+
+fn single_transcript_id(db: &ReferenceDb, id: &str) -> Result<FeatureId, Error> {
+    let mut matches = db.lookup(Lookup::Id(id))?;
+    let row = matches
+        .next()
+        .transpose()?
+        .ok_or_else(|| error("unknown transcript identifier"))?;
+    if matches.next().transpose()?.is_some() {
+        return Err(error("operation requires a single transcript record"));
+    }
+    Ok(row)
+}
+
+fn write_transcript_fasta(output: &mut dyn Write, id: &str, seq: &[u8]) -> Result<(), Error> {
+    if id
+        .chars()
+        .any(|symbol| symbol.is_whitespace() || symbol.is_control())
+    {
+        return Err(error(
+            "FASTA identifier contains whitespace or control characters",
+        ));
+    }
+    writeln!(output, ">{id}")?;
+    for line in seq.chunks(60) {
+        output.write_all(line)?;
+        writeln!(output)?;
     }
     Ok(())
 }

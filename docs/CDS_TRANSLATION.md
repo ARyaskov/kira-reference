@@ -1,12 +1,31 @@
-# CDS and translation
+# Transcript sequence, CDS and translation
 
-The feature model preserves CDS rows and their supplied phase, with
-`0`, `1`, `2`, and missing phase represented explicitly. Phase is available
-as annotation metadata. The current coordinate projection operates on
-direct exon children.
+Select an exact identifier that resolves to one transcript in a reference
+built with FASTA. The output is FASTA. Both DNA commands preserve soft masking.
 
-Coding sequence reconstruction, genetic code selection, translation,
-phase reconciliation, partial coding regions, and biological exceptions
-remain outside the implemented command and library surface. See the
-[GFF3 specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md)
-for the annotation phase field.
+```sh
+kira-reference transcript-sequence reference.kref --id transcript1
+kira-reference cds reference.kref --id transcript1
+kira-reference translate reference.kref --id transcript1
+```
+
+Transcript sequence joins the direct exons in transcription order and uses
+reverse complement on the reverse strand. It uses the same disjoint exon model
+as `project`. CDS extraction joins the direct coding segments in transcription
+order, checks their phases and verifies their exonic coverage when exons are
+present. It retains the original bases even at annotated partial ends.
+
+Translation skips initial phase bases once and retains the codons split across
+internal segment boundaries. It checks the initiation codon for a complete model.
+The output uses `X` for an ambiguous codon and `*` for an encoded terminal stop.
+It rejects internal stops. A separately annotated GTF stop codon is omitted
+from CDS and protein output. `--allow-partial` permits annotated partial models
+and incomplete edge codons, emitting the complete codons. Explicit translation
+exceptions and overlapping CDS segments return errors.
+
+The supported [NCBI genetic codes](https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi)
+are the standard code (1) and the vertebrate mitochondrial code (2).
+Translation uses the annotated `transl_table` when present; otherwise it
+uses the selected `--genetic-code` or the standard code. Code disagreements
+between the CLI and annotation return an error. Use code 2 explicitly for
+mitochondrial models that lack a genetic-code attribute.
