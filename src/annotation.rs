@@ -380,6 +380,13 @@ fn parse_record(line: &str, format: Format, hardware: Hardware) -> Result<Featur
     Ok(feature)
 }
 
+pub(crate) fn is_indexed_alias(key: &str) -> bool {
+    matches!(
+        key,
+        "Alias" | "Name" | "Dbxref" | "gene_name" | "transcript_name" | "protein_id"
+    )
+}
+
 fn is_insertion_site(kind: &str) -> bool {
     matches!(kind, "insertion_site" | "SO:0000366")
 }

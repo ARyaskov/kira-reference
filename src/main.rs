@@ -31,6 +31,12 @@ struct Cli {
     command: Command,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum VerifyLevel {
+    Checksum,
+    Structural,
+    Semantic,
+}
 #[derive(Subcommand)]
 enum Command {
     /// Build a new indexed reference from annotations, FASTA, or both.
@@ -43,6 +49,8 @@ enum Command {
     Identity(Database),
     /// Check an existing database's checksums and index structure.
     Verify {
+        #[arg(long, value_enum, default_value = "semantic")]
+        level: VerifyLevel,
         #[command(flatten)]
         database: Database,
         #[arg(long)]
@@ -797,9 +805,18 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 })
             )?;
         }
-        Command::Verify { database, fasta } => {
+        Command::Verify {
+            database,
+            fasta,
+            level,
+        } => {
             let db = open(&database)?;
-            db.verify()?;
+            use kira_reference::VerificationLevel;
+            db.verify_with_level(match level {
+                VerifyLevel::Checksum => VerificationLevel::Checksum,
+                VerifyLevel::Structural => VerificationLevel::Structural,
+                VerifyLevel::Semantic => VerificationLevel::Semantic,
+            })?;
             if let Some(path) = fasta {
                 db.verify_fasta(input::open(path)?.0)?;
             }

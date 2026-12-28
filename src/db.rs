@@ -37,6 +37,17 @@ impl<'a> Lookup<'a> {
     }
 }
 
+/// Increasing verification scopes for a persisted KREF file.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum VerificationLevel {
+    /// Check header and payload checksums.
+    Checksum,
+    /// Also validate row shapes, bounds, ordering, and reverse graph edges.
+    Structural,
+    /// Also check that lookup and graph claims follow from the feature records.
+    Semantic,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ReferenceHeader {
     pub file_bytes: u64,
@@ -365,6 +376,10 @@ impl ReferenceDb {
         Ok((0..self.header.feature_count).map(FeatureId))
     }
 
+    fn lookup_count(&self) -> Result<usize, Error> {
+        table_len::<6>(self.section(LOOKUP))
+    }
+
     fn lookup_sort_key(&self, index: usize) -> Result<(u64, &str, &str, FeatureId), Error> {
         let [category, key, key_len, value, value_len, id] = row::<6>(self.section(LOOKUP), index)?;
         if category > 3 || id >= self.header.feature_count {
@@ -383,7 +398,7 @@ impl ReferenceDb {
         query: Lookup<'a>,
     ) -> Result<impl Iterator<Item = Result<FeatureId, Error>> + 'a, Error> {
         self.require_annotation()?;
-        let count = table_len::<6>(self.section(LOOKUP))?;
+        let count = self.lookup_count()?;
         let key = query.key();
         let compare = |index| -> Result<Ordering, Error> {
             let (category, text, value, _) = self.lookup_sort_key(index)?;
@@ -403,7 +418,7 @@ impl ReferenceDb {
         self.require_annotation()?;
         let stem = identifier_stem(query);
         let prefix = format!("{stem}.");
-        let count = table_len::<6>(self.section(LOOKUP))?;
+        let count = self.lookup_count()?;
         let index = partition(0, count, |index| {
             let (category, name, _, _) = self.lookup_sort_key(index)?;
             Ok((category, name) < (0, prefix.as_str()))
@@ -670,10 +685,7 @@ impl ReferenceDb {
         })
     }
 
-    fn sequence_contig(&self, contig: &str) -> Result<(u64, u64), Error> {
-        if !self.header.has_sequence {
-            return Err(invalid("reference has no sequence section"));
-        }
+    fn contig_entry(&self, contig: &str) -> Result<(u64, Option<u64>), Error> {
         let count = self.header.contig_count as usize;
         let index = partition(0, count, |index| Ok(self.contig(index)?.0 < contig))?;
         if index >= count {
@@ -683,6 +695,14 @@ impl ReferenceDb {
         if name != contig {
             return Err(invalid(format!("unknown contig {contig}")));
         }
+        Ok((offset, length))
+    }
+
+    fn sequence_contig(&self, contig: &str) -> Result<(u64, u64), Error> {
+        if !self.header.has_sequence {
+            return Err(invalid("reference has no sequence section"));
+        }
+        let (offset, length) = self.contig_entry(contig)?;
         let length = length.ok_or_else(|| invalid(format!("no sequence for contig {contig}")))?;
         Ok((offset, length))
     }
@@ -797,13 +817,27 @@ impl ReferenceDb {
 
     /// Verify checksums, table entries and their ordering and references.
     pub fn verify(&self) -> Result<(), Error> {
+        self.verify_with_level(VerificationLevel::Structural)
+    }
+
+    pub fn verify_with_level(&self, level: VerificationLevel) -> Result<(), Error> {
         // Snapshot bytes are private and already checked during open.
         if !matches!(self.bytes, Bytes::Owned(_)) {
             self.verify_checksums()?;
         }
+        if level != VerificationLevel::Checksum {
+            self.verify_structure()?;
+        }
+        if level == VerificationLevel::Semantic {
+            self.verify_semantics()?;
+        }
+        Ok(())
+    }
+
+    fn verify_structure(&self) -> Result<(), Error> {
         self.verify_records()?;
         let mut last_lookup = None;
-        for index in 0..table_len::<6>(self.section(LOOKUP))? {
+        for index in 0..self.lookup_count()? {
             let entry = self.lookup_sort_key(index)?;
             if last_lookup.is_some_and(|last| last >= entry) {
                 return Err(invalid("unsorted KREF lookup rows"));
@@ -844,6 +878,7 @@ impl ReferenceDb {
         let count = self.header.feature_count as usize;
         let leaves = interval_index::leaf_base(count);
         let mut last_coordinate = None;
+        let mut contig_length = None;
         let mut maximum = 0;
         let mut seen = vec![false; count];
         for index in 0..count {
@@ -859,8 +894,23 @@ impl ReferenceDb {
             if feature.contig != name || feature.interval != interval {
                 return Err(invalid("KREF coordinate index disagrees with feature"));
             }
+            if last_coordinate.is_none_or(|(previous, _, _)| previous != name) {
+                contig_length = self.contig_entry(name)?.1;
+            }
+            if contig_length.is_some_and(|length| interval.end() > length) {
+                return Err(invalid("KREF coordinate exceeds sequence length"));
+            }
+            let mut previous = None;
             for value in feature.attribute_rows() {
-                value?;
+                let (group, key, _) = value?;
+                if group == u64::MAX
+                    || previous.is_some_and(|(last_group, last_key)| {
+                        group < last_group || (group == last_group && last_key != key)
+                    })
+                {
+                    return Err(invalid("invalid KREF attribute group"));
+                }
+                previous = Some((group, key));
             }
             last_coordinate = Some(key);
             if (index + 1).is_multiple_of(interval_index::BLOCK_ROWS) || index + 1 == count {
@@ -887,6 +937,149 @@ impl ReferenceDb {
             if self.interval_maximum(0)? != 0 {
                 return Err(invalid("nonzero KREF interval sentinel"));
             }
+        }
+        Ok(())
+    }
+
+    fn verify_semantics(&self) -> Result<(), Error> {
+        let manifest = self.identity()?;
+        if manifest["assembly"].as_str() != Some(self.assembly()?) || manifest["version"] != 1 {
+            return Err(invalid("inconsistent reference manifest"));
+        }
+
+        if !matches!(self.bytes, Bytes::Buffered { .. }) {
+            for (bytes, expected) in self
+                .section(SEQUENCES)
+                .chunks(SEQUENCE_BLOCK_SIZE)
+                .zip(self.section(SEQUENCE_CHECKSUMS).as_chunks::<4>().0.iter())
+            {
+                if crc32fast::hash(bytes).to_le_bytes().as_slice() != expected {
+                    return Err(invalid("KREF sequence block checksum mismatch"));
+                }
+            }
+        }
+
+        let row_count = self.header.feature_count as usize;
+        let lookup_count = self.lookup_count()?;
+        let graph_count = table_len::<3>(self.section(GRAPH))?;
+        let mut posting_count = 0usize;
+        let mut relationship_count = 0usize;
+        let mut in_degree = if graph_count == 0 {
+            Vec::new()
+        } else {
+            Vec::with_capacity(row_count)
+        };
+        let mut expected_postings = Vec::new();
+        let mut parents = Vec::new();
+        for index in 0..row_count {
+            let id = FeatureId(index as u64);
+            let feature = self.feature(id)?;
+            expected_postings.clear();
+            parents.clear();
+            expected_postings.push((1, feature.kind, ""));
+            let mut has_id = false;
+            for attribute in feature.attribute_rows() {
+                let (_, key, value) = attribute?;
+                expected_postings.push((2, key, value));
+                match key {
+                    "ID" => {
+                        if std::mem::replace(&mut has_id, true) || value.is_empty() {
+                            return Err(invalid("invalid KREF feature identifier"));
+                        }
+                        expected_postings.push((0, value, ""));
+                    }
+                    "Parent" => parents.push(value),
+                    key if crate::annotation::is_indexed_alias(key) => {
+                        expected_postings.push((3, value, ""));
+                    }
+                    _ => {}
+                }
+            }
+
+            expected_postings.sort_unstable();
+            expected_postings.dedup();
+            posting_count = posting_count
+                .checked_add(expected_postings.len())
+                .filter(|&count| count <= lookup_count)
+                .ok_or_else(|| invalid("KREF lookup is missing expected postings"))?;
+            for &(category, key, value) in &expected_postings {
+                let expected = (category, key, value, id);
+                let row = partition(0, lookup_count, |index| {
+                    Ok(self.lookup_sort_key(index)? < expected)
+                })?;
+                if row == lookup_count || self.lookup_sort_key(row)? != expected {
+                    return Err(invalid(format!(
+                        "KREF lookup disagrees with feature row {}",
+                        id.0
+                    )));
+                }
+            }
+
+            parents.sort_unstable();
+            parents.dedup();
+            let edges = self.edge_range(0, id)?;
+            let mut expected_count = 0usize;
+            for &name in &parents {
+                let mut rows = self.lookup(Lookup::Id(name))?.peekable();
+                if rows.peek().is_none() {
+                    return Err(invalid(format!("KREF Parent has no feature: {name}")));
+                }
+                for parent in rows {
+                    let target = [0, id.0, parent?.0];
+                    let edge = partition(edges.start, edges.end, |index| {
+                        Ok(self.edge(index)? < target)
+                    })?;
+                    if edge == edges.end || self.edge(edge)? != target {
+                        return Err(invalid(format!(
+                            "KREF graph disagrees with Parent for feature row {}",
+                            id.0
+                        )));
+                    }
+                    expected_count += 1;
+                }
+            }
+            if expected_count != edges.len() {
+                return Err(invalid(format!(
+                    "unexpected KREF graph edge for feature row {}",
+                    id.0
+                )));
+            }
+            if graph_count != 0 {
+                in_degree.push(expected_count);
+            }
+            relationship_count += expected_count;
+        }
+        if posting_count != lookup_count || relationship_count != graph_count / 2 {
+            return Err(invalid("unexpected KREF lookup posting or graph edge"));
+        }
+        if graph_count != 0 {
+            self.verify_acyclic(in_degree)?;
+        }
+        Ok(())
+    }
+
+    fn verify_acyclic(&self, mut in_degree: Vec<usize>) -> Result<(), Error> {
+        let mut pending: Vec<_> = in_degree
+            .iter()
+            .enumerate()
+            .filter_map(|(row, &degree)| (degree == 0).then_some(FeatureId(row as u64)))
+            .collect();
+        let mut visited = 0;
+        while let Some(parent) = pending.pop() {
+            visited += 1;
+            for child in self.children(parent)? {
+                let child = child?;
+                let degree = &mut in_degree[child.0 as usize];
+                *degree = degree
+                    .checked_sub(1)
+                    .ok_or_else(|| invalid("inconsistent KREF graph"))?;
+                if *degree == 0 {
+                    pending.push(child);
+                }
+            }
+        }
+        if visited != in_degree.len() {
+            return Err(invalid("cycle in KREF Parent graph"));
         }
         Ok(())
     }
@@ -1002,5 +1195,83 @@ impl<'a> FeatureRef<'a> {
             score: self.score,
             attributes,
         })
+    }
+}
+
+#[cfg(test)]
+mod verification_tests {
+    use super::*;
+    use crate::{BuildOptions, ReferenceBuilder, annotation::Format};
+    use std::{fs, io::Cursor, path::Path};
+
+    fn reference(path: &Path) {
+        let annotation = concat!(
+            "chr1\ttest\tgene\t1\t12\t.\t+\t.\tID=g;Name=name\n",
+            "chr1\ttest\tmRNA\t1\t9\t.\t+\t.\tID=t;Parent=g\n",
+        );
+        let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+        builder
+            .add_annotation(Cursor::new(annotation), Format::Gff3)
+            .unwrap();
+        builder.finish(path).unwrap();
+    }
+
+    fn write_section(path: &Path, section: usize, update: impl FnOnce(&[u8], &mut [u8])) {
+        let mut bytes = fs::read(path).unwrap();
+        let length = bytes.len() as u64;
+        let (mut directory, flags) = decode_header(&bytes, length).unwrap();
+        let descriptor = directory[section];
+        let original = bytes.clone();
+        let contents = &mut bytes[descriptor.offset as usize..][..descriptor.length as usize];
+        update(&original, contents);
+        directory[section].crc = crc32fast::hash(contents);
+        bytes[..HEADER_SIZE].copy_from_slice(&encode_header(directory, flags, length));
+        fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn semantic_verification_detects_inconsistent_postings() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("bad-lookup.kref");
+        reference(&path);
+        ReferenceDb::open(&path)
+            .unwrap()
+            .verify_with_level(VerificationLevel::Semantic)
+            .unwrap();
+        write_section(&path, LOOKUP, |original, lookup| {
+            let (directory, _) = decode_header(original, original.len() as u64).unwrap();
+            let feature_section = directory[FEATURES];
+            let features =
+                &original[feature_section.offset as usize..][..feature_section.length as usize];
+            let feature = row::<13>(features, 0).unwrap();
+            // Replace the first ID posting's key with the same row's kind.
+            // "gene" remains between the category start and the second ID, "t".
+            lookup[8..16].copy_from_slice(&feature[4].to_le_bytes());
+            lookup[16..24].copy_from_slice(&feature[5].to_le_bytes());
+        });
+        let db = ReferenceDb::open(&path).unwrap();
+        assert!(db.verify_with_level(VerificationLevel::Checksum).is_ok());
+        assert!(db.verify_with_level(VerificationLevel::Structural).is_ok());
+        assert!(db.verify_with_level(VerificationLevel::Semantic).is_err());
+    }
+
+    #[test]
+    fn semantic_verification_detects_inverted_parent_edges() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("bad-graph.kref");
+        reference(&path);
+        write_section(&path, GRAPH, |_, graph| {
+            for (word, value) in graph
+                .as_chunks_mut::<8>()
+                .0
+                .iter_mut()
+                .zip([0u64, 0, 1, 1, 1, 0])
+            {
+                word.copy_from_slice(&value.to_le_bytes());
+            }
+        });
+        let db = ReferenceDb::open_buffered(&path, 4096).unwrap();
+        assert!(db.verify().is_ok());
+        assert!(db.verify_with_level(VerificationLevel::Semantic).is_err());
     }
 }

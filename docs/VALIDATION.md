@@ -36,3 +36,12 @@ The checks follow the applicable parts of the
 [GFF3 specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md),
 [GENCODE GTF format](https://www.gencodegenes.org/pages/data_format.html) and
 [NCBI GFF3 conventions](https://www.ncbi.nlm.nih.gov/datasets/docs/v2/reference-docs/file-formats/annotation-files/about-ncbi-gff3/).
+
+## Stored database
+
+`verify DB --level checksum` validates section checksums. Structural verification
+also checks table references, bounds, group and index ordering and reverse edges.
+The CLI defaults to semantic verification, which checks expected postings,
+Parent links, acyclicity and the sequence block checksums. The Rust method
+`verify()` retains structural semantics. Select `verify_with_level` for other scopes.
+Use `--fasta` separately to compare an external reference with the stored manifest.

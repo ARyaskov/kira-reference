@@ -414,8 +414,7 @@ impl ReferenceBuilder {
                         self.index((0, val, [0, 0]), record);
                         self.names.entry(val).or_default().push(record);
                     }
-                    "Alias" | "Name" | "Dbxref" | "gene_name" | "transcript_name"
-                    | "protein_id" => {
+                    key if crate::annotation::is_indexed_alias(key) => {
                         self.index((3, val, [0, 0]), record);
                     }
                     "Parent" => self.parent_names.push((record, val)),
