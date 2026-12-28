@@ -664,6 +664,17 @@ fn validate_coding_model(
     let transcript = model.anchor();
     let id = transcript.id;
     let cds = &coding.segments;
+    let stop_convention = coding.stop_convention(db)?;
+    if stop_convention == StopConvention::Mixed {
+        report.feature(
+            "mixed_cds_stop_convention",
+            "CDS segments have conflicting source stop conventions",
+            id,
+            false,
+        );
+        skip_coding_bases(report, codons);
+        return Ok(());
+    }
     let exceptions = model.exceptions_for(db, &coding)?;
     let geometry = model.geometry(&coding, projection);
     report.checked("cds_phase");
@@ -742,14 +753,7 @@ fn validate_coding_model(
             report.not_applicable("annotated_codon_sequence");
         }
         if let CodingContext::Transcript(model) = model {
-            validate_codon_geometry(
-                model,
-                cds,
-                projection,
-                codons,
-                coding.stop_convention(db)?,
-                report,
-            );
+            validate_codon_geometry(model, cds, projection, codons, stop_convention, report);
         }
     }
 
@@ -848,9 +852,9 @@ fn validate_codon_geometry(
                 } else {
                     match stop_convention {
                         StopConvention::Included => Some(b) == end,
-                        StopConvention::Separate | StopConvention::Unknown => {
-                            Some(a) == end || Some(b) == end
-                        }
+                        StopConvention::Separate
+                        | StopConvention::Unknown
+                        | StopConvention::Mixed => Some(a) == end || Some(b) == end,
                     }
                 }
             });

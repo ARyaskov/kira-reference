@@ -1,10 +1,16 @@
 # Terminal CDS boundaries
 
-Translation uses the reference's source formats and the coding model's
-completeness annotations. In a GFF3-only reference, a complete 3' CDS
-boundary with an integral codon count must end at an included stop. The
-biological validation profiles report a missing stop as a warning.
-Terminal-stop inference is disabled for mixed or unknown source formats.
+Translation uses the coding model's source formats and completeness
+annotations. A GFF3 CDS with a complete 3' boundary and an integral codon
+count must end at an included stop. The biological validation profiles
+report a missing stop as a warning. Adding unrelated BED or GTF rows does
+not change this policy. A CDS assembled from segments with conflicting
+source conventions receives a specific diagnostic. Translation and
+graph-aware conversion reject that model pending review.
+
+KREF v1 records source formats as physical row ranges in the optional
+`annotation_rows` manifest field, without adding exported attributes.
+Earlier KREF v1 files use their database-wide source format fallback.
 
 Graph-aware GTF to GFF3 export incorporates a separately annotated
 three-base stop when the transcript geometry puts it immediately after

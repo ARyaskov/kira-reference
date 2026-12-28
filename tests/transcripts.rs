@@ -976,3 +976,69 @@ fn export_and_validation_agree_on_ambiguous_codon_ownership() {
         assert_eq!(gff.contains("kref_cds_stop_unknown"), ambiguous, "{gff}");
     }
 }
+
+#[test]
+fn an_unrelated_input_dialect_does_not_change_translation_or_export() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(path.join("reference.fa"), ">c\nATGAAAATGAAATAAATGAAATAA\n").unwrap();
+    fs::write(
+        path.join("a.gff3"),
+        concat!(
+            "##gff-version 3\n",
+            "c\ts\tgene\t1\t15\t.\t+\t.\tID=g\n",
+            "c\ts\tmRNA\t1\t6\t.\t+\t.\tID=bad;Parent=g\n",
+            "c\ts\texon\t1\t6\t.\t+\t.\tParent=bad\n",
+            "c\ts\tCDS\t1\t6\t.\t+\t0\tParent=bad\n",
+            "c\ts\tmRNA\t7\t15\t.\t+\t.\tID=good;Parent=g\n",
+            "c\ts\texon\t7\t15\t.\t+\t.\tParent=good\n",
+            "c\ts\tCDS\t7\t15\t.\t+\t0\tParent=good\n",
+        ),
+    )
+    .unwrap();
+    fs::write(
+        path.join("b.gtf"),
+        concat!(
+            "c\ts\tgene\t16\t24\t.\t+\t.\tgene_id \"gtf_gene\";\n",
+            "c\ts\ttranscript\t16\t24\t.\t+\t.\tgene_id \"gtf_gene\"; transcript_id \"gtf_tx\";\n",
+            "c\ts\texon\t16\t24\t.\t+\t.\tgene_id \"gtf_gene\"; transcript_id \"gtf_tx\";\n",
+            "c\ts\tCDS\t16\t21\t.\t+\t0\tgene_id \"gtf_gene\"; transcript_id \"gtf_tx\";\n",
+            "c\ts\tstop_codon\t22\t24\t.\t+\t0\tgene_id \"gtf_gene\"; transcript_id \"gtf_tx\";\n",
+        ),
+    )
+    .unwrap();
+    fs::write(path.join("other.bed"), "c\t3\t4\n").unwrap();
+
+    for (output, inputs) in [
+        ("alone.kref", vec!["a.gff3"]),
+        ("bed.kref", vec!["other.bed", "a.gff3"]),
+        ("mixed.kref", vec!["b.gtf", "a.gff3"]),
+    ] {
+        let mut args = vec!["build", "--fasta", "reference.fa", "--out", output];
+        for input in inputs {
+            args.extend(["--annotation", input]);
+        }
+        stdout(path, &args);
+        stdout(path, &["verify", output, "--level", "semantic"]);
+        let missing = run(path, &["translate", output, "--id", "bad"]);
+        assert!(!missing.status.success());
+        assert!(String::from_utf8_lossy(&missing.stderr).contains("terminal stop codon"));
+        assert_eq!(
+            stdout(path, &["translate", output, "--id", "good"]),
+            ">good\nMK*\n"
+        );
+        if output != "bed.kref" {
+            let gtf = stdout(path, &["features", output, "--format", "gtf"]);
+            assert!(gtf.contains("\tCDS\t7\t12\t"));
+            assert!(gtf.contains("\tstop_codon\t13\t15\t"));
+        }
+        if output == "mixed.kref" {
+            assert_eq!(
+                stdout(path, &["translate", output, "--id", "gtf_tx"]),
+                ">gtf_tx\nMK\n"
+            );
+            let gff = stdout(path, &["features", output, "--format", "gff3"]);
+            assert!(gff.contains("\tCDS\t16\t24\t"));
+        }
+    }
+}

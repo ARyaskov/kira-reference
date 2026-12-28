@@ -5,7 +5,7 @@ use crate::loci::{GtfLocusPolicy, Loci, ResolvedGtf};
 use crate::staging::{Sorter, Table};
 use crate::{
     Error, Hardware, Interval,
-    annotation::{Attribute, Entry, Feature, Format, Reader, Strand},
+    annotation::{AnnotationRows, Attribute, Entry, Feature, Format, Reader, Strand},
     fasta::{self, Event},
     interval_index, invalid,
     storage::*,
@@ -15,7 +15,6 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs::File,
     io::{BufRead, BufWriter, Read, Seek, SeekFrom, Write},
-    ops::Range,
     path::{Path, PathBuf},
 };
 
@@ -134,7 +133,7 @@ pub struct ReferenceBuilder {
     strict_references: BTreeSet<[u64; 2]>,
     inferred: BTreeMap<(String, bool), Inference>,
     comments: Vec<[u64; 2]>,
-    gff3_rows: Vec<Range<usize>>,
+    annotation_rows: Vec<AnnotationRows>,
     invalid_gff_header: bool,
     sequence_file: BufWriter<File>,
     sequence_length: u64,
@@ -213,7 +212,7 @@ impl ReferenceBuilder {
             strict_references: BTreeSet::new(),
             inferred: BTreeMap::new(),
             comments: Vec::new(),
-            gff3_rows: Vec::new(),
+            annotation_rows: Vec::new(),
             invalid_gff_header: false,
             sequence_file: BufWriter::with_capacity(128 * 1024, sequence_file),
             sequence_length: 0,
@@ -563,9 +562,13 @@ impl ReferenceBuilder {
                 }
             }
         }
-        if format == Format::Gff3 && start < self.records.len() {
-            self.charge(std::mem::size_of::<Range<usize>>())?;
-            self.gff3_rows.push(start..self.records.len());
+        if start < self.records.len() {
+            self.charge(std::mem::size_of::<AnnotationRows>())?;
+            self.annotation_rows.push(AnnotationRows {
+                start: start as u64,
+                end: self.records.len() as u64,
+                format,
+            });
         }
         Ok(())
     }
@@ -670,25 +673,39 @@ impl ReferenceBuilder {
             contig.annotation_start = None;
             contig.annotation_end = 0;
         }
-        let mut gff3_rows = std::mem::take(&mut self.gff3_rows).into_iter().peekable();
-        let mut index = 0;
+        let mut annotation_rows = std::mem::take(&mut self.annotation_rows)
+            .into_iter()
+            .peekable();
+        let mut index = 0u64;
         let mut attributes = attributes.into_rows()?.enumerate();
         records.consume(|row| {
             let feature = self.staged_feature(row, &mut attributes)?;
-            while gff3_rows.peek().is_some_and(|range| range.end <= index) {
-                gff3_rows.next();
+            let source = annotation_rows
+                .peek()
+                .filter(|rows| rows.start <= index)
+                .copied();
+            if let Some(rows) = source
+                && rows.start == index
+            {
+                self.annotation_rows.push(AnnotationRows {
+                    start: self.records.len() as u64,
+                    ..rows
+                });
             }
-            let is_gff = gff3_rows.peek().is_some_and(|range| range.contains(&index));
-            index += 1;
-            if is_gff
+            if source.is_some_and(|rows| rows.format == Format::Gff3)
                 && let Some(&length) = circular.get(&feature.contig)
                 && feature.interval.end() > length
             {
-                for part in crate::circular::split_feature(feature, length, index - 1)? {
+                for part in crate::circular::split_feature(feature, length, index as usize)? {
                     self.push_feature(&part)?;
                 }
             } else {
                 self.push_feature(&feature)?;
+            }
+            index += 1;
+            if source.is_some_and(|rows| rows.end == index) {
+                annotation_rows.next();
+                self.annotation_rows.last_mut().unwrap().end = self.records.len() as u64;
             }
             Ok(())
         })?;
@@ -1095,6 +1112,7 @@ impl ReferenceBuilder {
             "accession": self.accession,
             "release": self.release,
             "sources": self.sources,
+            "annotation_rows": self.annotation_rows,
             "sequences": self.sequences,
             "id_scope": format!("{:?}",self.scope),
             "gtf_locus_policy": self.locus_policy.name(),
@@ -1104,7 +1122,7 @@ impl ReferenceBuilder {
                 "classification": crate::CLASSIFICATION_VERSION,
                 "normalization": "gtf-source-identifiers-2",
                 "locus_grouping": "gtf-declared-transcript-components-2",
-                "coding": "resolved-cds-boundaries-3",
+                "coding": "source-cds-boundaries-4",
                 "coordinates": "zero-based-half-open",
                 "aliases": "explicit-only"
             },

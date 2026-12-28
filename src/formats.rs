@@ -429,10 +429,11 @@ pub fn write_gff3_from_reference(
     row: FeatureRef<'_>,
     mut output: impl Write,
 ) -> Result<(), Error> {
-    if crate::validation::is_cds(row.kind)
-        && db.genetic_code_resolver()?.stop_convention
-            == crate::transcripts::StopConvention::Separate
-    {
+    if crate::validation::is_cds(row.kind) {
+        let resolver = db.genetic_code_resolver()?;
+        if !resolver.may_convert_stop_conventions(crate::transcripts::StopConvention::Included) {
+            return row.to_owned()?.write_gff3(output);
+        }
         let owners = direct_owners(db, row.id, OwnerKind::Transcript)?;
         if let Some(owner) = owners.first()
             && owners

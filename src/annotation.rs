@@ -11,13 +11,21 @@ pub(crate) const MULTIPART_OWNER_ATTRIBUTE: &str = "kref_multipart_id";
 
 const DEFAULT_LINE_LIMIT: usize = 16 * 1024 * 1024;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Format {
     Gff3,
     Gtf,
     Bed,
     GenePred,
     RefFlat,
+}
+
+/// Physical record range emitted by an annotation input or a shared GTF pass.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct AnnotationRows {
+    pub start: u64,
+    pub end: u64,
+    pub format: Format,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

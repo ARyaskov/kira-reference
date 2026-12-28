@@ -23,6 +23,7 @@ pub enum BiologicalError {
     UnsupportedStart,
     InternalStop,
     MissingTerminalStop,
+    MixedCdsStopConvention,
     AnnotatedException,
     CdsInternalGap,
     AmbiguousCodingModels,

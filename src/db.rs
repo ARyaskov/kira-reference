@@ -161,8 +161,12 @@ impl ReferenceDb {
         self.genetic_codes
             .get_or_init(|| {
                 let input = self.identity_text().map_err(|err| err.to_string())?;
-                crate::transcripts::GeneticCodeResolver::from_manifest(input)
-                    .map_err(|err| err.to_string())
+                let resolver = crate::transcripts::GeneticCodeResolver::from_manifest(input)
+                    .map_err(|err| err.to_string())?;
+                resolver
+                    .check_annotation_rows(self.header.feature_count)
+                    .map_err(|err| err.to_string())?;
+                Ok(resolver)
             })
             .as_ref()
             .map_err(|err| invalid(err.clone()))

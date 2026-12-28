@@ -20,8 +20,10 @@ pub(crate) fn converted_cds(
     target: StopConvention,
 ) -> Result<Vec<Feature>, Error> {
     let original = || Ok(vec![row.to_owned()?]);
-    let source = db.genetic_code_resolver()?.stop_convention;
-    if source == StopConvention::Unknown || source == target {
+    if !db
+        .genetic_code_resolver()?
+        .may_convert_stop_conventions(target)
+    {
         return original();
     }
     let model = TranscriptModel::load(db, owner.id)?;
@@ -33,8 +35,14 @@ pub(crate) fn converted_cds(
         return original();
     };
     let coding = &models[ordinal];
-    if coding.stop_convention(db)? == StopConvention::Unknown {
-        return original();
+    match coding.stop_convention(db)? {
+        StopConvention::Mixed => {
+            return Err(crate::BiologicalError::MixedCdsStopConvention
+                .error("CDS segments have conflicting source stop conventions"));
+        }
+        StopConvention::Unknown => return original(),
+        source if source == target => return original(),
+        _ => {}
     }
     let projection = match model.projection() {
         Ok(projection) => projection,

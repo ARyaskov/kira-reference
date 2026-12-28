@@ -149,7 +149,8 @@ impl GeneticCode {
 #[derive(Debug, Default)]
 pub struct GeneticCodeResolver {
     contigs: BTreeMap<String, GeneticCode>,
-    pub(crate) stop_convention: StopConvention,
+    legacy_stop_convention: StopConvention,
+    annotation_rows: Option<Vec<crate::annotation::AnnotationRows>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -158,6 +159,7 @@ pub(crate) enum StopConvention {
     Unknown,
     Included,
     Separate,
+    Mixed,
 }
 
 impl GeneticCodeResolver {
@@ -168,6 +170,7 @@ impl GeneticCodeResolver {
             contig_genetic_codes: BTreeMap<String, u8>,
             #[serde(default)]
             sources: Vec<Source>,
+            annotation_rows: Option<Vec<crate::annotation::AnnotationRows>>,
         }
 
         #[derive(serde::Deserialize)]
@@ -191,10 +194,58 @@ impl GeneticCodeResolver {
             Some("Gtf") if formats.all(|format| format == "Gtf") => StopConvention::Separate,
             _ => StopConvention::Unknown,
         };
+        if let Some(rows) = &manifest.annotation_rows
+            && (rows.iter().any(|source| source.start >= source.end)
+                || rows.windows(2).any(|pair| pair[0].end > pair[1].start))
+        {
+            return Err(invalid("invalid annotation source row ranges"));
+        }
         Ok(Self {
             contigs,
-            stop_convention,
+            legacy_stop_convention: stop_convention,
+            annotation_rows: manifest.annotation_rows,
         })
+    }
+
+    pub(crate) fn check_annotation_rows(&self, feature_count: u64) -> Result<(), Error> {
+        if self
+            .annotation_rows
+            .as_ref()
+            .and_then(|rows| rows.last())
+            .is_some_and(|rows| rows.end > feature_count)
+        {
+            return Err(invalid(
+                "annotation source row range exceeds the feature table",
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn stop_convention(&self, id: FeatureId) -> StopConvention {
+        use crate::annotation::Format;
+        let Some(rows) = &self.annotation_rows else {
+            return self.legacy_stop_convention;
+        };
+        rows.get(rows.partition_point(|source| source.end <= id.0))
+            .filter(|source| source.start <= id.0)
+            .map_or(StopConvention::Unknown, |source| match source.format {
+                Format::Gff3 => StopConvention::Included,
+                Format::Gtf => StopConvention::Separate,
+                _ => StopConvention::Unknown,
+            })
+    }
+
+    pub(crate) fn may_convert_stop_conventions(&self, target: StopConvention) -> bool {
+        match &self.annotation_rows {
+            Some(rows) => rows.iter().any(|source| {
+                let convention = self.stop_convention(FeatureId(source.start));
+                convention != StopConvention::Unknown && convention != target
+            }),
+            None => {
+                self.legacy_stop_convention != StopConvention::Unknown
+                    && self.legacy_stop_convention != target
+            }
+        }
     }
 
     pub(crate) fn contig_names(&self) -> impl Iterator<Item = &str> {
@@ -787,6 +838,15 @@ fn is_pseudogenic(row: FeatureRef<'_>) -> Result<bool, Error> {
 
 impl CodingModel<'_> {
     pub(crate) fn stop_convention(&self, db: &ReferenceDb) -> Result<StopConvention, Error> {
+        let resolver = db.genetic_code_resolver()?;
+        let mut conventions = self
+            .segments
+            .iter()
+            .map(|row| resolver.stop_convention(row.id));
+        let convention = conventions.next().unwrap_or_default();
+        if conventions.any(|other| other != convention) {
+            return Ok(StopConvention::Mixed);
+        }
         for row in &self.segments {
             if row
                 .values(crate::cds_interchange::UNKNOWN_STOP)
@@ -797,7 +857,7 @@ impl CodingModel<'_> {
                 return Ok(StopConvention::Unknown);
             }
         }
-        Ok(db.genetic_code_resolver()?.stop_convention)
+        Ok(convention)
     }
 
     /// Explicit CDS ancestry is sufficient to identify an annotation's model.
@@ -1173,6 +1233,10 @@ impl CodingSequence {
     /// Translate complete triplets. Stops are represented by '*', unresolved
     /// codons by 'X'. A separately annotated GTF stop codon is not appended.
     pub fn translate(&self, options: TranslationOptions) -> Result<Vec<u8>, Error> {
+        if self.stop_convention == StopConvention::Mixed {
+            return Err(crate::BiologicalError::MixedCdsStopConvention
+                .error("CDS segments have conflicting source stop conventions"));
+        }
         if !self.exceptions.is_empty() {
             return Err(crate::BiologicalError::AnnotatedException.error(format!(
                 "annotated recoding exception requires a dedicated interpreter ({})",
