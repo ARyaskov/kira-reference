@@ -122,8 +122,178 @@ STANDARD_CODE = {
 }
 
 
-def translation(sequence):
-    return "".join(STANDARD_CODE[sequence[i:i + 3]] for i in range(0, len(sequence), 3))
+MITO_CODE = STANDARD_CODE | {b"ATA": "M", b"TGA": "W", b"AGA": "*", b"AGG": "*"}
+CODES = {
+    1: (STANDARD_CODE, {b"ATG", b"CTG", b"TTG"}),
+    2: (MITO_CODE, {b"ATT", b"ATC", b"ATA", b"ATG", b"GTG"}),
+}
+VALID_BASES = set(b"ACGTRYKMSWBDHVNacgtrykmswbdhvn")
+
+
+def fasta_records(path):
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="ascii") as reader:
+        name, chunks = None, []
+        for line in reader:
+            if line.startswith(">"):
+                if name is not None:
+                    yield name, "".join(chunks)
+                name, chunks = line[1:].split()[0], []
+            elif name is not None:
+                chunks.append(line.strip())
+        if name is not None:
+            yield name, "".join(chunks)
+
+
+def canonicalize_provider(sequences, *, protein):
+    seen = {}
+    for name, sequence in sequences:
+        sequence = sequence.upper()
+        sequence = sequence.removesuffix("*") if protein else sequence
+        if name in seen and seen[name] != sequence:
+            raise ValueError(f"provider FASTA has conflicting records for {name}")
+        seen[name] = sequence
+    return seen
+
+
+def expected_model(genome, rows):
+    declared = [row for row in rows if row.kind in {"transcript", "mRNA", "lnc_RNA", "ncRNA", "tRNA", "rRNA"}]
+    if len(declared) != 1:
+        raise ValueError(f"all-model GTF audit requires a unique transcript row for {rows[0].transcript}")
+    tx = declared[0]
+    exon_by_span = {(row.begin, row.end): row for row in rows if row.kind == "exon"}
+    exons = list(exon_by_span.values())
+    cds_rows = [row for row in rows if row.kind == "CDS"]
+
+    def in_locus(row):
+        return row.contig == tx.contig and row.strand == tx.strand and tx.begin <= row.begin < row.end <= tx.end
+
+    exon_ok = tx.strand in {"+", "-"} and bool(exons) and all(in_locus(row) for row in exons) and nonoverlap(exons)
+    transcript = splice(genome, exons, tx.strand) if exon_ok else None
+    if transcript is not None and set(transcript) - VALID_BASES:
+        transcript = None
+    result = {"transcript": (transcript, "exon_geometry_or_bases")}
+    if not cds_rows:
+        return result | {"cds": (None, "noncoding"), "protein": (None, "noncoding")}
+    protein_ids = {dict(row.attrs).get("protein_id") for row in cds_rows}
+    if len(protein_ids) != 1:
+        return result | {"cds": (None, "ambiguous_coding_models"), "protein": (None, "ambiguous_coding_models")}
+    segments_ok = tx.strand in {"+", "-"} and all(map(in_locus, cds_rows)) and nonoverlap(cds_rows)
+    if not segments_ok or (exons and (not exon_ok or not all(
+        any(exon.begin <= row.begin and exon.end >= row.end for exon in exons) for row in cds_rows
+    ))):
+        return result | {"cds": (None, "cds_geometry"), "protein": (None, "cds_geometry")}
+    ordered = sorted(cds_rows, key=lambda row: (row.begin, row.end), reverse=tx.strand == "-")
+    phase = ordered[0].phase
+    offset = -(phase or 0)
+    for row in ordered:
+        if row.phase != (-offset) % 3:
+            return result | {"cds": (None, "cds_phase"), "protein": (None, "cds_phase")}
+        offset += row.end - row.begin
+
+    codes = {value for row in [tx, *ordered] for key, value in row.attrs if key == "transl_table"}
+    if len(codes) > 1 or any(value not in {"1", "2"} for value in codes):
+        return result | {"cds": (None, "unsupported_code"), "protein": (None, "unsupported_code")}
+    code, starts = CODES[int(next(iter(codes), "1"))]
+    cds = splice(genome, ordered, tx.strand)
+    if set(cds) - VALID_BASES:
+        return result | {"cds": (None, "invalid_bases"), "protein": (None, "invalid_bases")}
+    result["cds"] = (cds, "")
+    trimmed = cds[phase:].upper()
+    tags = {value for row in [tx, *ordered] for key, value in row.attrs if key == "tag"}
+    partial = any(
+        key in {"start_range", "end_range"} or (key == "partial" and value == "true")
+        for row in [tx, *ordered] for key, value in row.attrs
+    ) or bool(tags & {"cds_start_NF", "cds_end_NF"})
+    recoded = any(key in {"exception", "transl_except"} for row in [tx, *ordered] for key, _ in row.attrs)
+    recoded |= any(row.kind.lower() in {"selenocysteine", "so:0001455"} for row in rows)
+    triplets = [trimmed[i:i + 3] for i in range(0, len(trimmed), 3)]
+    if recoded:
+        result["protein"] = None, "annotated_exception"
+    elif phase or partial or len(trimmed) % 3 or not triplets:
+        result["protein"] = None, "partial_cds"
+    elif triplets[0] not in starts:
+        result["protein"] = None, "unsupported_start"
+    else:
+        protein = "M" + "".join(code.get(codon, "X") for codon in triplets[1:])
+        result["protein"] = (None, "internal_stop") if "*" in protein[:-1] else (protein.encode("ascii"), "")
+    return result
+
+
+REJECTIONS = {
+    "noncoding": "no direct CDS segments",
+    "partial_cds": "partial CDS requires explicit allow_partial",
+    "unsupported_start": "does not begin with a supported start codon",
+    "internal_stop": "internal stop codon",
+    "annotated_exception": "recoding exception",
+}
+
+
+def rejected_as_expected(outcome, reason):
+    error = outcome.get("error")
+    return (outcome.get("sequence") is None and isinstance(error, str)
+            and bool(error) and REJECTIONS.get(reason, "") in error)
+
+
+def audit_models(args, genome, records, sequence_output):
+    annotated = defaultdict(list)
+    for row in records:
+        if row.transcript:
+            annotated[row.transcript].append(row)
+    counts = {op: Counter() for op in ("transcript", "cds", "protein")}
+    provider = {
+        op: canonicalize_provider(fasta_records(path), protein=op == "protein")
+        for op, path in [("transcript", args.provider_transcripts), ("protein", args.provider_proteins)]
+        if path is not None
+    }
+    provider_counts = {op: Counter() for op in provider}
+    differences = []
+    observed_ids = set()
+    cli_strands = set()
+    with subprocess.Popen([args.batch.resolve(), args.reference], stdout=subprocess.PIPE, text=True) as proc:
+        for line in proc.stdout:
+            observed = json.loads(line)
+            tx = observed["id"]
+            if tx in observed_ids or tx not in annotated:
+                differences.append(f"unexpected or repeated transcript {tx}")
+                continue
+            observed_ids.add(tx)
+            expected = expected_model(genome, annotated[tx])
+            for op, (sequence, reason) in expected.items():
+                outcome = observed[op]
+                counts[op]["examined"] += 1
+                got = outcome.get("sequence")
+                if sequence is None and rejected_as_expected(outcome, reason):
+                    counts[op]["expected_rejection"] += 1
+                    counts[op][reason] += 1
+                elif sequence is not None and got is not None and got.encode("ascii") == sequence:
+                    counts[op]["matched"] += 1
+                else:
+                    counts[op]["differences"] += 1
+                    differences.append(f"{tx} {op}: expected {reason or str(len(sequence)) + ' bases/symbols'}, got "
+                                       f"{outcome.get('error') if got is None else str(len(got)) + ' bases/symbols'}")
+                if op in provider and got is not None:
+                    attribute = "transcript_id" if op == "transcript" else "protein_id"
+                    identifiers = {value for row in annotated[tx] for key, value in row.attrs if key == attribute}
+                    if len(identifiers) != 1 or next(iter(identifiers)) not in provider[op]:
+                        provider_counts[op]["missing_provider_id"] += 1
+                        continue
+                    observed_seq = got.upper().removesuffix("*") if op == "protein" else got.upper()
+                    status = "matched" if observed_seq == provider[op][next(iter(identifiers))] else "different"
+                    provider_counts[op][status] += 1
+            strand = annotated[tx][0].strand
+            if strand not in cli_strands and all(sequence is not None for sequence, _ in expected.values()):
+                structural = observed["structural_id"]
+                for op, command in [("transcript", "transcript-sequence"), ("cds", "cds"), ("protein", "translate")]:
+                    mismatch(sequence_output(command, structural, "--id", structural), expected[op][0], f"{tx} CLI {op}")
+                cli_strands.add(strand)
+        if proc.wait():
+            raise RuntimeError("transcript audit example failed")
+    if missing := set(annotated) - observed_ids:
+        differences.append(f"{len(missing)} missing transcripts, first {sorted(missing)[:3]}")
+    if not observed_ids:
+        differences.append("no transcript models observed")
+    return counts, provider_counts, differences, sorted(cli_strands)
 
 
 def mismatch(got, expected, label):
@@ -158,7 +328,7 @@ def validate(args):
     assert records and genome, "expected nonempty chromosome data"
     assert {row.contig for row in records} == {contig}, "GTF and FASTA contig names differ"
     expected_map = {(row.transcript, row.gene) for row in records if row.transcript and row.gene}
-    mapping = command("gene-map", "--transcript-key", "transcript_id", "--gene-key", "gene_id")
+    mapping = command("gene-map")
     compare_counts(
         Counter(tuple(line.split("\t")) for line in mapping.splitlines()),
         Counter(expected_map),
@@ -210,92 +380,28 @@ def validate(args):
         comparisons.append({"region": region, "original_rows": expected.total()})
     assert nonempty_regions >= 5, "region fixtures must exercise nonempty results"
 
-    models = defaultdict(list)
-    for row in records:
-        if row.transcript:
-            models[row.transcript].append(row)
-    selected = {"+": [], "-": []}
-    skipped = Counter()
-    for transcript_id, rows in sorted(models.items()):
-        declared = [row for row in rows if row.kind == "transcript"]
-        exons = [row for row in rows if row.kind == "exon"]
-        cds = [row for row in rows if row.kind == "CDS"]
-        if len(declared) != 1 or len(exons) < 2 or len(cds) < 2:
-            skipped["missing_unique_transcript_or_multiple_segments"] += 1
-            continue
-        transcript = declared[0]
-        strand = transcript.strand
-        if strand not in selected or len(selected[strand]) == 12:
-            continue
-        if any(
-            key in {"exception", "transl_except", "transl_table", "partial", "start_range", "end_range"}
-            or (key == "tag" and value in {"cds_start_NF", "cds_end_NF"})
-            for row in rows
-            for key, value in row.attrs
-        ) or any(row.kind.lower() == "selenocysteine" for row in rows):
-            skipped["annotated_exception"] += 1
-            continue
-        if (
-            any(row.strand != strand or row.begin < transcript.begin or row.end > transcript.end
-                for row in exons + cds)
-            or not nonoverlap(exons)
-            or not nonoverlap(cds)
-            or any(not any(exon.begin <= row.begin and exon.end >= row.end for exon in exons)
-                   for row in cds)
-        ):
-            skipped["incompatible_segment_geometry"] += 1
-            continue
-        ordered = sorted(cds, key=lambda row: (row.begin, row.end), reverse=strand == "-")
-        offset = 0
-        for row in ordered:
-            if row.phase != (-offset) % 3:
-                break
-            offset += row.end - row.begin
-        else:
-            cds_dna = splice(genome, cds, strand)
-            upper_cds = cds_dna.upper()
-            if len(upper_cds) % 3 or set(upper_cds) - set(b"ACGT") or not upper_cds.startswith(b"ATG"):
-                skipped["ambiguous_or_incomplete_cds"] += 1
-                continue
-            protein = translation(upper_cds)
-            if "*" in protein[:-1]:
-                skipped["internal_stop"] += 1
-                continue
-            tx_dna = splice(genome, exons, strand)
-            # The imported original label and structural ID differ only when equal to the gene label.
-            identifier = f"transcript:{transcript_id}" if transcript_id == transcript.gene else transcript_id
-            mismatch(sequence_output("transcript-sequence", identifier, "--id", identifier),
-                     tx_dna, f"{identifier} spliced transcript")
-            mismatch(sequence_output("cds", identifier, "--id", identifier),
-                     cds_dna, f"{identifier} spliced CDS")
-            mismatch(sequence_output("translate", identifier, "--id", identifier, "--genetic-code", "1"),
-                     protein.encode("ascii"), f"{identifier} standard-code translation")
-            selected[strand].append({
-                "id": transcript_id, "exons": len(exons), "cds_segments": len(cds),
-                "transcript_bases": len(tx_dna), "cds_bases": len(cds_dna),
-                "protein_symbols": len(protein),
-            })
-            if all(len(models) == 12 for models in selected.values()):
-                break
-            continue
-        skipped["phase_mismatch"] += 1
-    if any(len(models) != 12 for models in selected.values()):
-        raise AssertionError(f"needed twelve complete models per strand; selected={selected}, skipped={skipped}")
+    models, provider, differences, cli_strands = audit_models(args, genome, records, sequence_output)
 
     print(json.dumps({
         "contig": contig, "reference_bases": len(genome),
         "original_annotation_rows": len(records), "unique_transcript_gene_pairs": len(expected_map),
         "reference_bases_compared": compared_bases, "nonempty_regions": nonempty_regions,
         "region_comparisons": comparisons,
-        "verified_transcripts": selected, "skipped_while_selecting": skipped,
+        "models": models, "provider": provider, "cli_strands": cli_strands,
+        "difference_examples": differences[:20],
         "sha256": {"kref": digest(args.reference), "gtf": digest(args.gtf), "fasta": digest(args.fasta)},
     }, sort_keys=True))
+    if differences:
+        raise SystemExit("source-based transcript audit found differences")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ["binary", "reference", "gtf", "fasta"]:
         parser.add_argument(name, type=Path)
+    parser.add_argument("--batch", type=Path, required=True, help="path to the transcript_audit example binary")
+    parser.add_argument("--provider-transcripts", type=Path, help="optional same-release transcript FASTA")
+    parser.add_argument("--provider-proteins", type=Path, help="optional same-release protein FASTA")
     validate(parser.parse_args())
 
 

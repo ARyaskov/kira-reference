@@ -8,7 +8,7 @@ kira-count count --bam reads.bam --annotation genes.saf --format saf
 ```
 
 SAF uses one-based inclusive coordinates. `--type` selects the exact annotation
-type, and `--group-by` accepts an attribute, `Parent`, `gene_id`, or
+type, and `--group-by` accepts an attribute, `Parent`, `gene_locus`, `gene_id`, or
 `transcript_id`. For gene and transcript grouping, the adapter follows the
 structural graph when the current row lacks the requested identifier. A shared
 exon with two paths to the same gene emits one row for that gene. Consumer
@@ -25,3 +25,9 @@ position and length method supplies the coordinate convention used by
 kira-bio-tools. Case policies support soft-masked BAM reference reads,
 uppercased reads and the kira-ls-aligner DNA alphabet. Consumer applications
 must opt into the library API to use these adapters in process.
+
+Use `gene_locus` to group by the structural ID of the gene ancestor,
+including when the exon has its own gene_id. Use `gene_id` to combine
+loci sharing the input label. Both the SAF writer and the in-process
+`visit_grouped_spans` API use this rule. The callback receives zero-based
+half-open intervals. SAF serialization converts them to one-based coordinates.

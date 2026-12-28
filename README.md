@@ -80,8 +80,9 @@ fn query(path: &str) -> Result<(), kira_reference::Error> {
 ```
 
 The library's default database open takes an owned, checksum-verified snapshot.
-The CLI uses buffered access for sequence databases or files above its snapshot budget.
-Buffered access verifies and retains the annotation tables and reads sequence
+The CLI selects just the required tables for identity, dictionary and
+sequence commands. Automatic opening can page large tables from private
+temporary files. Buffered access verifies requested tables and reads sequence
 blocks on demand with per-block checksums. Use `ReferenceDb::open_buffered`
 and `copy_sequence` for the same behavior from Rust. For
 trusted immutable generations, the CLI flag `--mmap-immutable` enables lazy

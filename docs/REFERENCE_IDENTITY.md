@@ -11,3 +11,9 @@ interchange on DNA sequences. They do not capture masking.
 `verify DB --fasta GENOME` compares all contigs in input order including names,
 lengths, bases and masking. Descriptions and wrapping may differ. Verify the
 source manifest against a trusted release before relying on it.
+
+Use `verify DB --level semantic --fasta GENOME` to check the complete chain.
+The semantic scan recomputes the stored sequences' digests by contig name
+and range. The FASTA comparison separately checks the external source
+against the manifest. Algorithm revisions and input transformation counts
+are described in the [feature model](FEATURE_MODEL.md).
