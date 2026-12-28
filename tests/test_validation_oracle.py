@@ -1,7 +1,9 @@
 import unittest
 from types import SimpleNamespace
 
-from validate_real import LEGACY, Record, expected_model, group_loci, provider_id, rejected_as_expected
+from validate_real import (
+    COMPLEMENT, LEGACY, Record, expected_model, group_loci, provider_id, rejected_as_expected,
+)
 
 
 class ValidationOracle(unittest.TestCase):
@@ -31,6 +33,41 @@ class ValidationOracle(unittest.TestCase):
         self.assertEqual(protein(row("CDS"), row("gene", pseudo, strand="-")), (b"MK*", ""))
         self.assertEqual(protein(row("CDS", ("partial", "true"))), (None, "partial_cds"))
         self.assertEqual(protein(row("CDS"), row("gene", pseudo)), (None, "annotated_exception"))
+
+    def test_terminal_stop_across_exons_uses_spliced_coordinates(self):
+        genome = b"ATGAAATGATNNNNNNAA"
+        for strand in ("+", "-"):
+            with self.subTest(strand=strand):
+                def row(kind, a, b, *attrs):
+                    left, right = (a, b) if strand == "+" else (len(genome) - b, len(genome) - a)
+                    return Record("22", "test", kind, left, right, strand, None, 0, "g", "t", attrs)
+
+                dna = genome if strand == "+" else genome.translate(COMPLEMENT)[::-1]
+                model = [row("transcript", 0, len(dna)), row("exon", 0, 10),
+                         row("exon", 16, 18), row("CDS", 0, 9, ("protein_id", "p"))]
+                separate = [row("stop_codon", 9, 10), row("stop_codon", 16, 18)]
+                included = [row("stop_codon", 6, 9)]
+                self.assertEqual(expected_model(dna, model + separate)["protein"],
+                                 (None, "internal_stop"))
+                self.assertEqual(expected_model(dna, model + separate, legacy_policy=True)["protein"],
+                                 (b"MK*", ""))
+                self.assertEqual(expected_model(dna, model + included)["protein"], (b"MK*", ""))
+                self.assertEqual(expected_model(dna, model + included + separate)["protein"],
+                                 (b"MK*", ""))
+                other = [row("stop_codon", 9, 10, ("protein_id", "other")), separate[1]]
+                self.assertEqual(expected_model(dna, model + other)["protein"], (b"MK*", ""))
+
+    def test_ncbi_tables_4_and_11_apply_initiation_and_translation_independently(self):
+        def protein(dna, table):
+            rows = [Record("1", "test", kind, 0, len(dna), "+", None, 0, "g", "t", attrs)
+                    for kind, attrs in [("transcript", ()), ("exon", ()),
+                                        ("CDS", (("transl_table", str(table)),))]]
+            return expected_model(dna, rows)["protein"]
+
+        self.assertEqual(protein(b"TTATGATAA", 4), (b"MW*", ""))
+        self.assertEqual(protein(b"TTATGATAA", 11), (None, "unsupported_start"))
+        self.assertEqual(protein(b"ATTATTTAA", 11), (b"MI*", ""))
+        self.assertEqual(protein(b"GTGTGATAA", 11), (None, "internal_stop"))
 
     def test_ensembl_accessions_are_versioned(self):
         row = SimpleNamespace(attrs=(("protein_id", "ENSP123"), ("protein_version", "2")))

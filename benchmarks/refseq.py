@@ -1,6 +1,7 @@
 """Compare versioned UCSC transcript links to independent NCBI protein records."""
 
 from collections import Counter
+import hashlib
 import gzip
 import json
 import re
@@ -23,6 +24,10 @@ def read_links(path):
     return links
 
 
+def sequence_hash(sequence):
+    return None if sequence is None else hashlib.sha256(sequence.encode("ascii")).hexdigest()
+
+
 def compare(records, links, fasta):
     observations = [(row["id"], row["protein"]) for row in records
                     if row["protein"].get("code") != "noncoding"]
@@ -35,9 +40,13 @@ def compare(records, links, fasta):
                 raise ValueError(f"invalid RefSeq product for {name}")
     totals = Counter()
     differences = []
+    bindings = []
     for tx, outcome in observations:
         protein = links.get(tx)
         expected = products.get(protein)
+        bindings.append(json.dumps([
+            tx, protein, outcome.get("code"), sequence_hash(outcome.get("sequence")), sequence_hash(expected),
+        ], separators=(",", ":")))
         if expected is None:
             totals["missing_emitted" if "sequence" in outcome else "missing_rejected"] += 1
         elif "sequence" not in outcome:
@@ -55,7 +64,9 @@ def compare(records, links, fasta):
                                          observed=observed[pos:pos + 1], expected=expected[pos:pos + 1]))
     if not totals["matched"] + totals["different"]:
         raise ValueError("no comparable versioned RefSeq products")
-    return dict(counts=dict(totals), coding_loci=len(observations), differences=differences)
+    digest = hashlib.sha256("\n".join(sorted(bindings)).encode("ascii")).hexdigest()
+    return dict(counts=dict(totals), coding_loci=len(observations), differences=differences,
+                linked_outcomes_sha256=digest)
 
 
 def audit(batch, db, links, proteins, fasta_records):
@@ -74,12 +85,20 @@ def require_reviewed_panel(panel):
     for key in ("inputs", "refseq_inputs"):
         if panel.get(key) != reviewed[key]:
             raise ValueError(f"unreviewed {key}")
+    bindings = json.loads(Path(__file__).with_name("reviewed-models.json").read_text())
     for name, prior in reviewed["datasets"].items():
         expected = prior["after"]
         for side in ("before", "after"):
             current = panel["datasets"][name][side]
+            if current["audit"].get("model_outcomes_sha256") != bindings[name]:
+                raise ValueError(f"unreviewed model outcomes for {name}/{side}")
+            if name == "chr22" and current.get("refseq", {}).get("linked_outcomes_sha256") != bindings["links"]:
+                raise ValueError(f"unreviewed RefSeq links for {side}")
             for key in ("refseq", "rotated"):
-                if current.get(key) != expected.get(key):
+                value = current.get(key)
+                if key == "refseq" and value is not None:
+                    value = {k: v for k, v in value.items() if k != "linked_outcomes_sha256"}
+                if value != expected.get(key):
                     raise ValueError(f"unreviewed {name}/{side}/{key}")
             for key in ("models", "provider", "region_comparisons"):
                 if current["audit"][key] != expected["audit"][key]:

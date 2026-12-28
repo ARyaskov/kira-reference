@@ -95,7 +95,7 @@ def compare(args):
         for key in ("gtf", "fasta"):
             if before["audit"]["sha256"][key] != after["audit"]["sha256"][key]:
                 raise ValueError(f"{name}: changed source {key}")
-        for key in ("models", "provider", "region_comparisons"):
+        for key in ("models", "provider", "region_comparisons", "model_outcomes_sha256"):
             if before["audit"][key] != after["audit"][key]:
                 raise ValueError(f"{name}: unexpected change in {key}")
         if name == "chr22":

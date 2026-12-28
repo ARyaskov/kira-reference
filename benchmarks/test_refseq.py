@@ -33,6 +33,32 @@ class RefSeqPanel(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_links(path)
 
+    def test_equal_counts_cannot_hide_a_reassigned_rejection(self):
+        links = {name: "NP_1.2" for name in ("NM_1.1", "NM_2.1", "NM_3.1")}
+        rows = [dict(id="NM_1.1", protein=dict(sequence="MK*")),
+                dict(id="NM_2.1", protein=dict(code="partial_cds")),
+                dict(id="NM_3.1", protein=dict(code="unsupported_start"))]
+        def run(records):
+            return compare(records, links, [("NP_1.2", "MK")])
+        original = run(rows)
+        self.assertEqual(run(reversed(rows)), original)
+        rows[1]["id"], rows[2]["id"] = rows[2]["id"], rows[1]["id"]
+        changed = run(rows)
+        self.assertEqual(original["counts"], changed["counts"])
+        self.assertNotEqual(original["linked_outcomes_sha256"], changed["linked_outcomes_sha256"])
+
+    def test_versioned_transcripts_require_exact_coverage(self):
+        from check_gene_pred import read_transcripts
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "rna.fa"
+            path.write_text(">NM_1.1\nacgt\n")
+            self.assertEqual(read_transcripts(path, {"NM_1.1": None}), {"NM_1.1": b"ACGT"})
+            with self.assertRaises(ValueError):
+                read_transcripts(path, {"NM_1.2": None})
+            path.write_text(path.read_text() * 2)
+            with self.assertRaises(ValueError):
+                read_transcripts(path, {"NM_1.1": None})
+
     def test_v1_payload_comparison_detects_non_metadata_change(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "v1.kref"
@@ -57,13 +83,16 @@ class ReviewedPanel(unittest.TestCase):
         import json
         import copy
         from refseq import require_reviewed_panel
-        panel = json.loads(Path(__file__).with_name("validation-round5.json").read_text())
-        for pair in panel["datasets"].values():
-            pair["before"] = pair["after"]
+        panel = json.loads(Path(__file__).with_name("validation-round7.json").read_text())
         require_reviewed_panel(panel)
-        for field in ("protein", "count", "coverage", "digest", "rotated"):
+        for field in ("protein", "count", "coverage", "digest", "rotated", "links", "models"):
             changed = copy.deepcopy(panel)
             row = changed["datasets"]["chr22"]["after"]
+            if field == "links":
+                row["refseq"].pop("linked_outcomes_sha256")
+            if field == "models":
+                for side in ("before", "after"):
+                    changed["datasets"]["chr22"][side]["audit"]["model_outcomes_sha256"] = "wrong"
             if field == "protein":
                 row["refseq"]["differences"][0]["observed"] = "K"
             if field == "count":
@@ -76,3 +105,29 @@ class ReviewedPanel(unittest.TestCase):
                 changed["datasets"]["chrM"]["after"]["rotated"].popitem()
             with self.assertRaises(ValueError, msg=field):
                 require_reviewed_panel(changed)
+
+
+class IndependentModels(unittest.TestCase):
+    def test_input_and_accession_bindings(self):
+        import json
+        def read(name):
+            return json.loads(Path(__file__).with_name("validation-round7" + name + ".json").read_text())
+
+        panel, models, variant = read(""), read("-ucsc"), read("-refseq")
+        self.assertEqual(models["inputs"]["fasta"], panel["inputs"]["chr22.fa.gz"])
+        self.assertEqual(variant["inputs"]["gtf"], panel["inputs"]["chr22.gtf"])
+        self.assertEqual(variant["inputs"]["fasta"], models["inputs"]["fasta"])
+        self.assertEqual(models["before"]["observations"], models["after"]["observations"])
+        for side in ("before", "after"):
+            result = models[side]
+            self.assertEqual(result["binary_sha256"], panel["tools"][side]["binary"])
+            self.assertEqual(len({obs["id"] for obs in result["observations"]}), 82)
+            self.assertEqual(result["counts"]["refseq_rna_matched"], 82)
+            self.assertEqual(result["refseq"]["counts"], {"matched": 72})
+            self.assertEqual(result["differences"], [])
+            mismatch, = panel["datasets"]["chr22"][side]["refseq"]["differences"]
+            self.assertEqual(mismatch["transcript"], variant["transcript"])
+            self.assertEqual(mismatch["protein"], variant["protein"])
+            self.assertEqual(mismatch["observed"], variant["reference_residue"])
+            self.assertEqual(mismatch["expected"], variant["provider_residue"])
+            self.assertEqual(mismatch["first_difference"], variant["residue_1based"])

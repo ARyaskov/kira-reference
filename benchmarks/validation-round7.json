@@ -1,0 +1,2592 @@
+{
+  "datasets": {
+    "chr22": {
+      "after": {
+        "audit": {
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "chr22",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "79ab137122b2613d1f5e37aef50c8f6872d01515bc26014bc5343ca31aeeba4a",
+          "models": {
+            "cds": {
+              "examined": 4023,
+              "expected_rejection": 1203,
+              "matched": 2820,
+              "noncoding": 1203
+            },
+            "protein": {
+              "examined": 4023,
+              "expected_rejection": 1286,
+              "internal_stop": 15,
+              "matched": 2737,
+              "noncoding": 1203,
+              "partial_cds": 59,
+              "unsupported_start": 9
+            },
+            "transcript": {
+              "examined": 4023,
+              "matched": 4023
+            }
+          },
+          "nonempty_regions": 11,
+          "original_annotation_rows": 91184,
+          "provider": {},
+          "reference_bases": 50818468,
+          "reference_bases_compared": 29490,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "chr22:1-1"
+            },
+            {
+              "original_rows": 3,
+              "region": "chr22:10685646-10685647"
+            },
+            {
+              "original_rows": 9,
+              "region": "chr22:10685646-10689742"
+            },
+            {
+              "original_rows": 244,
+              "region": "chr22:21023275-21026023"
+            },
+            {
+              "original_rows": 29,
+              "region": "chr22:25177348-25180096"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:25408211-25410258"
+            },
+            {
+              "original_rows": 423,
+              "region": "chr22:29813430-29816178"
+            },
+            {
+              "original_rows": 183,
+              "region": "chr22:31792033-31794781"
+            },
+            {
+              "original_rows": 35,
+              "region": "chr22:37945042-37947790"
+            },
+            {
+              "original_rows": 23,
+              "region": "chr22:41953239-41955987"
+            },
+            {
+              "original_rows": 142,
+              "region": "chr22:50083084-50085832"
+            },
+            {
+              "original_rows": 4,
+              "region": "chr22:50795542-50799638"
+            },
+            {
+              "original_rows": 4,
+              "region": "chr22:50799637-50799637"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:50818468-50818468"
+            }
+          ],
+          "sha256": {
+            "fasta": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+            "gtf": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5",
+            "kref": "d4ce03c28810424bd38d0ba4c21acf268655b577a30a81f03fc878f617981060"
+          },
+          "unique_transcript_gene_pairs": 4023
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 2759.115,
+          "peak_mib": 53.22,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "0e777d6e7694a03a4189d112dbb6649d112ea6ccc63426388abc81db26db6304",
+          "1": "6a223282827206d3eba980c28cfd9ba67cdb1aadc1874af0793328c1335eef2c",
+          "10": "ebd2e1b0e7d27345a76aefe28aa2edc059630cd8165646f245c9978a3fafded8",
+          "11": "1df26e932c958ba1b8a8a8261c2ea660225523448f1bba5bb29dec0b811f1a03",
+          "2": "4af2e1a4f489da17ad0a97fa8464e4dbb0022c0dcc1ebb0eef7ff3d1564f70aa",
+          "3": "99b6e481160bc3b57004a1d129e8361fdfd0e00bf0292a7de21d4fde287971f0",
+          "4": "c8b3122abc54afbf01902317e3e60c7cf9b73133a7c1a4517bc9ef45630296bf",
+          "5": "bd7dfe94f1f0d1fe9782bd5cb9033f86c83d95be50cafe02afae4dce7c18edcc",
+          "6": "97aa6b0d10627b72555193dce393fca1c040efd817cb58f08e7c84a15422907f",
+          "7": "317b65767960c77db9d0def9e13b277ddb1b8828834748b589378aee6d3e6b9e",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "probe": {
+          "cached": {
+            "checksum": 8006574364392258515,
+            "count": 4023,
+            "p50_ns": 84,
+            "p95_ns": 14000,
+            "p99_ns": 48292,
+            "queries_per_s": 372362,
+            "workers": 1
+          },
+          "compound": [
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 11625,
+              "p95_ns": 58375,
+              "p99_ns": 92833,
+              "queries_per_s": 54065,
+              "workers": 1
+            },
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 11750,
+              "p95_ns": 60042,
+              "p99_ns": 94959,
+              "queries_per_s": 105637,
+              "workers": 2
+            },
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 11875,
+              "p95_ns": 61792,
+              "p99_ns": 98417,
+              "queries_per_s": 204516,
+              "workers": 4
+            },
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 15292,
+              "p95_ns": 73125,
+              "p99_ns": 128292,
+              "queries_per_s": 245611,
+              "workers": 8
+            }
+          ],
+          "id_index": {
+            "exact": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 41,
+              "p95_ns": 42,
+              "p99_ns": 42,
+              "queries_per_s": 19053511,
+              "workers": 1
+            },
+            "exact_build_us": 733,
+            "group_us": 18777,
+            "hash": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 42,
+              "p95_ns": 83,
+              "p99_ns": 84,
+              "queries_per_s": 14305845,
+              "workers": 1
+            },
+            "hash_build_us": 169,
+            "keys": 5297,
+            "mph": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 41,
+              "p95_ns": 42,
+              "p99_ns": 42,
+              "queries_per_s": 19724482,
+              "workers": 1
+            },
+            "mph_build_us": 519,
+            "mph_serialized_bytes": 2333,
+            "native": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 1042,
+              "p95_ns": 1250,
+              "p99_ns": 1334,
+              "queries_per_s": 907395,
+              "workers": 1
+            },
+            "slot_bytes": 169504
+          },
+          "open_us": 19453,
+          "seed_rows": 242132,
+          "seeds": {
+            "attribute posting index": 812,
+            "coordinate index": 3211
+          },
+          "subset_open_us": 121,
+          "uncached": {
+            "checksum": 8006574364392258515,
+            "count": 4023,
+            "p50_ns": 4166,
+            "p95_ns": 6750,
+            "p99_ns": 7666,
+            "queries_per_s": 219358,
+            "workers": 1
+          }
+        },
+        "refseq": {
+          "coding_loci": 2820,
+          "counts": {
+            "different": 1,
+            "matched": 2638,
+            "missing_emitted": 98,
+            "missing_rejected": 74,
+            "rejected_with_product": 9
+          },
+          "differences": [
+            {
+              "expected": "S",
+              "first_difference": 4,
+              "observed": "P",
+              "observed_length": 231,
+              "protein": "NP_001382956.1",
+              "provider_length": 231,
+              "transcript": "NM_001396027.1"
+            }
+          ],
+          "linked_outcomes_sha256": "2aaea33264108a39c69917f9f4c25d9705df6601c721be5f25427b86f7516849"
+        },
+        "size": 98553584,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 5571,
+            "annotated_codon_sequence": 5571,
+            "cds_continuity": 2820,
+            "cds_exon_membership": 2820,
+            "cds_genetic_code": 2820,
+            "cds_phase": 2820,
+            "cds_transcript_membership": 2820,
+            "coding_models": 2820,
+            "coding_models_with_sequence": 2820,
+            "exon_geometry": 4023,
+            "transcripts": 4023
+          },
+          "diagnostic_counts": {
+            "annotated_codon_sequence": {
+              "errors": 0,
+              "warnings": 48
+            },
+            "internal_stop": {
+              "errors": 0,
+              "warnings": 47
+            },
+            "leading_partial_codon": {
+              "errors": 0,
+              "warnings": 14
+            },
+            "noncanonical_start": {
+              "errors": 0,
+              "warnings": 20
+            },
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 55
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "internal_stop",
+              "feature": 9418,
+              "message": "CDS contains an internal stop codon",
+              "severity": "warning"
+            },
+            {
+              "code": "annotated_codon_sequence",
+              "feature": 26822,
+              "message": "annotated start or stop has unexpected reference bases",
+              "severity": "warning"
+            },
+            {
+              "code": "noncanonical_start",
+              "feature": 26822,
+              "message": "CDS does not begin with a supported start codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 84,
+          "profile": "biological",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 5571,
+              "not_applicable": 69,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 5571,
+              "not_applicable": 69,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 4023,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 4023,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 184
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 1444.961,
+          "peak_mib": 55.62,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      },
+      "before": {
+        "audit": {
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "chr22",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "79ab137122b2613d1f5e37aef50c8f6872d01515bc26014bc5343ca31aeeba4a",
+          "models": {
+            "cds": {
+              "examined": 4023,
+              "expected_rejection": 1203,
+              "matched": 2820,
+              "noncoding": 1203
+            },
+            "protein": {
+              "examined": 4023,
+              "expected_rejection": 1286,
+              "internal_stop": 15,
+              "matched": 2737,
+              "noncoding": 1203,
+              "partial_cds": 59,
+              "unsupported_start": 9
+            },
+            "transcript": {
+              "examined": 4023,
+              "matched": 4023
+            }
+          },
+          "nonempty_regions": 11,
+          "original_annotation_rows": 91184,
+          "provider": {},
+          "reference_bases": 50818468,
+          "reference_bases_compared": 29490,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "chr22:1-1"
+            },
+            {
+              "original_rows": 3,
+              "region": "chr22:10685646-10685647"
+            },
+            {
+              "original_rows": 9,
+              "region": "chr22:10685646-10689742"
+            },
+            {
+              "original_rows": 244,
+              "region": "chr22:21023275-21026023"
+            },
+            {
+              "original_rows": 29,
+              "region": "chr22:25177348-25180096"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:25408211-25410258"
+            },
+            {
+              "original_rows": 423,
+              "region": "chr22:29813430-29816178"
+            },
+            {
+              "original_rows": 183,
+              "region": "chr22:31792033-31794781"
+            },
+            {
+              "original_rows": 35,
+              "region": "chr22:37945042-37947790"
+            },
+            {
+              "original_rows": 23,
+              "region": "chr22:41953239-41955987"
+            },
+            {
+              "original_rows": 142,
+              "region": "chr22:50083084-50085832"
+            },
+            {
+              "original_rows": 4,
+              "region": "chr22:50795542-50799638"
+            },
+            {
+              "original_rows": 4,
+              "region": "chr22:50799637-50799637"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:50818468-50818468"
+            }
+          ],
+          "sha256": {
+            "fasta": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+            "gtf": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5",
+            "kref": "d4ce03c28810424bd38d0ba4c21acf268655b577a30a81f03fc878f617981060"
+          },
+          "unique_transcript_gene_pairs": 4023
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 1625.333,
+          "peak_mib": 60.3,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "0e777d6e7694a03a4189d112dbb6649d112ea6ccc63426388abc81db26db6304",
+          "1": "6a223282827206d3eba980c28cfd9ba67cdb1aadc1874af0793328c1335eef2c",
+          "10": "ebd2e1b0e7d27345a76aefe28aa2edc059630cd8165646f245c9978a3fafded8",
+          "11": "1df26e932c958ba1b8a8a8261c2ea660225523448f1bba5bb29dec0b811f1a03",
+          "2": "4af2e1a4f489da17ad0a97fa8464e4dbb0022c0dcc1ebb0eef7ff3d1564f70aa",
+          "3": "99b6e481160bc3b57004a1d129e8361fdfd0e00bf0292a7de21d4fde287971f0",
+          "4": "c8b3122abc54afbf01902317e3e60c7cf9b73133a7c1a4517bc9ef45630296bf",
+          "5": "bd7dfe94f1f0d1fe9782bd5cb9033f86c83d95be50cafe02afae4dce7c18edcc",
+          "6": "97aa6b0d10627b72555193dce393fca1c040efd817cb58f08e7c84a15422907f",
+          "7": "317b65767960c77db9d0def9e13b277ddb1b8828834748b589378aee6d3e6b9e",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "probe": {
+          "cached": {
+            "checksum": 8006574364392258515,
+            "count": 4023,
+            "p50_ns": 84,
+            "p95_ns": 12166,
+            "p99_ns": 22208,
+            "queries_per_s": 544639,
+            "workers": 1
+          },
+          "compound": [
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 16042,
+              "p95_ns": 73500,
+              "p99_ns": 128333,
+              "queries_per_s": 38957,
+              "workers": 1
+            },
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 16416,
+              "p95_ns": 79792,
+              "p99_ns": 137792,
+              "queries_per_s": 72131,
+              "workers": 2
+            },
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 17667,
+              "p95_ns": 96916,
+              "p99_ns": 186500,
+              "queries_per_s": 118634,
+              "workers": 4
+            },
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 18000,
+              "p95_ns": 99833,
+              "p99_ns": 210125,
+              "queries_per_s": 173287,
+              "workers": 8
+            }
+          ],
+          "id_index": {
+            "exact": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 42,
+              "p95_ns": 84,
+              "p99_ns": 125,
+              "queries_per_s": 13149358,
+              "workers": 1
+            },
+            "exact_build_us": 929,
+            "group_us": 20799,
+            "hash": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 42,
+              "p95_ns": 84,
+              "p99_ns": 125,
+              "queries_per_s": 12796980,
+              "workers": 1
+            },
+            "hash_build_us": 170,
+            "keys": 5297,
+            "mph": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 41,
+              "p95_ns": 84,
+              "p99_ns": 167,
+              "queries_per_s": 14423008,
+              "workers": 1
+            },
+            "mph_build_us": 533,
+            "mph_serialized_bytes": 2333,
+            "native": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 1167,
+              "p95_ns": 2709,
+              "p99_ns": 3208,
+              "queries_per_s": 656889,
+              "workers": 1
+            },
+            "slot_bytes": 169504
+          },
+          "open_us": 15264,
+          "seed_rows": 242132,
+          "seeds": {
+            "attribute posting index": 812,
+            "coordinate index": 3211
+          },
+          "subset_open_us": 71,
+          "uncached": {
+            "checksum": 8006574364392258515,
+            "count": 4023,
+            "p50_ns": 4417,
+            "p95_ns": 11375,
+            "p99_ns": 27708,
+            "queries_per_s": 168762,
+            "workers": 1
+          }
+        },
+        "refseq": {
+          "coding_loci": 2820,
+          "counts": {
+            "different": 1,
+            "matched": 2638,
+            "missing_emitted": 98,
+            "missing_rejected": 74,
+            "rejected_with_product": 9
+          },
+          "differences": [
+            {
+              "expected": "S",
+              "first_difference": 4,
+              "observed": "P",
+              "observed_length": 231,
+              "protein": "NP_001382956.1",
+              "provider_length": 231,
+              "transcript": "NM_001396027.1"
+            }
+          ],
+          "linked_outcomes_sha256": "2aaea33264108a39c69917f9f4c25d9705df6601c721be5f25427b86f7516849"
+        },
+        "size": 98553584,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 5571,
+            "annotated_codon_sequence": 5571,
+            "cds_continuity": 2820,
+            "cds_exon_membership": 2820,
+            "cds_genetic_code": 2820,
+            "cds_phase": 2820,
+            "cds_transcript_membership": 2820,
+            "coding_models": 2820,
+            "coding_models_with_sequence": 2820,
+            "exon_geometry": 4023,
+            "transcripts": 4023
+          },
+          "diagnostic_counts": {
+            "annotated_codon_sequence": {
+              "errors": 0,
+              "warnings": 48
+            },
+            "internal_stop": {
+              "errors": 0,
+              "warnings": 47
+            },
+            "leading_partial_codon": {
+              "errors": 0,
+              "warnings": 14
+            },
+            "noncanonical_start": {
+              "errors": 0,
+              "warnings": 20
+            },
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 55
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "internal_stop",
+              "feature": 9418,
+              "message": "CDS contains an internal stop codon",
+              "severity": "warning"
+            },
+            {
+              "code": "annotated_codon_sequence",
+              "feature": 26822,
+              "message": "annotated start or stop has unexpected reference bases",
+              "severity": "warning"
+            },
+            {
+              "code": "noncanonical_start",
+              "feature": 26822,
+              "message": "CDS does not begin with a supported start codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 84,
+          "profile": "biological",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 5571,
+              "not_applicable": 69,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 5571,
+              "not_applicable": 69,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 4023,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 4023,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 184
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 1634.195,
+          "peak_mib": 55.52,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      }
+    },
+    "chrM": {
+      "after": {
+        "audit": {
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "chrM",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "2b646eec390ca292e6a34122c9b4d7aa8e72ce8f9f131868314d24c30b30d0fb",
+          "models": {
+            "cds": {
+              "examined": 37,
+              "expected_rejection": 24,
+              "matched": 13,
+              "noncoding": 24
+            },
+            "protein": {
+              "examined": 37,
+              "expected_rejection": 30,
+              "matched": 7,
+              "noncoding": 24,
+              "partial_cds": 6
+            },
+            "transcript": {
+              "examined": 37,
+              "matched": 37
+            }
+          },
+          "nonempty_regions": 12,
+          "original_annotation_rows": 107,
+          "provider": {
+            "protein": {
+              "matched": 7,
+              "provider_available_but_rejected": 6
+            }
+          },
+          "reference_bases": 16569,
+          "reference_bases_compared": 28640,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "chrM:1-1"
+            },
+            {
+              "original_rows": 2,
+              "region": "chrM:576-577"
+            },
+            {
+              "original_rows": 24,
+              "region": "chrM:576-4672"
+            },
+            {
+              "original_rows": 28,
+              "region": "chrM:3307-6055"
+            },
+            {
+              "original_rows": 24,
+              "region": "chrM:5587-8335"
+            },
+            {
+              "original_rows": 29,
+              "region": "chrM:7261-9308"
+            },
+            {
+              "original_rows": 31,
+              "region": "chrM:7446-10194"
+            },
+            {
+              "original_rows": 31,
+              "region": "chrM:8366-11114"
+            },
+            {
+              "original_rows": 25,
+              "region": "chrM:10059-12807"
+            },
+            {
+              "original_rows": 18,
+              "region": "chrM:10760-13508"
+            },
+            {
+              "original_rows": 29,
+              "region": "chrM:11928-16024"
+            },
+            {
+              "original_rows": 14,
+              "region": "chrM:14671-16569"
+            },
+            {
+              "original_rows": 2,
+              "region": "chrM:16023-16023"
+            },
+            {
+              "original_rows": 0,
+              "region": "chrM:16569-16569"
+            }
+          ],
+          "sha256": {
+            "fasta": "4f7735feca8d21054553df68ce6bdca8f188dbcc5f4fba9a5778393be6446581",
+            "gtf": "697d692bc8d7f005db5adee421d8f95fdb578a6bfed2a298f10e6c57f5c5d4c8",
+            "kref": "128e170da16d4b3fe443d65292c51ef034c1abd6039e776fe9e6dc06720cedac"
+          },
+          "unique_transcript_gene_pairs": 37
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 43.436,
+          "peak_mib": 4.55,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "e2414ea0e80d9dcfff8cd3bdeb07c27844210a0b8123f268133a3e753b78c02e",
+          "1": "bde64710f0f36431d187af85eb7ed834589925411de4b53d95bef1a82d586783",
+          "10": "ebeb6766f6e440564b460d65c163e73ef0bbe72900e4b1565bbb43e6cbc8b5c6",
+          "11": "85611925662c3d150e54dfcff154ca43e441184c09ae9a1380dde37b7a907f6d",
+          "2": "919d70f0127fbffb9a6382794c91262f165a0c3d3ed3e5cc8560c87f7b28ffb2",
+          "3": "75cb02d2276e7e104ea3136dbdd092b4b681ec9c5693aadb92bf8537f3f2ecca",
+          "4": "f572c05ae7c493822319f705d6b24832d525a1e2b1528e1848c40cb32db61421",
+          "5": "972d589e15f28f8655b9fe9f0349ba739a9837ffb66f13b52bc09aef7eea54b8",
+          "6": "5589430ee784d79739862cc7ca76b43253d1987a7d612b4501c9fd2ff0bc2537",
+          "7": "a340aac3708f15389f53db953505c67fff3696a4152c225a17933339554515ff",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "explicit": {
+          "different": 0,
+          "failed_ids": [],
+          "matched": 13,
+          "rejected": 0
+        },
+        "native": {
+          "products": {
+            "YP_003024026.1": {
+              "completed_stop": true,
+              "residues": 318,
+              "strand": "+"
+            },
+            "YP_003024027.1": {
+              "completed_stop": true,
+              "residues": 347,
+              "strand": "+"
+            },
+            "YP_003024028.1": {
+              "completed_stop": false,
+              "residues": 513,
+              "strand": "+"
+            },
+            "YP_003024029.1": {
+              "completed_stop": false,
+              "residues": 227,
+              "strand": "+"
+            },
+            "YP_003024030.1": {
+              "completed_stop": false,
+              "residues": 68,
+              "strand": "+"
+            },
+            "YP_003024031.1": {
+              "completed_stop": false,
+              "residues": 226,
+              "strand": "+"
+            },
+            "YP_003024032.1": {
+              "completed_stop": true,
+              "residues": 261,
+              "strand": "+"
+            },
+            "YP_003024033.1": {
+              "completed_stop": true,
+              "residues": 115,
+              "strand": "+"
+            },
+            "YP_003024034.1": {
+              "completed_stop": false,
+              "residues": 98,
+              "strand": "+"
+            },
+            "YP_003024035.1": {
+              "completed_stop": true,
+              "residues": 459,
+              "strand": "+"
+            },
+            "YP_003024036.1": {
+              "completed_stop": false,
+              "residues": 603,
+              "strand": "+"
+            },
+            "YP_003024037.1": {
+              "completed_stop": false,
+              "residues": 174,
+              "strand": "-"
+            },
+            "YP_003024038.1": {
+              "completed_stop": true,
+              "residues": 380,
+              "strand": "+"
+            }
+          },
+          "sha256": "75530b1d12c5fd11f5fe2af0c493896b46ef253a2bae34589fe8b43ee0f70340",
+          "warnings": 6
+        },
+        "partial": {
+          "different": 0,
+          "failed_ids": [],
+          "matched": 13,
+          "rejected": 0
+        },
+        "rotated": {
+          "YP_003024026.1": {
+            "cut": 3310,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024027.1": {
+            "cut": 4473,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024028.1": {
+            "cut": 5907,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024029.1": {
+            "cut": 7589,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024030.1": {
+            "cut": 8369,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024031.1": {
+            "cut": 8530,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024032.1": {
+            "cut": 9210,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024033.1": {
+            "cut": 10062,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024034.1": {
+            "cut": 10473,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024035.1": {
+            "cut": 10763,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024036.1": {
+            "cut": 12340,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024037.1": {
+            "cut": 14152,
+            "early_landmark": false,
+            "strand": "-"
+          },
+          "YP_003024038.1": {
+            "cut": 14750,
+            "early_landmark": true,
+            "strand": "+"
+          }
+        },
+        "size": 84008,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 20,
+            "annotated_codon_sequence": 20,
+            "cds_continuity": 13,
+            "cds_exon_membership": 13,
+            "cds_genetic_code": 13,
+            "cds_phase": 13,
+            "cds_transcript_membership": 13,
+            "coding_models": 13,
+            "coding_models_with_sequence": 13,
+            "exon_geometry": 37,
+            "transcripts": 37
+          },
+          "diagnostic_counts": {
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 6
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "trailing_partial_codon",
+              "feature": 4,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 26,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 37,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 0,
+          "profile": "biological",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 20,
+              "not_applicable": 6,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 20,
+              "not_applicable": 6,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 37,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 37,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 6
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 7.988,
+          "peak_mib": 3.94,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      },
+      "before": {
+        "audit": {
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "chrM",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "2b646eec390ca292e6a34122c9b4d7aa8e72ce8f9f131868314d24c30b30d0fb",
+          "models": {
+            "cds": {
+              "examined": 37,
+              "expected_rejection": 24,
+              "matched": 13,
+              "noncoding": 24
+            },
+            "protein": {
+              "examined": 37,
+              "expected_rejection": 30,
+              "matched": 7,
+              "noncoding": 24,
+              "partial_cds": 6
+            },
+            "transcript": {
+              "examined": 37,
+              "matched": 37
+            }
+          },
+          "nonempty_regions": 12,
+          "original_annotation_rows": 107,
+          "provider": {
+            "protein": {
+              "matched": 7,
+              "provider_available_but_rejected": 6
+            }
+          },
+          "reference_bases": 16569,
+          "reference_bases_compared": 28640,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "chrM:1-1"
+            },
+            {
+              "original_rows": 2,
+              "region": "chrM:576-577"
+            },
+            {
+              "original_rows": 24,
+              "region": "chrM:576-4672"
+            },
+            {
+              "original_rows": 28,
+              "region": "chrM:3307-6055"
+            },
+            {
+              "original_rows": 24,
+              "region": "chrM:5587-8335"
+            },
+            {
+              "original_rows": 29,
+              "region": "chrM:7261-9308"
+            },
+            {
+              "original_rows": 31,
+              "region": "chrM:7446-10194"
+            },
+            {
+              "original_rows": 31,
+              "region": "chrM:8366-11114"
+            },
+            {
+              "original_rows": 25,
+              "region": "chrM:10059-12807"
+            },
+            {
+              "original_rows": 18,
+              "region": "chrM:10760-13508"
+            },
+            {
+              "original_rows": 29,
+              "region": "chrM:11928-16024"
+            },
+            {
+              "original_rows": 14,
+              "region": "chrM:14671-16569"
+            },
+            {
+              "original_rows": 2,
+              "region": "chrM:16023-16023"
+            },
+            {
+              "original_rows": 0,
+              "region": "chrM:16569-16569"
+            }
+          ],
+          "sha256": {
+            "fasta": "4f7735feca8d21054553df68ce6bdca8f188dbcc5f4fba9a5778393be6446581",
+            "gtf": "697d692bc8d7f005db5adee421d8f95fdb578a6bfed2a298f10e6c57f5c5d4c8",
+            "kref": "128e170da16d4b3fe443d65292c51ef034c1abd6039e776fe9e6dc06720cedac"
+          },
+          "unique_transcript_gene_pairs": 37
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 10.811,
+          "peak_mib": 4.42,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "e2414ea0e80d9dcfff8cd3bdeb07c27844210a0b8123f268133a3e753b78c02e",
+          "1": "bde64710f0f36431d187af85eb7ed834589925411de4b53d95bef1a82d586783",
+          "10": "ebeb6766f6e440564b460d65c163e73ef0bbe72900e4b1565bbb43e6cbc8b5c6",
+          "11": "85611925662c3d150e54dfcff154ca43e441184c09ae9a1380dde37b7a907f6d",
+          "2": "919d70f0127fbffb9a6382794c91262f165a0c3d3ed3e5cc8560c87f7b28ffb2",
+          "3": "75cb02d2276e7e104ea3136dbdd092b4b681ec9c5693aadb92bf8537f3f2ecca",
+          "4": "f572c05ae7c493822319f705d6b24832d525a1e2b1528e1848c40cb32db61421",
+          "5": "972d589e15f28f8655b9fe9f0349ba739a9837ffb66f13b52bc09aef7eea54b8",
+          "6": "5589430ee784d79739862cc7ca76b43253d1987a7d612b4501c9fd2ff0bc2537",
+          "7": "a340aac3708f15389f53db953505c67fff3696a4152c225a17933339554515ff",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "explicit": {
+          "different": 0,
+          "failed_ids": [],
+          "matched": 13,
+          "rejected": 0
+        },
+        "native": {
+          "products": {
+            "YP_003024026.1": {
+              "completed_stop": true,
+              "residues": 318,
+              "strand": "+"
+            },
+            "YP_003024027.1": {
+              "completed_stop": true,
+              "residues": 347,
+              "strand": "+"
+            },
+            "YP_003024028.1": {
+              "completed_stop": false,
+              "residues": 513,
+              "strand": "+"
+            },
+            "YP_003024029.1": {
+              "completed_stop": false,
+              "residues": 227,
+              "strand": "+"
+            },
+            "YP_003024030.1": {
+              "completed_stop": false,
+              "residues": 68,
+              "strand": "+"
+            },
+            "YP_003024031.1": {
+              "completed_stop": false,
+              "residues": 226,
+              "strand": "+"
+            },
+            "YP_003024032.1": {
+              "completed_stop": true,
+              "residues": 261,
+              "strand": "+"
+            },
+            "YP_003024033.1": {
+              "completed_stop": true,
+              "residues": 115,
+              "strand": "+"
+            },
+            "YP_003024034.1": {
+              "completed_stop": false,
+              "residues": 98,
+              "strand": "+"
+            },
+            "YP_003024035.1": {
+              "completed_stop": true,
+              "residues": 459,
+              "strand": "+"
+            },
+            "YP_003024036.1": {
+              "completed_stop": false,
+              "residues": 603,
+              "strand": "+"
+            },
+            "YP_003024037.1": {
+              "completed_stop": false,
+              "residues": 174,
+              "strand": "-"
+            },
+            "YP_003024038.1": {
+              "completed_stop": true,
+              "residues": 380,
+              "strand": "+"
+            }
+          },
+          "sha256": "75530b1d12c5fd11f5fe2af0c493896b46ef253a2bae34589fe8b43ee0f70340",
+          "warnings": 6
+        },
+        "partial": {
+          "different": 0,
+          "failed_ids": [],
+          "matched": 13,
+          "rejected": 0
+        },
+        "rotated": {
+          "YP_003024026.1": {
+            "cut": 3310,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024027.1": {
+            "cut": 4473,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024028.1": {
+            "cut": 5907,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024029.1": {
+            "cut": 7589,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024030.1": {
+            "cut": 8369,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024031.1": {
+            "cut": 8530,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024032.1": {
+            "cut": 9210,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024033.1": {
+            "cut": 10062,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024034.1": {
+            "cut": 10473,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024035.1": {
+            "cut": 10763,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024036.1": {
+            "cut": 12340,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024037.1": {
+            "cut": 14152,
+            "early_landmark": false,
+            "strand": "-"
+          },
+          "YP_003024038.1": {
+            "cut": 14750,
+            "early_landmark": true,
+            "strand": "+"
+          }
+        },
+        "size": 84008,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 20,
+            "annotated_codon_sequence": 20,
+            "cds_continuity": 13,
+            "cds_exon_membership": 13,
+            "cds_genetic_code": 13,
+            "cds_phase": 13,
+            "cds_transcript_membership": 13,
+            "coding_models": 13,
+            "coding_models_with_sequence": 13,
+            "exon_geometry": 37,
+            "transcripts": 37
+          },
+          "diagnostic_counts": {
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 6
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "trailing_partial_codon",
+              "feature": 4,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 26,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 37,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 0,
+          "profile": "biological",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 20,
+              "not_applicable": 6,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 20,
+              "not_applicable": 6,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 37,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 37,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 6
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 5.508,
+          "peak_mib": 3.88,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      }
+    },
+    "ensembl": {
+      "after": {
+        "audit": {
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "22",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "f7467c22e16ce6ff8b77084d91761ed33f2c16f50060f90ef8368d734b041933",
+          "models": {
+            "cds": {
+              "examined": 1965,
+              "expected_rejection": 1528,
+              "matched": 437,
+              "noncoding": 1528
+            },
+            "protein": {
+              "examined": 1965,
+              "expected_rejection": 1693,
+              "internal_stop": 2,
+              "matched": 272,
+              "noncoding": 1528,
+              "partial_cds": 162,
+              "unsupported_start": 1
+            },
+            "transcript": {
+              "examined": 1965,
+              "matched": 1965
+            }
+          },
+          "nonempty_regions": 11,
+          "original_annotation_rows": 17461,
+          "provider": {
+            "protein": {
+              "matched": 272,
+              "provider_available_but_rejected": 165
+            }
+          },
+          "reference_bases": 50818468,
+          "reference_bases_compared": 29490,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "22:1-1"
+            },
+            {
+              "original_rows": 6,
+              "region": "22:20017013-20017014"
+            },
+            {
+              "original_rows": 42,
+              "region": "22:20017013-20021109"
+            },
+            {
+              "original_rows": 44,
+              "region": "22:20119013-20121761"
+            },
+            {
+              "original_rows": 21,
+              "region": "22:20141421-20144169"
+            },
+            {
+              "original_rows": 3,
+              "region": "22:22087924-22090672"
+            },
+            {
+              "original_rows": 87,
+              "region": "22:23470315-23473063"
+            },
+            {
+              "original_rows": 201,
+              "region": "22:23709786-23712534"
+            },
+            {
+              "original_rows": 7,
+              "region": "22:23768226-23770974"
+            },
+            {
+              "original_rows": 15,
+              "region": "22:24050825-24053573"
+            },
+            {
+              "original_rows": 7,
+              "region": "22:24942600-24946696"
+            },
+            {
+              "original_rows": 4,
+              "region": "22:24946695-24946695"
+            },
+            {
+              "original_rows": 0,
+              "region": "22:25408211-25410258"
+            },
+            {
+              "original_rows": 0,
+              "region": "22:50818468-50818468"
+            }
+          ],
+          "sha256": {
+            "fasta": "d753072c6e20e184f161ca2c5d42a7df73b7fd68ea1480cef7656e553e846d9d",
+            "gtf": "2698170cc1030d97fb0129a1d7702fb270a5ff1e7a2f6a367c9b9fef3ccf1029",
+            "kref": "c4670e25f447f52eac69d68193fe7c8e09432c6212d4d6e8d337a4f7d4b05ea2"
+          },
+          "unique_transcript_gene_pairs": 1965
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 1817.947,
+          "peak_mib": 28.42,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "e74370977beb230ee75ea1e47b9497374f48c4dbb2d95419ab9519c3da58dc49",
+          "1": "155c3557e62da4e09c91e111583692e22a95f29dea02307fa63822bcb8ea3e54",
+          "10": "ebd2e1b0e7d27345a76aefe28aa2edc059630cd8165646f245c9978a3fafded8",
+          "11": "f11ee3e33ed29424e755b1efeb0f56476126f3cc51c266d70935c468f65b77d6",
+          "2": "9a01574ebe46d50c997a33feccdcf647410aeba695a670eb02dc73c9c23b1cec",
+          "3": "5583799704eae8eaef21d3890b8e4d8227c054f4f355a095a920f58b95336a72",
+          "4": "15f162b9759b6d088d617d7790b1905e0a3789ed23e59f76a12b003f3217481b",
+          "5": "e3e31bc0d41345028ed658fd9fec451570b6258f19b9c24f0eb819c0ebb1f725",
+          "6": "643fa5ab605d6dcdfcb97a03fc35ce765c475ca8dc93d40264d295c664dbb1c0",
+          "7": "317b65767960c77db9d0def9e13b277ddb1b8828834748b589378aee6d3e6b9e",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "size": 67939024,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 699,
+            "annotated_codon_sequence": 699,
+            "cds_continuity": 437,
+            "cds_exon_membership": 437,
+            "cds_genetic_code": 437,
+            "cds_phase": 437,
+            "cds_transcript_membership": 437,
+            "coding_models": 437,
+            "coding_models_with_sequence": 437,
+            "exon_geometry": 1965,
+            "transcripts": 1965
+          },
+          "diagnostic_counts": {
+            "internal_stop": {
+              "errors": 0,
+              "warnings": 2
+            },
+            "leading_partial_codon": {
+              "errors": 0,
+              "warnings": 28
+            },
+            "noncanonical_start": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 87
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "trailing_partial_codon",
+              "feature": 37,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 93,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 296,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 18,
+          "profile": "ensembl",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 699,
+              "not_applicable": 175,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 699,
+              "not_applicable": 175,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 118
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 1080.12,
+          "peak_mib": 26.45,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      },
+      "before": {
+        "audit": {
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "22",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "f7467c22e16ce6ff8b77084d91761ed33f2c16f50060f90ef8368d734b041933",
+          "models": {
+            "cds": {
+              "examined": 1965,
+              "expected_rejection": 1528,
+              "matched": 437,
+              "noncoding": 1528
+            },
+            "protein": {
+              "examined": 1965,
+              "expected_rejection": 1693,
+              "internal_stop": 2,
+              "matched": 272,
+              "noncoding": 1528,
+              "partial_cds": 162,
+              "unsupported_start": 1
+            },
+            "transcript": {
+              "examined": 1965,
+              "matched": 1965
+            }
+          },
+          "nonempty_regions": 11,
+          "original_annotation_rows": 17461,
+          "provider": {
+            "protein": {
+              "matched": 272,
+              "provider_available_but_rejected": 165
+            }
+          },
+          "reference_bases": 50818468,
+          "reference_bases_compared": 29490,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "22:1-1"
+            },
+            {
+              "original_rows": 6,
+              "region": "22:20017013-20017014"
+            },
+            {
+              "original_rows": 42,
+              "region": "22:20017013-20021109"
+            },
+            {
+              "original_rows": 44,
+              "region": "22:20119013-20121761"
+            },
+            {
+              "original_rows": 21,
+              "region": "22:20141421-20144169"
+            },
+            {
+              "original_rows": 3,
+              "region": "22:22087924-22090672"
+            },
+            {
+              "original_rows": 87,
+              "region": "22:23470315-23473063"
+            },
+            {
+              "original_rows": 201,
+              "region": "22:23709786-23712534"
+            },
+            {
+              "original_rows": 7,
+              "region": "22:23768226-23770974"
+            },
+            {
+              "original_rows": 15,
+              "region": "22:24050825-24053573"
+            },
+            {
+              "original_rows": 7,
+              "region": "22:24942600-24946696"
+            },
+            {
+              "original_rows": 4,
+              "region": "22:24946695-24946695"
+            },
+            {
+              "original_rows": 0,
+              "region": "22:25408211-25410258"
+            },
+            {
+              "original_rows": 0,
+              "region": "22:50818468-50818468"
+            }
+          ],
+          "sha256": {
+            "fasta": "d753072c6e20e184f161ca2c5d42a7df73b7fd68ea1480cef7656e553e846d9d",
+            "gtf": "2698170cc1030d97fb0129a1d7702fb270a5ff1e7a2f6a367c9b9fef3ccf1029",
+            "kref": "c4670e25f447f52eac69d68193fe7c8e09432c6212d4d6e8d337a4f7d4b05ea2"
+          },
+          "unique_transcript_gene_pairs": 1965
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 879.493,
+          "peak_mib": 28.53,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "e74370977beb230ee75ea1e47b9497374f48c4dbb2d95419ab9519c3da58dc49",
+          "1": "155c3557e62da4e09c91e111583692e22a95f29dea02307fa63822bcb8ea3e54",
+          "10": "ebd2e1b0e7d27345a76aefe28aa2edc059630cd8165646f245c9978a3fafded8",
+          "11": "f11ee3e33ed29424e755b1efeb0f56476126f3cc51c266d70935c468f65b77d6",
+          "2": "9a01574ebe46d50c997a33feccdcf647410aeba695a670eb02dc73c9c23b1cec",
+          "3": "5583799704eae8eaef21d3890b8e4d8227c054f4f355a095a920f58b95336a72",
+          "4": "15f162b9759b6d088d617d7790b1905e0a3789ed23e59f76a12b003f3217481b",
+          "5": "e3e31bc0d41345028ed658fd9fec451570b6258f19b9c24f0eb819c0ebb1f725",
+          "6": "643fa5ab605d6dcdfcb97a03fc35ce765c475ca8dc93d40264d295c664dbb1c0",
+          "7": "317b65767960c77db9d0def9e13b277ddb1b8828834748b589378aee6d3e6b9e",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "size": 67939024,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 699,
+            "annotated_codon_sequence": 699,
+            "cds_continuity": 437,
+            "cds_exon_membership": 437,
+            "cds_genetic_code": 437,
+            "cds_phase": 437,
+            "cds_transcript_membership": 437,
+            "coding_models": 437,
+            "coding_models_with_sequence": 437,
+            "exon_geometry": 1965,
+            "transcripts": 1965
+          },
+          "diagnostic_counts": {
+            "internal_stop": {
+              "errors": 0,
+              "warnings": 2
+            },
+            "leading_partial_codon": {
+              "errors": 0,
+              "warnings": 28
+            },
+            "noncanonical_start": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 87
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "trailing_partial_codon",
+              "feature": 37,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 93,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 296,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 18,
+          "profile": "ensembl",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 699,
+              "not_applicable": 175,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 699,
+              "not_applicable": 175,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 118
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 822.217,
+          "peak_mib": 26.47,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      }
+    },
+    "gencode": {
+      "after": {
+        "audit": {
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "chr22",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "c1b6a6d6f165d37b79fb5a955a4aeab48e7f0084bf90f8e675eb4e04b789ac22",
+          "models": {
+            "cds": {
+              "examined": 1965,
+              "expected_rejection": 1528,
+              "matched": 437,
+              "noncoding": 1528
+            },
+            "protein": {
+              "examined": 1965,
+              "expected_rejection": 1693,
+              "internal_stop": 2,
+              "matched": 272,
+              "noncoding": 1528,
+              "partial_cds": 162,
+              "unsupported_start": 1
+            },
+            "transcript": {
+              "examined": 1965,
+              "matched": 1965
+            }
+          },
+          "nonempty_regions": 11,
+          "original_annotation_rows": 17472,
+          "provider": {
+            "protein": {
+              "matched": 272,
+              "missing_rejected_id": 2,
+              "provider_available_but_rejected": 163
+            }
+          },
+          "reference_bases": 50818468,
+          "reference_bases_compared": 29490,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "chr22:1-1"
+            },
+            {
+              "original_rows": 6,
+              "region": "chr22:20017013-20017014"
+            },
+            {
+              "original_rows": 42,
+              "region": "chr22:20017013-20021109"
+            },
+            {
+              "original_rows": 96,
+              "region": "chr22:20551436-20554184"
+            },
+            {
+              "original_rows": 43,
+              "region": "chr22:21035243-21037991"
+            },
+            {
+              "original_rows": 201,
+              "region": "chr22:21662253-21665001"
+            },
+            {
+              "original_rows": 62,
+              "region": "chr22:21970335-21973083"
+            },
+            {
+              "original_rows": 9,
+              "region": "chr22:23536881-23539629"
+            },
+            {
+              "original_rows": 197,
+              "region": "chr22:23697838-23700586"
+            },
+            {
+              "original_rows": 21,
+              "region": "chr22:24334410-24337158"
+            },
+            {
+              "original_rows": 7,
+              "region": "chr22:24942600-24946696"
+            },
+            {
+              "original_rows": 4,
+              "region": "chr22:24946695-24946695"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:25408211-25410258"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:50818468-50818468"
+            }
+          ],
+          "sha256": {
+            "fasta": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+            "gtf": "b838ba3e7b9128dba4472b800a0424e9e36c89bd66d7fb3c9b46eea584074a2e",
+            "kref": "4eb050a5e7a1c4cc0cfc8045f8e340b372fd6e79318d9a4f9d45ca59e3d5df83"
+          },
+          "unique_transcript_gene_pairs": 1965
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 1853.017,
+          "peak_mib": 27.23,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "39b82724be90be7ed513cb98a9108177dbebd3ecc0a49b45fb1fea07056563dd",
+          "1": "f284b4464c20481c15a7297d83ce446eb35cebc4234779d9b3ffcb79e8f64589",
+          "10": "ebd2e1b0e7d27345a76aefe28aa2edc059630cd8165646f245c9978a3fafded8",
+          "11": "40a32a81e6b53ca32c729f6ef39941103458267c59ca0f4b81783fd823d43e4f",
+          "2": "62260b7eb498a0e783ce93d4d8c7eb376e40ea761a0fa16f17d9ff2f9353f549",
+          "3": "89abb681ef7719f6f4c7c0bc4f57796381feba63f97085c0bc36d00de17136a6",
+          "4": "cb7d62697c6d3d31307996d8b2aca22020bb4c4061f4ad39243a3a0b92073d5c",
+          "5": "6f6acd9a1448d9941ef2602032d7afe2d82a561b372e1f94e96eba6ce85e799a",
+          "6": "97aa6b0d10627b72555193dce393fca1c040efd817cb58f08e7c84a15422907f",
+          "7": "317b65767960c77db9d0def9e13b277ddb1b8828834748b589378aee6d3e6b9e",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "size": 68559840,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 700,
+            "annotated_codon_sequence": 700,
+            "cds_continuity": 437,
+            "cds_exon_membership": 437,
+            "cds_genetic_code": 437,
+            "cds_phase": 437,
+            "cds_transcript_membership": 437,
+            "coding_models": 437,
+            "coding_models_with_sequence": 437,
+            "exon_geometry": 1965,
+            "transcripts": 1965
+          },
+          "diagnostic_counts": {
+            "annotated_codon_sequence": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "internal_stop": {
+              "errors": 0,
+              "warnings": 2
+            },
+            "leading_partial_codon": {
+              "errors": 0,
+              "warnings": 28
+            },
+            "noncanonical_start": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 87
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "trailing_partial_codon",
+              "feature": 31,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 190,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 303,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 19,
+          "profile": "gencode",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 700,
+              "not_applicable": 174,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 700,
+              "not_applicable": 174,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 119
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 1242.935,
+          "peak_mib": 26.89,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      },
+      "before": {
+        "audit": {
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "chr22",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "c1b6a6d6f165d37b79fb5a955a4aeab48e7f0084bf90f8e675eb4e04b789ac22",
+          "models": {
+            "cds": {
+              "examined": 1965,
+              "expected_rejection": 1528,
+              "matched": 437,
+              "noncoding": 1528
+            },
+            "protein": {
+              "examined": 1965,
+              "expected_rejection": 1693,
+              "internal_stop": 2,
+              "matched": 272,
+              "noncoding": 1528,
+              "partial_cds": 162,
+              "unsupported_start": 1
+            },
+            "transcript": {
+              "examined": 1965,
+              "matched": 1965
+            }
+          },
+          "nonempty_regions": 11,
+          "original_annotation_rows": 17472,
+          "provider": {
+            "protein": {
+              "matched": 272,
+              "missing_rejected_id": 2,
+              "provider_available_but_rejected": 163
+            }
+          },
+          "reference_bases": 50818468,
+          "reference_bases_compared": 29490,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "chr22:1-1"
+            },
+            {
+              "original_rows": 6,
+              "region": "chr22:20017013-20017014"
+            },
+            {
+              "original_rows": 42,
+              "region": "chr22:20017013-20021109"
+            },
+            {
+              "original_rows": 96,
+              "region": "chr22:20551436-20554184"
+            },
+            {
+              "original_rows": 43,
+              "region": "chr22:21035243-21037991"
+            },
+            {
+              "original_rows": 201,
+              "region": "chr22:21662253-21665001"
+            },
+            {
+              "original_rows": 62,
+              "region": "chr22:21970335-21973083"
+            },
+            {
+              "original_rows": 9,
+              "region": "chr22:23536881-23539629"
+            },
+            {
+              "original_rows": 197,
+              "region": "chr22:23697838-23700586"
+            },
+            {
+              "original_rows": 21,
+              "region": "chr22:24334410-24337158"
+            },
+            {
+              "original_rows": 7,
+              "region": "chr22:24942600-24946696"
+            },
+            {
+              "original_rows": 4,
+              "region": "chr22:24946695-24946695"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:25408211-25410258"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:50818468-50818468"
+            }
+          ],
+          "sha256": {
+            "fasta": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+            "gtf": "b838ba3e7b9128dba4472b800a0424e9e36c89bd66d7fb3c9b46eea584074a2e",
+            "kref": "4eb050a5e7a1c4cc0cfc8045f8e340b372fd6e79318d9a4f9d45ca59e3d5df83"
+          },
+          "unique_transcript_gene_pairs": 1965
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 921.016,
+          "peak_mib": 30.66,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "39b82724be90be7ed513cb98a9108177dbebd3ecc0a49b45fb1fea07056563dd",
+          "1": "f284b4464c20481c15a7297d83ce446eb35cebc4234779d9b3ffcb79e8f64589",
+          "10": "ebd2e1b0e7d27345a76aefe28aa2edc059630cd8165646f245c9978a3fafded8",
+          "11": "40a32a81e6b53ca32c729f6ef39941103458267c59ca0f4b81783fd823d43e4f",
+          "2": "62260b7eb498a0e783ce93d4d8c7eb376e40ea761a0fa16f17d9ff2f9353f549",
+          "3": "89abb681ef7719f6f4c7c0bc4f57796381feba63f97085c0bc36d00de17136a6",
+          "4": "cb7d62697c6d3d31307996d8b2aca22020bb4c4061f4ad39243a3a0b92073d5c",
+          "5": "6f6acd9a1448d9941ef2602032d7afe2d82a561b372e1f94e96eba6ce85e799a",
+          "6": "97aa6b0d10627b72555193dce393fca1c040efd817cb58f08e7c84a15422907f",
+          "7": "317b65767960c77db9d0def9e13b277ddb1b8828834748b589378aee6d3e6b9e",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "size": 68559840,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 700,
+            "annotated_codon_sequence": 700,
+            "cds_continuity": 437,
+            "cds_exon_membership": 437,
+            "cds_genetic_code": 437,
+            "cds_phase": 437,
+            "cds_transcript_membership": 437,
+            "coding_models": 437,
+            "coding_models_with_sequence": 437,
+            "exon_geometry": 1965,
+            "transcripts": 1965
+          },
+          "diagnostic_counts": {
+            "annotated_codon_sequence": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "internal_stop": {
+              "errors": 0,
+              "warnings": 2
+            },
+            "leading_partial_codon": {
+              "errors": 0,
+              "warnings": 28
+            },
+            "noncanonical_start": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 87
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "trailing_partial_codon",
+              "feature": 31,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 190,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 303,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 19,
+          "profile": "gencode",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 700,
+              "not_applicable": 174,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 700,
+              "not_applicable": 174,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 119
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 780.545,
+          "peak_mib": 27.05,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      }
+    }
+  },
+  "inputs": {
+    "22.fa.gz": "d753072c6e20e184f161ca2c5d42a7df73b7fd68ea1480cef7656e553e846d9d",
+    "chr22.fa.gz": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+    "chr22.gtf": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5",
+    "chrM.fa.gz": "4f7735feca8d21054553df68ce6bdca8f188dbcc5f4fba9a5778393be6446581",
+    "chrM.gtf": "697d692bc8d7f005db5adee421d8f95fdb578a6bfed2a298f10e6c57f5c5d4c8",
+    "chrM.pep": "26d2bb4404cc26f48521d74774b22f31a8f7bff9e8aafbbbfe58fd345f49e8fa",
+    "ensembl.gtf": "2698170cc1030d97fb0129a1d7702fb270a5ff1e7a2f6a367c9b9fef3ccf1029",
+    "ensembl.pep.gz": "c51944dc7e44a72d7370d208a24a038d5a4672f8d2af32b5ea9df039b8e2ffd5",
+    "gencode.gtf": "b838ba3e7b9128dba4472b800a0424e9e36c89bd66d7fb3c9b46eea584074a2e",
+    "gencode.pep.gz": "7599db960a59e6bada98ff4676c1243d5b0d66b6f40c9c2cc6cc3314cc4588cc"
+  },
+  "refseq_inputs": {
+    "links": "668e02d0c438d1012688cae73018e781135ec895fc58cd86e5e06517a25389f4",
+    "proteins": "06a7a492f8d435466fbd50ddfc219ed55399a9c1651150e8cb1d8e48cdd0930b"
+  },
+  "tools": {
+    "after": {
+      "batch": "e7a0d51b689c73f9ddbc1bde1146e9033d909d2e6fab9fdf4ff44bfc2ba58930",
+      "binary": "37b5ace67df387c9bc39919c50a323f1063ab35b733b28b1aade7d6478ff9f51",
+      "probe": "de8feb0e6e6ff7f173bc029aa77d9c98e6f0337522d25edec70332d2bbd56f5e"
+    },
+    "before": {
+      "batch": "8bebeda835b2f3c78421c2810841461cd45a9bf3352045862af129e1d8b02336",
+      "binary": "b64c6f96d108430d980ff4315598044131f513b492c2416861f5f2d0072c495b",
+      "probe": "e78c0a876141ee09fee7d913fd4af8c53f1235b02b3d3bddcf2847d810c34213"
+    }
+  }
+}

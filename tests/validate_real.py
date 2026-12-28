@@ -132,9 +132,14 @@ STANDARD_CODE = {
 
 
 MITO_CODE = STANDARD_CODE | {b"ATA": "M", b"TGA": "W", b"AGA": "*", b"AGG": "*"}
+# NCBI translation tables 4 and 11 have different initiation sets.
+# https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi
+BACTERIAL_STARTS = {b"TTG", b"CTG", b"ATT", b"ATC", b"ATA", b"ATG", b"GTG"}
 CODES = {
     1: (STANDARD_CODE, {b"ATG", b"CTG", b"TTG"}),
     2: (MITO_CODE, {b"ATT", b"ATC", b"ATA", b"ATG", b"GTG"}),
+    4: (STANDARD_CODE | {b"TGA": "W"}, BACTERIAL_STARTS | {b"TTA"}),
+    11: (STANDARD_CODE, BACTERIAL_STARTS),
 }
 VALID_BASES = set(b"ACGTRYKMSWBDHVNacgtrykmswbdhvn")
 
@@ -219,7 +224,82 @@ def group_loci(records):
     return result
 
 
-def expected_model(genome, rows, genetic_code=None):
+def terminal_stop_location(tx, exons, model_rows, all_cds, stop_rows):
+    """Classify a uniquely assigned stop using offsets in the spliced RNA."""
+    if not stop_rows or any(dict(row.attrs).get("kref_cds_stop_unknown") for row in model_rows):
+        return "unknown"
+
+    # Offset increases in transcription order. In the absence of an exon
+    # chain, the only observable adjacency is within the physical locus.
+    offsets = []
+    start = 0
+    for row in sorted(exons or [tx], key=lambda exon: exon.begin, reverse=tx.strand == "-"):
+        offsets.append((row.begin, row.end, start))
+        start += row.end - row.begin
+
+    def span(row):
+        if row.contig != tx.contig or row.strand != tx.strand:
+            return None
+        for left, right, offset in offsets:
+            if left <= row.begin < row.end <= right:
+                if tx.strand == "+":
+                    return offset + row.begin - left, offset + row.end - left
+                return offset + right - row.end, offset + right - row.begin
+        return None
+
+    groups = defaultdict(list)
+    for row in all_cds:
+        groups[coding_key(row)].append(row)
+    ends = {}
+    for key, members in groups.items():
+        coding = [extent for row in members if (extent := span(row))]
+        if coding:
+            ends[key] = max(stop for _, stop in coding)
+    key = coding_key(model_rows[0])
+    if key not in ends:
+        return "unknown"
+
+    stop_intervals = []
+    unresolved = False
+    for row in stop_rows:
+        location = span(row)
+        if location is None or row.end - row.begin > 3:
+            continue
+        first, last = location
+        attrs = dict(row.attrs)
+        if identity := attrs.get("kref_codon_cds_id"):
+            candidates = {identity} & groups.keys()
+        elif protein := attrs.get("protein_id"):
+            candidates = {label for label, members in groups.items()
+                          if label == protein
+                          or any(("protein_id", protein) in member.attrs for member in members)}
+        elif len(groups) == 1:
+            candidates = {key}
+        elif not exons:
+            candidates = set()
+        else:
+            candidates = {label for label, end in ends.items()
+                          if (end - 3 <= first and last <= end) or (end <= first and last <= end + 3)}
+        if key in candidates:
+            if len(candidates) == 1:
+                stop_intervals.append((first, last))
+            else:
+                unresolved = True
+
+    def covers(first, last):
+        bases = Counter(pos for begin, end in stop_intervals if first <= begin < end <= last
+                        for pos in range(begin, end))
+        return all(bases[pos] == 1 for pos in range(first, last))
+
+    end = ends[key]
+    included = covers(end - 3, end)
+    separate = covers(end, end + 3)
+    if unresolved or included == separate:
+        return "unknown"
+    return "included" if included else "separate"
+
+
+def expected_model(genome, rows, genetic_code=None, *, legacy_policy=False, all_cds=None):
     declared = [row for row in rows if row.kind in TRANSCRIPTS]
     if len(declared) != 1:
         raise ValueError(f"all-model GTF audit requires a unique transcript row for {rows[0].transcript}")
@@ -260,10 +340,12 @@ def expected_model(genome, rows, genetic_code=None):
             return result | {"cds": (None, "cds_phase"), "protein": (None, "cds_phase")}
         offset += row.end - row.begin
 
-    codes = {value for row in [tx, *ordered] for key, value in row.attrs if key == "transl_table"}
+    genes = [row for row in rows if row.kind in {"gene", "pseudogene", "SO:0000336"}]
+    owners = [tx, *ordered] if legacy_policy else [*genes, tx, *ordered]
+    codes = {value for row in owners for key, value in row.attrs if key == "transl_table"}
     if genetic_code is not None:
         codes.add(str(genetic_code))
-    if len(codes) > 1 or any(value not in {"1", "2"} for value in codes):
+    if len(codes) > 1 or any(value not in {str(number) for number in CODES} for value in codes):
         return result | {"cds": (None, "unsupported_code"), "protein": (None, "unsupported_code")}
     code, starts = CODES[int(next(iter(codes), "1"))]
     cds = splice(genome, ordered, tx.strand)
@@ -276,8 +358,12 @@ def expected_model(genome, rows, genetic_code=None):
         key in {"start_range", "end_range"} or (key == "partial" and value == "true")
         for row in ordered for key, value in row.attrs
     ) or bool(tags & {"cds_start_NF", "cds_end_NF"})
-    recoded = any(key in {"exception", "transl_except"} for row in [tx, *ordered] for key, _ in row.attrs)
-    evidence = [tx, *ordered] + [row for row in rows if row.kind in {"gene", "pseudogene", "SO:0000336"}]
+    recoded = any(
+        key == "exception" and value not in {"", "false"}
+        or key == "transl_except" and bool(value)
+        for row in owners for key, value in row.attrs
+    )
+    evidence = [tx, *ordered, *genes]
     recoded |= any(row.kind in {"pseudogene", "SO:0000336"} for row in evidence)
     recoded |= any(
         (key == "pseudo" and value == "true")
@@ -295,7 +381,12 @@ def expected_model(genome, rows, genetic_code=None):
         result["protein"] = None, "unsupported_start"
     else:
         protein = "M" + "".join(code.get(codon) or resolve_triplet(code, codon) for codon in triplets[1:])
-        result["protein"] = (None, "internal_stop") if "*" in protein[:-1] else (protein.encode("ascii"), "")
+        terminal = "unknown" if legacy_policy else terminal_stop_location(
+            tx, exons, ordered, all_cds or ordered,
+            [row for row in rows if row.kind == "stop_codon"],
+        )
+        internal = protein if terminal == "separate" else protein[:-1]
+        result["protein"] = (None, "internal_stop") if "*" in internal else (protein.encode("ascii"), "")
     return result
 
 
@@ -338,7 +429,7 @@ def provider_id(rows, op):
     return next(iter(ids)) if len(ids) == 1 else None
 
 
-def compare_alternatives(observed, genome, rows, genetic_code, differences):
+def compare_alternatives(observed, genome, rows, genetic_code, differences, *, legacy_policy=False):
     ids = {coding_key(row) for row in rows if row.kind == "CDS"}
     alternatives = observed.get("alternatives", {})
     expected = ids if len(ids) > 1 else set()
@@ -347,7 +438,10 @@ def compare_alternatives(observed, genome, rows, genetic_code, differences):
         return
     for key, products in alternatives.items():
         selected = [row for row in rows if row.kind != "CDS" or coding_key(row) == key]
-        reference = expected_model(genome, selected, genetic_code)
+        reference = expected_model(
+            genome, selected, genetic_code, legacy_policy=legacy_policy,
+            all_cds=[row for row in rows if row.kind == "CDS"],
+        )
         for op in ("cds", "protein"):
             sequence, reason = reference[op]
             if sequence is None:
@@ -371,6 +465,7 @@ def audit_models(args, genomes, records, sequence_output):
     }
     provider_counts = {op: Counter() for op in provider}
     differences = []
+    observations = []
     observed_ids = set()
     cli_strands = set()
     with subprocess.Popen([args.batch.resolve(), args.reference], stdout=subprocess.PIPE, text=True) as proc:
@@ -388,12 +483,19 @@ def audit_models(args, genomes, records, sequence_output):
                 continue
             observed_ids.add(tx)
             genome = genomes[tx[1]]
-            compare_alternatives(observed, genome, annotated[tx], args.genetic_code, differences)
-            expected = expected_model(genome, annotated[tx], args.genetic_code)
+            compare_alternatives(
+                observed, genome, annotated[tx], args.genetic_code, differences,
+                legacy_policy=args.legacy_coding_policy,
+            )
+            expected = expected_model(
+                genome, annotated[tx], args.genetic_code, legacy_policy=args.legacy_coding_policy,
+            )
             for op, (sequence, reason) in expected.items():
                 outcome = observed[op]
                 counts[op]["examined"] += 1
                 got = outcome.get("sequence")
+                observations.append((tx, op, outcome.get("code", ""),
+                                     hashlib.sha256(got.encode("ascii")).hexdigest() if got is not None else None))
                 if sequence is None and rejected_as_expected(outcome, reason, args.legacy_errors):
                     counts[op]["expected_rejection"] += 1
                     counts[op][reason] += 1
@@ -433,7 +535,8 @@ def audit_models(args, genomes, records, sequence_output):
     for op, values in provider_counts.items():
         if not (values["matched"] + values["different"]) or values["missing_provider_id"]:
             differences.append(f"{op}: incomplete provider comparison: {dict(values)}")
-    return counts, provider_counts, differences, sorted(cli_strands)
+    fingerprint = hashlib.sha256(json.dumps(sorted(observations), separators=(",", ":")).encode()).hexdigest()
+    return counts, provider_counts, differences, sorted(cli_strands), fingerprint
 
 
 def mismatch(got, expected, label):
@@ -523,14 +626,14 @@ def validate(args):
 
 
     assert nonempty_regions >= min(5, len(comparisons)), "insufficient regional coverage"
-    models, provider, differences, cli_strands = audit_models(args, genomes, records, sequence_output)
+    models, provider, differences, cli_strands, fingerprint = audit_models(args, genomes, records, sequence_output)
 
     print(json.dumps({
         "contig": contig if len(genomes) == 1 else sorted(genomes), "reference_bases": sum(map(len, genomes.values())),
         "original_annotation_rows": len(records), "unique_transcript_gene_pairs": len(expected_map),
         "reference_bases_compared": compared_bases, "nonempty_regions": nonempty_regions,
         "region_comparisons": comparisons,
-        "models": models, "provider": provider, "cli_strands": cli_strands,
+        "model_outcomes_sha256": fingerprint, "models": models, "provider": provider, "cli_strands": cli_strands,
         "difference_examples": differences[:20],
         "sha256": {"kref": digest(args.reference), "gtf": digest(args.gtf), "fasta": digest(args.fasta)},
     }, sort_keys=True))
@@ -547,6 +650,8 @@ def main():
     parser.add_argument("--provider-proteins", type=Path, help="optional same-release protein FASTA")
     parser.add_argument("--genetic-code", type=int, choices=sorted(CODES))
     parser.add_argument("--legacy-errors", action="store_true", help="compare historical observations without error codes")
+    parser.add_argument("--legacy-coding-policy", action="store_true",
+                        help="compare a pre-boundary-change binary against its historical policy")
     validate(parser.parse_args())
 
 
