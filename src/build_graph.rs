@@ -81,6 +81,10 @@ pub(crate) fn validate_acyclic(
         (u64::from_le_bytes(*owner), u64::from_le_bytes(*adjacent))
     };
 
+    if feature_count < u32::MAX as usize && children.len() < u32::MAX as usize {
+        return compact_acyclic(children, feature_count, resident_budget, directory);
+    }
+    // Wide fallback for databases whose vertex or edge IDs exceed 32 bits.
     // The first half stores indegrees. The second half is the ready stack.
     let words = feature_count
         .checked_mul(2)
@@ -120,6 +124,109 @@ pub(crate) fn validate_acyclic(
         }
     }
     if visited != feature_count {
+        return Err(invalid("cycle in structural Parent relationships"));
+    }
+    Ok(())
+}
+
+/// Only owners can participate in a cycle. Each owner stores its first
+/// outgoing edge (one-based) and its indegree in one word. Once the indegree
+/// reaches zero its field doubles as a link in the ready stack.
+enum OwnerTable {
+    Sparse(std::collections::HashMap<u32, u64>),
+    Dense(Scratch),
+}
+impl OwnerTable {
+    fn get(&self, id: u32) -> u64 {
+        match self {
+            Self::Sparse(table) => table.get(&id).copied().unwrap_or_default(),
+            Self::Dense(table) => table.get(id as usize),
+        }
+    }
+    fn set(&mut self, id: u32, value: u64) {
+        match self {
+            Self::Sparse(table) => {
+                table.insert(id, value);
+            }
+            Self::Dense(table) => table.set(id as usize, value),
+        }
+    }
+}
+
+fn compact_acyclic(
+    children: &[[u8; 16]],
+    feature_count: usize,
+    budget: usize,
+    directory: Option<&Path>,
+) -> Result<(), Error> {
+    let owner = |row: &[u8; 16]| u64::from_le_bytes(row[..8].try_into().unwrap()) & !CHILDREN_TAG;
+    let child = |row: &[u8; 16]| u64::from_le_bytes(row[8..].try_into().unwrap());
+    let mut count = 0usize;
+    let mut previous = None;
+    for row in children {
+        let id = owner(row);
+        if id >= feature_count as u64 || child(row) >= feature_count as u64 {
+            return Err(invalid("graph endpoint outside feature table"));
+        }
+        if previous.replace(id) != Some(id) {
+            count += 1;
+        }
+    }
+    let sparse_bytes = count.saturating_mul(64);
+    let mut table = if sparse_bytes <= budget && sparse_bytes < feature_count.saturating_mul(8) {
+        OwnerTable::Sparse(std::collections::HashMap::with_capacity(count))
+    } else {
+        OwnerTable::Dense(Scratch::new(feature_count, budget, directory)?)
+    };
+    for (i, row) in children.iter().enumerate() {
+        if i == 0 || owner(&children[i - 1]) != owner(row) {
+            table.set(owner(row) as u32, i as u64 + 1);
+        }
+    }
+    const DEGREE: u64 = 1 << 32;
+    for row in children {
+        let id = child(row) as u32;
+        let entry = table.get(id);
+        if entry != 0 {
+            table.set(id, entry + DEGREE);
+        }
+    }
+    let mut ready = u32::MAX;
+    for (i, row) in children.iter().enumerate() {
+        let id = owner(row) as u32;
+        if i == 0 || owner(&children[i - 1]) != owner(row) {
+            let entry = table.get(id);
+            if entry < DEGREE {
+                table.set(id, entry | (u64::from(ready) << 32));
+                ready = id;
+            }
+        }
+    }
+    while ready != u32::MAX {
+        let id = ready;
+        let entry = table.get(id);
+        ready = (entry >> 32) as u32;
+        count -= 1;
+        let start = (entry as u32 - 1) as usize;
+        for row in children[start..]
+            .iter()
+            .take_while(|row| owner(row) == u64::from(id))
+        {
+            let next = child(row) as u32;
+            let entry = table.get(next);
+            if entry == 0 {
+                continue;
+            }
+            let updated = entry - DEGREE;
+            if updated < DEGREE {
+                table.set(next, updated | (u64::from(ready) << 32));
+                ready = next;
+            } else {
+                table.set(next, updated);
+            }
+        }
+    }
+    if count != 0 {
         return Err(invalid("cycle in structural Parent relationships"));
     }
     Ok(())
@@ -194,5 +301,36 @@ mod tests {
         assert!(super::allocate_scratch(&mut storage[..], 65538).is_err());
         assert!(storage.iter().all(|&byte| byte == 0));
         super::allocate_scratch(&mut storage[..], 65537).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod graph_tests {
+    use super::*;
+    fn row(owner: u64, child: u64) -> [u8; 16] {
+        let mut row = [0; 16];
+        row[..8].copy_from_slice(&(owner | CHILDREN_TAG).to_le_bytes());
+        row[8..].copy_from_slice(&child.to_le_bytes());
+        row
+    }
+    #[test]
+    fn only_owners_enter_the_cycle_check_and_spill_preserves_results() {
+        for (features, budget) in [(5, 0), (5, 1024), (10000000, 1024)] {
+            compact_acyclic(
+                &[row(0, 1), row(0, 2), row(1, 3), row(2, 3), row(3, 4)],
+                features,
+                budget,
+                None,
+            )
+            .unwrap();
+            for cycle in [vec![row(1, 1)], vec![row(0, 2), row(1, 3), row(3, 1)]] {
+                assert!(
+                    compact_acyclic(&cycle, features, budget, None)
+                        .unwrap_err()
+                        .to_string()
+                        .contains("cycle")
+                );
+            }
+        }
     }
 }
