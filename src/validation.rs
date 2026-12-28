@@ -2,7 +2,8 @@
 
 use crate::projection::TranscriptProjection;
 use crate::transcripts::{
-    CodingModel, CodingSequence, append_span, coding_models, coding_sequence, sequence_for_model,
+    CodingModel, CodingSequence, TranscriptModel, append_span, cds_phase, coding_sequence,
+    contains, sequence_for_model,
 };
 use crate::{Error, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand, invalid};
 use serde_json::{Value, json};
@@ -164,40 +165,8 @@ pub(crate) fn is_exon(kind: &str) -> bool {
     crate::classify(kind) == crate::FeatureClass::Exon
 }
 
-/// Computes the initial CDS phase, checking every subsequent segment in
-/// transcription order. Phase on an internal row describes codon carryover.
-pub(crate) fn cds_phase(rows: &[FeatureRef<'_>]) -> Result<Option<u8>, Error> {
-    let Some(first_row) = rows.first() else {
-        return Ok(None);
-    };
-    let first_phase = first_row
-        .phase
-        .ok_or_else(|| invalid("first CDS segment has no phase"))?;
-    let mut consumed_modulo = (3 - u64::from(first_phase)) % 3;
-    for row in rows {
-        let expected = ((3 - consumed_modulo) % 3) as u8;
-        if row.interval.is_empty() || row.phase != Some(expected) {
-            return Err(invalid(format!(
-                "CDS segment {} has phase {:?}; expected {expected} in transcript order",
-                row.id.0, row.phase
-            )));
-        }
-        consumed_modulo = (consumed_modulo + row.interval.len() % 3) % 3;
-    }
-    Ok(Some(first_phase))
-}
-
 fn has_attribute(row: FeatureRef<'_>, key: &str) -> Result<bool, Error> {
     Ok(row.values(key).next().transpose()?.is_some())
-}
-
-pub(crate) fn contains(parent: FeatureRef<'_>, child: FeatureRef<'_>) -> bool {
-    parent.contig == child.contig
-        && (parent.strand == child.strand
-            || !matches!(parent.strand, Strand::Forward | Strand::Reverse)
-            || !matches!(child.strand, Strand::Forward | Strand::Reverse))
-        && parent.interval.start() <= child.interval.start()
-        && parent.interval.end() >= child.interval.end()
 }
 
 fn ncbi_adjustment(
@@ -310,7 +279,9 @@ pub fn validate_reference(
                 let parent = db.feature(parent?)?;
                 let relevant = (transcript && crate::is_gene(parent.kind))
                     || (exon_or_cds && crate::is_transcript(parent.kind));
-                if relevant && !contains(parent, row) {
+                if relevant
+                    && (!contains(parent, row) || (exon_or_cds && parent.strand != row.strand))
+                {
                     report.feature(
                         "parent_locus",
                         format!(
@@ -338,32 +309,28 @@ fn validate_transcript(
 ) -> Result<(), Error> {
     let id = transcript.id;
     report.checked("transcripts");
-    let mut exons = Vec::new();
-    let mut codons = [Vec::new(), Vec::new()];
-    for child in db.children(id)? {
-        let row = db.feature(child?)?;
-        match row.kind {
-            "start_codon" | "SO:0000318" => codons[0].push(row),
-            "stop_codon" | "SO:0000319" => codons[1].push(row),
-            _ if is_exon(row.kind) => exons.push(row.interval),
-            _ => {}
-        }
-    }
-    exons.sort_unstable();
-    exons.dedup();
-    if !exons.is_empty() {
+    let model = TranscriptModel::load(db, id)?;
+    let projection = model.projection();
+    if !model.exons.is_empty() {
         report.checked("exon_geometry");
-        if exons.windows(2).any(|pair| pair[0].overlaps(pair[1])) {
+        // The row pass already reports exon bounds under parent_locus.
+        if let Err(error) = &projection
+            && !model.invalid_exon
+        {
             report.feature(
-                "overlapping_exons",
-                "transcript contains overlapping exons",
+                if model.overlapping_exons() {
+                    "overlapping_exons"
+                } else {
+                    "exon_geometry"
+                },
+                error.to_string(),
                 id,
                 false,
             );
         }
     }
 
-    match coding_models(db, transcript) {
+    match model.coding_models() {
         Err(error) => report.feature("cds_model_identity", error.to_string(), id, false),
         Ok(models) if models.is_empty() => {
             match crate::formats::gene_pred_coding_spans(transcript) {
@@ -386,15 +353,16 @@ fn validate_transcript(
         }
         Ok(models) => {
             let unique_model = models.len() == 1;
-            for model in models {
+            let projection = projection.as_ref().ok().and_then(Option::as_ref);
+            for coding in models {
                 report.checked("coding_models");
                 validate_coding_model(
                     db,
-                    transcript,
+                    &model,
                     profile,
-                    model,
-                    &exons,
-                    unique_model.then_some(&codons),
+                    coding,
+                    projection,
+                    unique_model.then_some(&model.codons),
                     report,
                 )?;
             }
@@ -405,15 +373,16 @@ fn validate_transcript(
 
 fn validate_coding_model(
     db: &ReferenceDb,
-    transcript: FeatureRef<'_>,
+    model: &TranscriptModel<'_>,
     profile: ValidationProfile,
-    model: CodingModel<'_>,
-    exons: &[Interval],
+    coding: CodingModel<'_>,
+    projection: Option<&TranscriptProjection<'_>>,
     codons: Option<&[Vec<FeatureRef<'_>>; 2]>,
     report: &mut ValidationReport,
 ) -> Result<(), Error> {
+    let transcript = model.row;
     let id = transcript.id;
-    let cds = &model.segments;
+    let cds = &coding.segments;
     let adjustment = ncbi_adjustment(transcript, cds, profile)?;
     report.checked("cds_phase");
     let phase_ok = match cds_phase(cds) {
@@ -445,13 +414,8 @@ fn validate_coding_model(
             adjustment,
         );
     }
-    let within_exons = cds.iter().all(|row| {
-        exons.is_empty()
-            || exons.iter().any(|exon| {
-                exon.start() <= row.interval.start() && exon.end() >= row.interval.end()
-            })
-    });
-    if !exons.is_empty() {
+    let within_exons = cds.iter().all(|&row| model.covers_cds(row));
+    if !model.exons.is_empty() {
         report.checked("cds_exon_membership");
     }
     if !within_exons {
@@ -466,13 +430,17 @@ fn validate_coding_model(
         report.checked("coding_models_without_sequence");
         return Ok(());
     }
-    if !phase_ok || overlapping || !within_exons {
+    if !phase_ok
+        || overlapping
+        || !within_exons
+        || (!model.exons.is_empty() && projection.is_none())
+    {
         report.checked("coding_models_with_invalid_geometry");
         return Ok(());
     }
     if let Some(codons) = codons
         && codons.iter().any(|rows| !rows.is_empty())
-        && let Ok(projection) = TranscriptProjection::from_reference(db, id)
+        && let Some(projection) = projection
         && let Some(first) = cds.first()
         && let Some(last) = cds.last()
     {
@@ -526,7 +494,7 @@ fn validate_coding_model(
             }
         }
     }
-    match sequence_for_model(db, transcript, model) {
+    match sequence_for_model(db, model, coding) {
         Ok(coding) => {
             if let Some(codons) = codons {
                 validate_codon_bases(db, transcript, &coding, codons, report)?;

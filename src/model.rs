@@ -11,13 +11,16 @@ pub enum FeatureClass {
     NonCodingRna,
     Exon,
     Cds,
+    StartCodon,
+    StopCodon,
+    Selenocysteine,
     Utr,
     Regulatory,
     Other,
 }
 
 /// Version of the supported Sequence Ontology term and alias subset.
-pub const CLASSIFICATION_VERSION: &str = "so-subset-2";
+pub const CLASSIFICATION_VERSION: &str = "so-subset-3";
 pub fn classify(kind: &str) -> FeatureClass {
     use FeatureClass::*;
     match kind {
@@ -33,6 +36,9 @@ pub fn classify(kind: &str) -> FeatureClass {
         | "SO:0000275" => NonCodingRna,
         "exon" | "SO:0000147" => Exon,
         "CDS" | "SO:0000316" => Cds,
+        "start_codon" | "SO:0000318" => StartCodon,
+        "stop_codon" | "SO:0000319" => StopCodon,
+        "selenocysteine" | "Selenocysteine" | "SO:0001455" => Selenocysteine,
         "UTR" | "three_prime_UTR" | "five_prime_UTR" | "5UTR" | "3UTR" => Utr,
         "regulatory_region" | "promoter" | "enhancer" => Regulatory,
         _ => Other,

@@ -1,6 +1,6 @@
 //! Coordinate projection over explicitly annotated exon intervals.
 
-use crate::{Error, FeatureId, Interval, ReferenceDb, annotation::Strand, invalid};
+use crate::{Error, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand, invalid};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ProjectedSegment {
@@ -21,40 +21,14 @@ impl<'a> TranscriptProjection<'a> {
     /// Exact duplicate exons are collapsed. Partially overlapping, out-of-bound,
     /// unstranded, and cross-contig exon models are rejected.
     pub fn from_reference(db: &'a ReferenceDb, transcript: FeatureId) -> Result<Self, Error> {
-        let row = db.feature(transcript)?;
-        if !crate::is_transcript(row.kind) {
-            return Err(invalid("projection requires a transcript feature"));
-        }
+        crate::transcripts::TranscriptModel::load(db, transcript)?
+            .projection()?
+            .ok_or_else(|| invalid("projection requires annotated exon intervals"))
+    }
+
+    pub(crate) fn from_exons(row: FeatureRef<'a>, exons: &[Interval]) -> Result<Self, Error> {
         if !matches!(row.strand, Strand::Forward | Strand::Reverse) {
             return Err(invalid("projection requires a known transcript strand"));
-        }
-        let mut exons = Vec::new();
-        for child in db.children(transcript)? {
-            let exon = db.feature(child?)?;
-            if !crate::validation::is_exon(exon.kind) {
-                continue;
-            }
-            if exon.contig != row.contig
-                || exon.strand != row.strand
-                || exon.interval.start() < row.interval.start()
-                || exon.interval.end() > row.interval.end()
-            {
-                return Err(invalid(
-                    "exon lies outside the transcript contig, strand, or bounds",
-                ));
-            }
-            if exon.interval.is_empty() {
-                return Err(invalid("projection requires nonempty exons"));
-            }
-            exons.push(exon.interval);
-        }
-        if exons.is_empty() {
-            exons = row.blocks()?.unwrap_or_default();
-        }
-        exons.sort_unstable();
-        exons.dedup();
-        if exons.is_empty() || exons.windows(2).any(|pair| pair[0].overlaps(pair[1])) {
-            return Err(invalid("projection requires nonoverlapping exon intervals"));
         }
         let length = exons.iter().try_fold(0u64, |length, exon| {
             length
@@ -63,7 +37,7 @@ impl<'a> TranscriptProjection<'a> {
         })?;
         let mut cursor = 0;
         let mut genomic_order = Vec::with_capacity(exons.len());
-        for exon in exons {
+        for &exon in exons {
             let (start, end) = if row.strand == Strand::Forward {
                 (cursor, cursor + exon.len())
             } else {

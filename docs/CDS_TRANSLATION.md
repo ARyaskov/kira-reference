@@ -54,3 +54,8 @@ bounds is noncoding. Basic formats lack explicit CDS phase and completeness
 fields, so the coding boundary is used as the frame origin. Translation
 retains the same checks on initiation and codon length. BED12 thick bounds
 are display metadata and do not establish a coding model.
+
+The transcript model collects direct exon, CDS and codon children in one
+traversal. Projection, reconstruction and validation share its exon chain.
+Each CDS row must fit within one exon when an exon chain is available.
+Adjacent annotated exons remain separate even when there is no genomic gap.

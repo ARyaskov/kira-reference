@@ -1,11 +1,8 @@
 //! Strand-aware transcript and coding sequence extraction from human reference annotations.
 
 use crate::{
-    Error, FeatureId, FeatureRef, Interval, ReferenceDb,
-    annotation::Strand,
-    invalid,
-    projection::TranscriptProjection,
-    validation::{SequenceAlphabet, cds_phase, contains, is_cds, is_exon},
+    Error, FeatureClass, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand,
+    classify, invalid, projection::TranscriptProjection, validation::SequenceAlphabet,
 };
 use std::collections::BTreeMap;
 
@@ -202,21 +199,136 @@ fn coding_identifier(row: FeatureRef<'_>) -> Result<Option<&str>, Error> {
     }
 }
 
+/// Computes the initial CDS phase, checking every subsequent segment in
+/// transcription order. Phase on an internal row describes codon carryover.
+pub(crate) fn cds_phase(rows: &[FeatureRef<'_>]) -> Result<Option<u8>, Error> {
+    let Some(first_row) = rows.first() else {
+        return Ok(None);
+    };
+    let first_phase = first_row
+        .phase
+        .ok_or_else(|| invalid("first CDS segment has no phase"))?;
+    let mut consumed_modulo = (3 - u64::from(first_phase)) % 3;
+    for row in rows {
+        let expected = ((3 - consumed_modulo) % 3) as u8;
+        if row.interval.is_empty() || row.phase != Some(expected) {
+            return Err(invalid(format!(
+                "CDS segment {} has phase {:?}; expected {expected} in transcript order",
+                row.id.0, row.phase
+            )));
+        }
+        consumed_modulo = (consumed_modulo + row.interval.len() % 3) % 3;
+    }
+    Ok(Some(first_phase))
+}
+
+pub(crate) fn contains(parent: FeatureRef<'_>, child: FeatureRef<'_>) -> bool {
+    parent.contig == child.contig
+        && (parent.strand == child.strand
+            || !matches!(parent.strand, Strand::Forward | Strand::Reverse)
+            || !matches!(child.strand, Strand::Forward | Strand::Reverse))
+        && parent.interval.start() <= child.interval.start()
+        && parent.interval.end() >= child.interval.end()
+}
+
+/// A transcript and its direct biological children, collected in one graph walk.
+pub(crate) struct TranscriptModel<'a> {
+    pub(crate) row: FeatureRef<'a>,
+    pub(crate) exons: Vec<Interval>,
+    pub(crate) codons: [Vec<FeatureRef<'a>>; 2],
+    cds: Vec<FeatureRef<'a>>,
+    has_selenocysteine: bool,
+    pub(crate) invalid_exon: bool,
+}
+
+impl<'a> TranscriptModel<'a> {
+    pub(crate) fn load(db: &'a ReferenceDb, id: FeatureId) -> Result<Self, Error> {
+        let row = db.feature(id)?;
+        if !crate::is_transcript(row.kind) {
+            return Err(invalid("projection requires a transcript feature"));
+        }
+        let mut model = Self {
+            row,
+            exons: Vec::new(),
+            codons: [Vec::new(), Vec::new()],
+            cds: Vec::new(),
+            has_selenocysteine: false,
+            invalid_exon: false,
+        };
+        for child in db.children(id)? {
+            let feature = db.feature(child?)?;
+            match classify(feature.kind) {
+                FeatureClass::Exon => {
+                    model.invalid_exon |= !model.contains(feature);
+                    model.exons.push(feature.interval);
+                }
+                FeatureClass::Cds => model.cds.push(feature),
+                FeatureClass::StartCodon => model.codons[0].push(feature),
+                FeatureClass::StopCodon => model.codons[1].push(feature),
+                FeatureClass::Selenocysteine => model.has_selenocysteine = true,
+                _ => {}
+            }
+        }
+        if model.exons.is_empty() {
+            model.exons = row.blocks()?.unwrap_or_default();
+        }
+        model.exons.sort_unstable();
+        model.exons.dedup();
+        Ok(model)
+    }
+
+    pub(crate) fn contains(&self, child: FeatureRef<'_>) -> bool {
+        self.row.strand == child.strand && contains(self.row, child) && !child.interval.is_empty()
+    }
+
+    pub(crate) fn overlapping_exons(&self) -> bool {
+        self.exons.windows(2).any(|pair| pair[0].overlaps(pair[1]))
+    }
+
+    pub(crate) fn projection(&self) -> Result<Option<TranscriptProjection<'a>>, Error> {
+        if self.exons.is_empty() {
+            return Ok(None);
+        }
+        if self.invalid_exon {
+            return Err(invalid(
+                "exon lies outside the transcript contig, strand, or bounds",
+            ));
+        }
+        if self.overlapping_exons() {
+            return Err(invalid("projection requires nonoverlapping exon intervals"));
+        }
+        TranscriptProjection::from_exons(self.row, &self.exons).map(Some)
+    }
+
+    /// A CDS row spans at most one exon. Adjacent exons remain distinct annotations.
+    pub(crate) fn covers_cds(&self, row: FeatureRef<'_>) -> bool {
+        self.exons.is_empty()
+            || self.exons.iter().any(|exon| {
+                exon.start() <= row.interval.start() && row.interval.end() <= exon.end()
+            })
+    }
+
+    pub(crate) fn coding_models(&self) -> Result<Vec<CodingModel<'a>>, Error> {
+        group_cds(&self.cds, self.row.strand)
+    }
+}
+
 /// Resolve direct CDS children into independent models.
 /// Unidentified segments form one model when the transcript has no identified segments.
 pub fn coding_models<'a>(
     db: &'a ReferenceDb,
     transcript: FeatureRef<'a>,
 ) -> Result<Vec<CodingModel<'a>>, Error> {
+    TranscriptModel::load(db, transcript.id)?.coding_models()
+}
+
+fn group_cds<'a>(rows: &[FeatureRef<'a>], strand: Strand) -> Result<Vec<CodingModel<'a>>, Error> {
     let mut grouped = BTreeMap::<_, Vec<_>>::new();
-    for id in db.children(transcript.id)? {
-        let row = db.feature(id?)?;
-        if is_cds(row.kind) {
-            grouped
-                .entry(coding_identifier(row)?)
-                .or_default()
-                .push(row);
-        }
+    for &row in rows {
+        grouped
+            .entry(coding_identifier(row)?)
+            .or_default()
+            .push(row);
     }
     if grouped.len() > 1 && grouped.contains_key(&None) {
         return Err(invalid(
@@ -227,7 +339,7 @@ pub fn coding_models<'a>(
         .into_iter()
         .map(|(id, mut segments)| {
             segments.sort_unstable_by_key(|row| row.interval);
-            if transcript.strand == Strand::Reverse {
+            if strand == Strand::Reverse {
                 segments.reverse();
             }
             CodingModel { id, segments }
@@ -269,15 +381,14 @@ pub fn coding_sequence_for(
     id: FeatureId,
     model_id: Option<&str>,
 ) -> Result<CodingSequence, Error> {
-    let transcript = db.feature(id)?;
-    if !crate::is_transcript(transcript.kind)
-        || !matches!(transcript.strand, Strand::Forward | Strand::Reverse)
-    {
+    let model = TranscriptModel::load(db, id)?;
+    let transcript = model.row;
+    if !matches!(transcript.strand, Strand::Forward | Strand::Reverse) {
         return Err(invalid(
             "CDS extraction requires a transcript with a known strand",
         ));
     }
-    let models = coding_models(db, transcript)?;
+    let models = model.coding_models()?;
     if models.is_empty()
         && model_id.is_none()
         && let Some(spans) = crate::formats::gene_pred_coding_spans(transcript)?
@@ -302,17 +413,18 @@ pub fn coding_sequence_for(
             recoding: recoding(transcript)?,
         });
     }
-    let model = select_model(models, model_id)?;
-    sequence_for_model(db, transcript, model)
+    let coding = select_model(models, model_id)?;
+    model.projection()?;
+    sequence_for_model(db, &model, coding)
 }
 
 pub(crate) fn sequence_for_model(
     db: &ReferenceDb,
-    transcript: FeatureRef<'_>,
-    model: CodingModel<'_>,
+    model: &TranscriptModel<'_>,
+    coding: CodingModel<'_>,
 ) -> Result<CodingSequence, Error> {
-    let id = transcript.id;
-    let rows = model.segments;
+    let transcript = model.row;
+    let rows = coding.segments;
     let phase = cds_phase(&rows)?.ok_or_else(|| invalid("coding model has no segments"))?;
     let mut genetic_code = None;
     annotated_code(transcript, &mut genetic_code)?;
@@ -321,23 +433,12 @@ pub(crate) fn sequence_for_model(
         ..Default::default()
     };
     completeness.add_tags(transcript)?;
-    let mut has_recoding = recoding(transcript)?;
-    let mut has_exons = false;
-    for child in db.children(id)? {
-        let row = db.feature(child?)?;
-        has_exons |= is_exon(row.kind);
-        has_recoding |= matches!(row.kind, "Selenocysteine" | "selenocysteine" | "SO:0001455");
-    }
-    let projection = if has_exons {
-        Some(TranscriptProjection::from_reference(db, id)?)
-    } else {
-        None
-    };
+    let mut has_recoding = recoding(transcript)? || model.has_selenocysteine;
     let mut sequence = Vec::new();
     let mut previous: Option<Interval> = None;
     let segment_count = rows.len();
     for (index, row) in rows.into_iter().enumerate() {
-        if !contains(transcript, row) || transcript.strand != row.strand {
+        if !model.contains(row) {
             return Err(invalid(
                 "CDS segment falls outside the transcript locus or strand",
             ));
@@ -347,14 +448,7 @@ pub(crate) fn sequence_for_model(
                 "overlapping CDS segments require biological reconciliation",
             ));
         }
-        if projection.as_ref().is_some_and(|projection| {
-            projection
-                .genomic_to_transcript(row.interval)
-                .iter()
-                .map(|segment| segment.genomic.len())
-                .sum::<u64>()
-                != row.interval.len()
-        }) {
+        if !model.covers_cds(row) {
             return Err(invalid(
                 "CDS segment includes bases outside its transcript exons",
             ));

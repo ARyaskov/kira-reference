@@ -376,3 +376,62 @@ fn gene_pred_and_refflat_extract_coding_spans_on_both_strands() {
             .success()
     );
 }
+
+#[test]
+fn extraction_and_validation_reject_one_cds_row_crossing_adjacent_exons() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("source.gff3"),
+        concat!(
+            "##gff-version 3\n",
+            "f\ttest\tmRNA\t1\t9\t.\t+\t.\tID=t\n",
+            "f\ttest\texon\t1\t4\t.\t+\t.\tParent=t\n",
+            "f\ttest\texon\t5\t9\t.\t+\t.\tParent=t\n",
+            "f\ttest\tCDS\t1\t9\t.\t+\t0\tParent=t\n",
+        ),
+    )
+    .unwrap();
+    fs::write(path.join("source.fa"), ">f\nATGAAATAA\n").unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "source.gff3",
+            "--fasta",
+            "source.fa",
+            "--out",
+            "source.kref",
+        ],
+    );
+    assert_eq!(
+        stdout(path, &["transcript-sequence", "source.kref", "--id", "t"]),
+        ">t\nATGAAATAA\n"
+    );
+    let cds = run(path, &["cds", "source.kref", "--id", "t"]);
+    assert!(!cds.status.success());
+    assert!(String::from_utf8_lossy(&cds.stderr).contains("outside its transcript exons"));
+    let validation = run(
+        path,
+        &[
+            "validate",
+            "source.gff3",
+            "--profile",
+            "biological",
+            "--report",
+            "-",
+        ],
+    );
+    assert!(!validation.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&validation.stdout).unwrap();
+    assert_eq!(report["diagnostics"][0]["code"], "cds_outside_exons");
+    assert_eq!(
+        kira_reference::classify("SO:0000318"),
+        kira_reference::FeatureClass::StartCodon
+    );
+    assert_eq!(
+        kira_reference::classify("stop_codon"),
+        kira_reference::FeatureClass::StopCodon
+    );
+}
