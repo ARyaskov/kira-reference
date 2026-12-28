@@ -66,8 +66,22 @@ pub(super) fn validate(
     output: &mut dyn Write,
 ) -> Result<(), Error> {
     let mut report = ValidationReport::default();
+    let stream = if let Some(path) = &command.diagnostics_jsonl {
+        if path == Path::new("-") || Some(path) == command.report.as_ref() || path.try_exists()? {
+            return Err(error("diagnostics require a separate new file"));
+        }
+        let tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
+        report.start_jsonl(tmp.reopen()?)?;
+        Some((tmp, path))
+    } else {
+        None
+    };
     if let Err(cause) = run_validation(&command, memory_limit, &mut report) {
         report.error("validation_input", cause.to_string());
+    }
+    if let Some((tmp, path)) = stream {
+        report.finish_jsonl()?;
+        tmp.persist_noclobber(path).map_err(|e| e.error)?;
     }
     let mut report_on_stdout = false;
     if let Some(path) = &command.report {

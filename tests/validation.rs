@@ -411,3 +411,39 @@ fn strict_gff_version_is_a_physical_header_and_targets_round_trip() {
         );
     }
 }
+
+#[test]
+fn complete_diagnostics_stream_outlives_a_failed_validation() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut input = "##gff-version 3\n".to_owned();
+    for i in 0..103 {
+        input.push_str(&format!("X\tsrc\tCDS\t1\t3\t.\t+\t.\tID=c{i}\n"));
+    }
+    fs::write(dir.path().join("a.gff3"), input).unwrap();
+    let args = [
+        "a.gff3",
+        "--profile",
+        "gff3-strict",
+        "--diagnostics-jsonl",
+        "all.jsonl",
+        "--report",
+        "-",
+    ];
+    let result = run(dir.path(), &args);
+    assert!(!result.status.success());
+    let summary = json(&result);
+    assert_eq!(
+        summary["diagnostic_counts"]["missing_cds_phase"]["errors"],
+        103
+    );
+    assert_eq!(summary["omitted_diagnostics"], 3);
+    let file = dir.path().join("all.jsonl");
+    let content = fs::read_to_string(&file).unwrap();
+    assert_eq!(content.lines().count(), 103);
+    let row: serde_json::Value = serde_json::from_str(content.lines().last().unwrap()).unwrap();
+    assert_eq!(row["ID"][0], "c102");
+    assert_eq!(row["start0"], 0);
+    assert_eq!(row["end0"], 3);
+    assert!(!run(dir.path(), &args).status.success());
+    assert_eq!(content, fs::read_to_string(file).unwrap());
+}

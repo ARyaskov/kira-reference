@@ -267,6 +267,9 @@ pub(super) struct Validate {
     /// Write a JSON diagnostic report. Use '-' for standard output.
     #[arg(long)]
     pub(super) report: Option<PathBuf>,
+    /// Write every diagnostic as JSON Lines to a new file.
+    #[arg(long)]
+    pub(super) diagnostics_jsonl: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, ValueEnum)]

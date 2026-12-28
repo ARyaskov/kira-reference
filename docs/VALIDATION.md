@@ -28,7 +28,12 @@ accept lowercase symbols. The aligned DNA profile also accepts gaps.
 
 `--report -` writes one JSON object to stdout, including for invalid input.
 A named report creates a new file. Reports include severity, codes, total
-error and warning counts, up to 100 diagnostics and the omitted count.
+error and warning counts by code, samples of up to 100 errors and 100 warnings
+independently, and the omitted count. Add `--diagnostics-jsonl all.jsonl` to
+stream every diagnostic to a separate new file, including on validation
+failure. Feature entries include source, contig, kind, zero-based half-open
+`start0` and `end0`, and available model identifiers. Input failures can
+precede feature creation and have no coordinates.
 A structural build may stop upon the first input error. A nonzero exit
 status indicates an error.
 

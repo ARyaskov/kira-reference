@@ -9,7 +9,7 @@ use crate::transcripts::{
 use crate::{Error, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand, invalid};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::BufRead;
+use std::io::{BufRead, BufWriter, Write};
 
 use crate::Hardware;
 use crate::annotation::{Entry, Format, Reader};
@@ -95,6 +95,9 @@ pub struct RuleCoverage {
 /// Keeps a bounded diagnostic sample and counts every reported failure.
 #[derive(Debug, Default)]
 pub struct ValidationReport {
+    pub diagnostic_counts: BTreeMap<&'static str, DiagnosticCount>,
+    stream: Option<BufWriter<std::fs::File>>,
+    stream_error: Option<Error>,
     pub diagnostics: Vec<Diagnostic>,
     pub errors: usize,
     pub warnings: usize,
@@ -102,7 +105,57 @@ pub struct ValidationReport {
     pub rule_coverage: BTreeMap<&'static str, RuleCoverage>,
 }
 
+#[derive(Debug, Default, serde::Serialize)]
+pub struct DiagnosticCount {
+    pub errors: usize,
+    pub warnings: usize,
+}
+
+impl Diagnostic {
+    fn json(&self) -> Value {
+        json!({"severity": if self.warning {"warning"} else {"error"}, "code":self.code,
+        "feature": self.feature.map(|id| id.0), "message": self.message})
+    }
+    fn write_jsonl(&self, db: Option<&ReferenceDb>, writer: &mut impl Write) -> Result<(), Error> {
+        let mut value = self.json();
+        if let (Some(db), Some(id)) = (db, self.feature) {
+            let row = db.feature(id)?;
+            value["contig"] = json!(row.contig);
+            value["source"] = json!(row.source);
+            value["kind"] = json!(row.kind);
+            value["start0"] = json!(row.interval.start());
+            value["end0"] = json!(row.interval.end());
+            for key in ["ID", "Parent", "gene_id", "transcript_id", "protein_id"] {
+                let ids = row.values(key).collect::<Result<Vec<_>, _>>()?;
+                if !ids.is_empty() {
+                    value[key] = json!(ids);
+                }
+            }
+        }
+        writeln!(writer, "{value}")?;
+        Ok(())
+    }
+}
+
 impl ValidationReport {
+    /// Attach a complete diagnostic stream before validation. Call finish_jsonl to check writes.
+    pub fn start_jsonl(&mut self, output: std::fs::File) -> Result<(), Error> {
+        if self.stream.is_some() || self.errors != 0 || self.warnings != 0 {
+            return Err(invalid("diagnostic stream requires a fresh report"));
+        }
+        self.stream = Some(BufWriter::new(output));
+        Ok(())
+    }
+    pub fn finish_jsonl(&mut self) -> Result<(), Error> {
+        if let Some(e) = self.stream_error.take() {
+            return Err(e);
+        }
+        if let Some(mut writer) = self.stream.take() {
+            writer.flush()?;
+        }
+        Ok(())
+    }
+
     fn checked(&mut self, name: &'static str) {
         *self.checks.entry(name).or_default() += 1;
         self.rule_coverage.entry(name).or_default().checked += 1;
@@ -117,17 +170,18 @@ impl ValidationReport {
     }
 
     pub fn error(&mut self, code: &'static str, message: impl Into<String>) {
-        self.push(code, message.into(), None, false);
+        self.push(code, message.into(), None, false, None);
     }
 
     fn feature(
         &mut self,
+        db: &ReferenceDb,
         code: &'static str,
         message: impl Into<String>,
         feature: FeatureId,
         warning: bool,
     ) {
-        self.push(code, message.into(), Some(feature), warning);
+        self.push(code, message.into(), Some(feature), warning, Some(db));
     }
 
     fn push(
@@ -136,35 +190,37 @@ impl ValidationReport {
         message: String,
         feature: Option<FeatureId>,
         warning: bool,
+        db: Option<&ReferenceDb>,
     ) {
-        if warning {
+        let count = self.diagnostic_counts.entry(code).or_default();
+        let seen = if warning {
+            count.warnings += 1;
             self.warnings += 1;
+            self.warnings
         } else {
+            count.errors += 1;
             self.errors += 1;
+            self.errors
+        };
+        let diagnostic = Diagnostic {
+            code,
+            message,
+            feature,
+            warning,
+        };
+        if let Some(writer) = &mut self.stream
+            && let Err(e) = diagnostic.write_jsonl(db, writer)
+        {
+            self.stream_error = Some(e);
+            self.stream = None;
         }
-        if self.diagnostics.len() < 100 {
-            self.diagnostics.push(Diagnostic {
-                code,
-                message,
-                feature,
-                warning,
-            });
+        if seen <= 100 {
+            self.diagnostics.push(diagnostic);
         }
     }
 
     pub fn json(&self, profile: ValidationProfile) -> Value {
-        let diagnostics = self
-            .diagnostics
-            .iter()
-            .map(|entry| {
-                json!({
-                    "severity": if entry.warning { "warning" } else { "error" },
-                    "code": entry.code,
-                    "feature": entry.feature.map(|id| id.0),
-                    "message": entry.message,
-                })
-            })
-            .collect::<Vec<_>>();
+        let diagnostics: Vec<_> = self.diagnostics.iter().map(Diagnostic::json).collect();
         json!({
             "profile": profile.name(),
             "ok": self.errors == 0,
@@ -172,6 +228,7 @@ impl ValidationReport {
             "warnings": self.warnings,
             "diagnostics": diagnostics,
             "checks": self.checks,
+        "diagnostic_counts": self.diagnostic_counts,
             "rule_coverage": self.rule_coverage,
             "omitted_diagnostics": self.errors + self.warnings - diagnostics.len(),
         })
@@ -222,6 +279,7 @@ fn ncbi_adjustment(
 }
 
 fn report_coding_exceptions(
+    db: &ReferenceDb,
     exceptions: &BTreeSet<CodingException>,
     id: FeatureId,
     report: &mut ValidationReport,
@@ -232,6 +290,7 @@ fn report_coding_exceptions(
     report.checked("coding_models_with_exceptions");
     for kind in exceptions {
         report.feature(
+            db,
             "coding_exception",
             format!("coding model requires interpretation for {}", kind.label()),
             id,
@@ -298,7 +357,7 @@ pub fn validate_reference(
     for id in db.features()? {
         let row = db.feature(id)?;
         if is_cds(row.kind) && row.phase.is_none() {
-            report.feature("missing_cds_phase", "CDS phase is required", id, false);
+            report.feature(db, "missing_cds_phase", "CDS phase is required", id, false);
         }
         if !profile.checks_biology() {
             continue;
@@ -312,6 +371,7 @@ pub fn validate_reference(
             && !matches!(row.strand, Strand::Forward | Strand::Reverse)
         {
             report.feature(
+                db,
                 "unknown_strand",
                 "GTF locus requires a known strand",
                 id,
@@ -324,6 +384,7 @@ pub fn validate_reference(
                     && !has_attribute(row, name)?
                 {
                     report.feature(
+                        db,
                         "gencode_attribute",
                         format!("GENCODE GTF row requires {name}"),
                         id,
@@ -346,6 +407,7 @@ pub fn validate_reference(
                         continue;
                     }
                     report.feature(
+                        db,
                         "parent_locus",
                         format!(
                             "row lies outside the locus or strand of parent {}",
@@ -378,6 +440,7 @@ pub fn validate_reference(
             } else if !supported {
                 report.skipped("cds_owner");
                 report.feature(
+                    db,
                     "unsupported_cds_owner",
                     "CDS has no supported gene or transcript parent",
                     id,
@@ -500,7 +563,7 @@ fn validate_direct_cds_models(
                 }
             }
             Err(error) => {
-                report.feature("cds_model_identity", error.to_string(), row.id, false);
+                report.feature(db, "cds_model_identity", error.to_string(), row.id, false);
             }
         }
     }
@@ -517,7 +580,7 @@ fn validate_direct_cds_models(
     match group_cds(&identified, Strand::Forward, None) {
         Ok(grouped) => models.extend(grouped),
         Err(error) => {
-            report.feature("cds_model_identity", error.to_string(), first.id, false);
+            report.feature(db, "cds_model_identity", error.to_string(), first.id, false);
         }
     }
     for mut coding in models {
@@ -564,6 +627,7 @@ fn validate_transcript(
             && !model.invalid_exon
         {
             report.feature(
+                db,
                 if model.overlapping_exons() {
                     "overlapping_exons"
                 } else {
@@ -577,7 +641,7 @@ fn validate_transcript(
     }
 
     match model.coding_models() {
-        Err(error) => report.feature("cds_model_identity", error.to_string(), id, false),
+        Err(error) => report.feature(db, "cds_model_identity", error.to_string(), id, false),
         Ok(models) if models.is_empty() => {
             match crate::formats::gene_pred_coding_spans(transcript) {
                 Ok(Some(spans)) if !spans.is_empty() => {
@@ -585,18 +649,18 @@ fn validate_transcript(
                     report.not_applicable("cds_phase");
                     report.not_applicable("cds_exon_membership");
                     report.not_applicable("cds_continuity");
-                    report_coding_exceptions(&model.exceptions_for(db, None)?, id, report);
+                    report_coding_exceptions(db, &model.exceptions_for(db, None)?, id, report);
                     report.checked("cds_genetic_code");
                     if let Err(error) = resolve_genetic_code(db, transcript, &[]) {
-                        report.feature("cds_genetic_code", error.to_string(), id, false);
+                        report.feature(db, "cds_genetic_code", error.to_string(), id, false);
                         report.skipped("coding_models_with_sequence");
                         return Ok(());
                     }
                     if db.header().has_sequence {
                         match coding_sequence(db, id) {
-                            Ok(coding) => validate_coding_bases(&coding, id, report),
+                            Ok(coding) => validate_coding_bases(db, &coding, id, report),
                             Err(error) => {
-                                report.feature("cds_sequence", error.to_string(), id, false)
+                                report.feature(db, "cds_sequence", error.to_string(), id, false)
                             }
                         }
                     } else {
@@ -604,7 +668,7 @@ fn validate_transcript(
                         report.skipped("coding_models_with_sequence");
                     }
                 }
-                Err(error) => report.feature("cds_geometry", error.to_string(), id, false),
+                Err(error) => report.feature(db, "cds_geometry", error.to_string(), id, false),
                 _ => {}
             }
         }
@@ -613,6 +677,7 @@ fn validate_transcript(
             let annotations = associate_codons(db, &model, &models, projection)?;
             for (row, count) in annotations.unresolved {
                 report.feature(
+                    db,
                     "uncertain_annotated_codon_model",
                     format!("annotated codon segment matches {count} coding models"),
                     row,
@@ -628,6 +693,7 @@ fn validate_transcript(
                 }
                 if count != 1 {
                     report.feature(
+                        db,
                         "uncertain_selenocysteine_model",
                         format!("selenocysteine annotation matches {count} coding models"),
                         row.id,
@@ -667,6 +733,7 @@ fn validate_coding_model(
     let stop_convention = coding.stop_convention(db)?;
     if stop_convention == StopConvention::Mixed {
         report.feature(
+            db,
             "mixed_cds_stop_convention",
             "CDS segments have conflicting source stop conventions",
             id,
@@ -682,6 +749,7 @@ fn validate_coding_model(
         Ok(Some(phase)) => {
             if *phase != 0 {
                 report.feature(
+                    db,
                     "leading_partial_codon",
                     "initial phase indicates a leading incomplete codon",
                     id,
@@ -692,6 +760,7 @@ fn validate_coding_model(
         Ok(None) => {}
         Err(error) => {
             report.feature(
+                db,
                 "cds_phase_continuity",
                 error.to_string(),
                 id,
@@ -701,6 +770,7 @@ fn validate_coding_model(
     }
     if geometry.overlapping {
         report.feature(
+            db,
             "overlapping_cds",
             "overlapping CDS segments require interpretation before translation",
             id,
@@ -719,7 +789,7 @@ fn validate_coding_model(
     };
     report.checked(membership);
     if !geometry.within_locus {
-        report.feature("cds_locus", locus_message, id, false);
+        report.feature(db, "cds_locus", locus_message, id, false);
     }
     if model.has_exons() {
         report.checked("cds_exon_membership");
@@ -728,6 +798,7 @@ fn validate_coding_model(
     }
     if !geometry.within_exons {
         report.feature(
+            db,
             "cds_outside_exons",
             "CDS segment includes bases outside its transcript exons",
             id,
@@ -738,6 +809,7 @@ fn validate_coding_model(
         report.checked("cds_continuity");
         if internal_gap {
             report.feature(
+                db,
                 "cds_internal_gap",
                 "CDS segments are discontinuous in transcript coordinates",
                 id,
@@ -753,16 +825,16 @@ fn validate_coding_model(
             report.not_applicable("annotated_codon_sequence");
         }
         if let CodingContext::Transcript(model) = model {
-            validate_codon_geometry(model, cds, projection, codons, stop_convention, report);
+            validate_codon_geometry(db, model, cds, projection, codons, stop_convention, report);
         }
     }
 
-    report_coding_exceptions(&exceptions, id, report);
+    report_coding_exceptions(db, &exceptions, id, report);
     report.checked("cds_genetic_code");
     let genetic_code = match resolve_genetic_code(db, transcript, cds) {
         Ok(code) => code,
         Err(error) => {
-            report.feature("cds_genetic_code", error.to_string(), id, false);
+            report.feature(db, "cds_genetic_code", error.to_string(), id, false);
             skip_coding_bases(report, codons);
             return Ok(());
         }
@@ -788,11 +860,11 @@ fn validate_coding_model(
             if let Some(codons) = codons {
                 validate_codon_bases(db, model, &coding, codons, report)?;
             }
-            validate_coding_bases(&coding, id, report);
+            validate_coding_bases(db, &coding, id, report);
         }
         Err(error) => {
             skip_coding_bases(report, codons);
-            report.feature("cds_sequence", error.to_string(), id, false);
+            report.feature(db, "cds_sequence", error.to_string(), id, false);
         }
     }
     Ok(())
@@ -806,6 +878,7 @@ fn skip_coding_bases(report: &mut ValidationReport, codons: Option<&[Vec<Feature
 }
 
 fn validate_codon_geometry(
+    db: &ReferenceDb,
     model: &TranscriptModel<'_>,
     cds: &[FeatureRef<'_>],
     projection: Option<&TranscriptProjection<'_>>,
@@ -861,6 +934,7 @@ fn validate_codon_geometry(
             report.checked("annotated_codon_geometry");
             if !valid {
                 report.feature(
+                    db,
                     "annotated_codon_geometry",
                     "annotated start or stop does not align with its coding boundary",
                     model.row.id,
@@ -924,6 +998,7 @@ fn validate_codon_bases(
             code.amino_acid(triplet) != b'*'
         } {
             report.feature(
+                db,
                 "annotated_codon_sequence",
                 "annotated start or stop has unexpected reference bases",
                 transcript.id,
@@ -934,7 +1009,12 @@ fn validate_codon_bases(
     Ok(())
 }
 
-fn validate_coding_bases(coding: &CodingSequence, id: FeatureId, report: &mut ValidationReport) {
+fn validate_coding_bases(
+    db: &ReferenceDb,
+    coding: &CodingSequence,
+    id: FeatureId,
+    report: &mut ValidationReport,
+) {
     if !coding.exceptions().is_empty() {
         report.skipped("coding_models_with_sequence");
         return;
@@ -942,6 +1022,7 @@ fn validate_coding_bases(coding: &CodingSequence, id: FeatureId, report: &mut Va
     if coding.completeness.internal_gap {
         report.skipped("coding_models_with_sequence");
         report.feature(
+            db,
             "coding_exception",
             "coding model requires a separate interpreter for an annotated gap",
             id,
@@ -958,6 +1039,7 @@ fn validate_coding_bases(coding: &CodingSequence, id: FeatureId, report: &mut Va
     let (codons, remainder) = bases.as_chunks::<3>();
     if !remainder.is_empty() {
         report.feature(
+            db,
             "trailing_partial_codon",
             "CDS terminates within a codon",
             id,
@@ -966,6 +1048,7 @@ fn validate_coding_bases(coding: &CodingSequence, id: FeatureId, report: &mut Va
     }
     let Some(first) = codons.first() else {
         report.feature(
+            db,
             "missing_complete_codon",
             "CDS contains no complete codon",
             id,
@@ -978,6 +1061,7 @@ fn validate_coding_bases(coding: &CodingSequence, id: FeatureId, report: &mut Va
         && !code.is_start(*first)
     {
         report.feature(
+            db,
             "noncanonical_start",
             "CDS does not begin with a supported start codon",
             id,
@@ -990,6 +1074,7 @@ fn validate_coding_bases(coding: &CodingSequence, id: FeatureId, report: &mut Va
         .any(|&codon| code.classify_codon(codon) == crate::transcripts::CodonOutcome::PossibleStop)
     {
         report.feature(
+            db,
             "possible_internal_stop",
             "ambiguous codon may encode an internal stop",
             id,
@@ -998,6 +1083,7 @@ fn validate_coding_bases(coding: &CodingSequence, id: FeatureId, report: &mut Va
     }
     if internal.iter().any(|&codon| code.amino_acid(codon) == b'*') {
         report.feature(
+            db,
             "internal_stop",
             "CDS contains an internal stop codon",
             id,
@@ -1011,6 +1097,7 @@ fn validate_coding_bases(coding: &CodingSequence, id: FeatureId, report: &mut Va
             .is_some_and(|&codon| code.amino_acid(codon) != b'*')
     {
         report.feature(
+            db,
             "missing_terminal_stop",
             "complete GFF3 CDS lacks an included terminal stop codon",
             id,
@@ -1082,4 +1169,16 @@ pub fn validate_fasta_syntax(
         report.error("fasta_header", "FASTA input contains no records");
     }
     Ok(())
+}
+
+#[test]
+fn warnings_do_not_hide_later_errors() {
+    let mut report = ValidationReport::default();
+    for _ in 0..105 {
+        report.push("early", "warning".into(), None, true, None);
+    }
+    report.error("late", "error");
+    assert_eq!(report.diagnostics.len(), 101);
+    assert_eq!(report.diagnostics[100].code, "late");
+    assert_eq!(report.diagnostic_counts["early"].warnings, 105);
 }
