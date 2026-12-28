@@ -187,3 +187,54 @@ fn multipart_gene_requires_one_covering_part_per_parent() {
         }
     }
 }
+
+#[test]
+fn derivation_scope_is_independent_of_source_order_and_adds_no_parent_edge() {
+    let a = "x\ts\tpolypeptide\t1\t3\t.\t+\t.\tID=a;Derives_from=b\n";
+    let b = "x\ts\tmRNA\t1\t3\t.\t+\t.\tID=b\n";
+    for (first, second, number) in [(a, b, 1), (b, a, 2)] {
+        for scope in [IdScope::Strict, IdScope::Shared, IdScope::Namespaced] {
+            let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+            builder.set_id_scope(scope).unwrap();
+            builder
+                .add_annotation(first.as_bytes(), Format::Gff3)
+                .unwrap();
+            let result = builder.add_annotation(second.as_bytes(), Format::Gff3);
+            if scope == IdScope::Strict {
+                assert!(
+                    result
+                        .unwrap_err()
+                        .to_string()
+                        .contains("independent sources")
+                );
+                continue;
+            }
+            result.unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("derived");
+            builder.finish(&path).unwrap();
+            let db = ReferenceDb::open(path).unwrap();
+            let prefix = if scope == IdScope::Namespaced {
+                format!("{number}:")
+            } else {
+                String::new()
+            };
+            let id = db
+                .lookup(Lookup::Id(&format!("{prefix}a")))
+                .unwrap()
+                .next()
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                db.feature(id)
+                    .unwrap()
+                    .values("Derives_from")
+                    .next()
+                    .unwrap()
+                    .unwrap(),
+                format!("{prefix}b")
+            );
+            assert_eq!(db.parents(id).unwrap().count(), 0);
+        }
+    }
+}

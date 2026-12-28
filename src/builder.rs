@@ -131,7 +131,7 @@ pub struct ReferenceBuilder {
     lookup: Sorter<3>,
     names: HashMap<[u64; 2], Vec<u64>>,
     parent_names: Table<3>,
-    strict_parents: BTreeSet<[u64; 2]>,
+    strict_references: BTreeSet<[u64; 2]>,
     inferred: BTreeMap<(String, bool), Inference>,
     comments: Vec<[u64; 2]>,
     gff3_rows: Vec<Range<usize>>,
@@ -209,7 +209,7 @@ impl ReferenceBuilder {
             metadata_pool: Pool::default(),
             contigs: BTreeMap::new(),
             names: HashMap::new(),
-            strict_parents: BTreeSet::new(),
+            strict_references: BTreeSet::new(),
             inferred: BTreeMap::new(),
             comments: Vec::new(),
             gff3_rows: Vec::new(),
@@ -442,7 +442,7 @@ impl ReferenceBuilder {
             for (name, _) in self.inferred.keys() {
                 self.previous_ids.insert(self.pool.intern(name));
             }
-            self.previous_ids.append(&mut self.strict_parents);
+            self.previous_ids.append(&mut self.strict_references);
         }
         self.flags |= 1;
         let start = self.records.len();
@@ -843,11 +843,13 @@ impl ReferenceBuilder {
                     key if crate::annotation::is_indexed_alias(key) => {
                         self.index((Category::Alias, val, [0, 0]), record)?;
                     }
-                    "Parent" => {
-                        if self.scope == IdScope::Strict && self.strict_parents.insert(val) {
+                    "Parent" | "Derives_from" => {
+                        if self.scope == IdScope::Strict && self.strict_references.insert(val) {
                             self.charge(48)?;
                         }
-                        self.parent_names.push([record, val[0], val[1]])?;
+                        if attribute.key == "Parent" {
+                            self.parent_names.push([record, val[0], val[1]])?;
+                        }
                     }
                     _ => {}
                 }
