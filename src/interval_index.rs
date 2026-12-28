@@ -1,6 +1,6 @@
 //! Hierarchical maximum ends over sorted coordinate rows.
 
-use crate::Error;
+use crate::{Error, build_graph::Scratch};
 use std::ops::Range;
 
 pub(crate) const BLOCK_ROWS: usize = 32;
@@ -14,26 +14,27 @@ pub(crate) fn word_count(rows: usize) -> usize {
 }
 
 pub(crate) struct Maxima {
-    tree: Vec<[u64; 1]>,
+    tree: Scratch,
     seen: usize,
 }
 impl Maxima {
-    pub fn new(count: usize) -> Self {
-        Self {
-            tree: vec![[0]; word_count(count)],
+    pub fn new(count: usize, budget: usize, dir: Option<&std::path::Path>) -> Result<Self, Error> {
+        Ok(Self {
+            tree: Scratch::new(word_count(count), budget, dir)?,
             seen: 0,
-        }
+        })
     }
     pub fn add(&mut self, end: u64) {
-        let leaf = self.tree.len() / 2 + self.seen / BLOCK_ROWS;
-        self.tree[leaf][0] = self.tree[leaf][0].max(end);
+        let leaf = self.tree.bytes().len() / 16 + self.seen / BLOCK_ROWS;
+        self.tree.set(leaf, self.tree.get(leaf).max(end));
         self.seen += 1;
     }
-    pub fn finish(&mut self) -> &[[u64; 1]] {
-        for i in (1..self.tree.len() / 2).rev() {
-            self.tree[i][0] = self.tree[i * 2][0].max(self.tree[i * 2 + 1][0]);
+    pub fn finish(&mut self) -> &[u8] {
+        for i in (1..self.tree.bytes().len() / 16).rev() {
+            self.tree
+                .set(i, self.tree.get(i * 2).max(self.tree.get(i * 2 + 1)));
         }
-        &self.tree
+        self.tree.bytes()
     }
 }
 
@@ -108,16 +109,16 @@ mod tests {
     fn landmark_only_keeps_its_own_block_and_hits_remain_ordered() {
         let mut rows: Vec<_> = (0..1024).map(|i| [0, 0, i * 2, i * 2 + 1, i]).collect();
         rows[0][3] = 2048;
-        let mut maxima = Maxima::new(rows.len());
+        let mut maxima = Maxima::new(rows.len(), 0, None).unwrap();
         for row in &rows {
             maxima.add(row[3]);
         }
-        let tree = maxima.finish();
+        let tree = maxima.finish().as_chunks::<8>().0;
         let mut forward = Cursor::new(rows.len(), 0..1023, false);
         let mut visited = 0;
         let mut read_max = |i: usize| {
             visited += 1;
-            Ok(tree[i][0])
+            Ok(u64::from_le_bytes(tree[i]))
         };
         assert_eq!(forward.next(2045, &mut read_max).unwrap(), Some(0..32));
         assert_eq!(forward.next(2045, &mut read_max).unwrap(), Some(992..1023));
@@ -125,9 +126,16 @@ mod tests {
         assert!(visited < tree.len() / 2);
         let mut reverse = Cursor::new(rows.len(), 0..1023, true);
         assert_eq!(
-            reverse.next(2045, |i| Ok(tree[i][0])).unwrap(),
+            reverse
+                .next(2045, |i| Ok(u64::from_le_bytes(tree[i])))
+                .unwrap(),
             Some(992..1023)
         );
-        assert_eq!(reverse.next(2045, |i| Ok(tree[i][0])).unwrap(), Some(0..32));
+        assert_eq!(
+            reverse
+                .next(2045, |i| Ok(u64::from_le_bytes(tree[i])))
+                .unwrap(),
+            Some(0..32)
+        );
     }
 }

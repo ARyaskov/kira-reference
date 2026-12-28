@@ -55,6 +55,8 @@ impl ReferenceDb {
         scratch_budget: usize,
         temp_dir: Option<&Path>,
     ) -> Result<(), Error> {
+        // Keep the sortable runs small even with a large resident table allowance.
+        let scratch_budget = scratch_budget.min(4 << 20);
         // Snapshot bytes are private and already checked during open.
         if !matches!(self.bytes, Bytes::Owned(_)) {
             self.verify_checksums()?;

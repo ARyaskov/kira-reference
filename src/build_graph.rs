@@ -156,12 +156,15 @@ impl Scratch {
         Ok(Self::Paged(mapping))
     }
 
-    pub(crate) fn get(&self, index: usize) -> u64 {
-        let bytes: &[u8] = match self {
+    pub(crate) fn bytes(&self) -> &[u8] {
+        match self {
             Self::Resident(bytes) => bytes,
             Self::Paged(bytes) => bytes,
-        };
-        u64::from_le_bytes(bytes.as_chunks::<8>().0[index])
+        }
+    }
+
+    pub(crate) fn get(&self, index: usize) -> u64 {
+        u64::from_le_bytes(self.bytes().as_chunks::<8>().0[index])
     }
 
     pub(crate) fn set(&mut self, index: usize, value: u64) {

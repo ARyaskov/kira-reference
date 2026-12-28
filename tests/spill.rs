@@ -202,3 +202,32 @@ fn scratch_selection_covers_paging_and_graph_commands() {
     }
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
 }
+
+#[test]
+fn gene_spans_spill_without_changing_order_or_structural_ids() {
+    use std::fmt::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let mut rows = String::new();
+    for n in (1..=1500).rev() {
+        let contig = if n % 2 == 0 { "z" } else { "a" };
+        writeln!(
+            rows,
+            "{contig}\ts\tgene\t{n}\t{}\t.\t+\t.\tgene_id \"g\";",
+            n + 2
+        )
+        .unwrap();
+    }
+    let build = |memory_limit, name: &str| {
+        let mut b = ReferenceBuilder::new(BuildOptions {
+            memory_limit,
+            temp_dir: Some(dir.path().into()),
+            ..Default::default()
+        })
+        .unwrap();
+        b.add_annotation(rows.as_bytes(), Format::Gtf).unwrap();
+        let path = dir.path().join(name);
+        b.finish(&path).unwrap();
+        std::fs::read(path).unwrap()
+    };
+    assert_eq!(build(1 << 20, "small"), build(1 << 27, "large"));
+}

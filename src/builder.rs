@@ -191,8 +191,14 @@ impl ReferenceBuilder {
         Ok(Self {
             records: Table::new(options.memory_limit / 16, options.temp_dir.clone()),
             coordinates: Sorter::new(options.memory_limit / 16, options.temp_dir.clone()),
-            attributes: Table::new(options.memory_limit / 8, options.temp_dir.clone()),
-            lookup: Sorter::new(options.memory_limit / 8, options.temp_dir.clone()),
+            attributes: Table::new(
+                (options.memory_limit / 8).min(8 << 20),
+                options.temp_dir.clone(),
+            ),
+            lookup: Sorter::new(
+                (options.memory_limit / 8).min(8 << 20),
+                options.temp_dir.clone(),
+            ),
             parent_names: Table::new(options.memory_limit / 16, options.temp_dir.clone()),
             options,
             hardware,
@@ -326,11 +332,17 @@ impl ReferenceBuilder {
         let result = (|| {
             let start = input.stream_position()?;
             let mut probe = Source::reader(&mut input);
-            let loci = Loci::scan(&mut probe, self.locus_budget(), self.locus_policy)?;
+            let mut loci = Loci::scan(
+                &mut probe,
+                self.locus_budget(),
+                self.locus_policy,
+                self.options.temp_dir.as_deref(),
+            )?;
             let original = probe.into_inner().finish("Gtf");
             input.seek(SeekFrom::Start(start))?;
             let mut reader = Source::reader(input);
             self.record_loci(&loci)?;
+            loci.release_labels();
             self.read_annotation(&mut reader, Format::Gtf, Some(&loci))?;
             let identity = reader.into_inner().finish("Gtf");
             if original != identity {
@@ -373,12 +385,14 @@ impl ReferenceBuilder {
     fn read_gtf_snapshot(&mut self, mut snapshot: File) -> Result<(), Error> {
         use std::io::BufReader;
         snapshot.rewind()?;
-        let loci = Loci::scan(
+        let mut loci = Loci::scan(
             BufReader::new(&mut snapshot),
             self.locus_budget(),
             self.locus_policy,
+            self.options.temp_dir.as_deref(),
         )?;
         self.record_loci(&loci)?;
+        loci.release_labels();
         snapshot.rewind()?;
         self.read_annotation(BufReader::new(snapshot), Format::Gtf, Some(&loci))
     }
@@ -941,7 +955,11 @@ impl ReferenceBuilder {
             self.coordinates.prepare(coordinate)?;
             self.lookup.prepare(posting)?;
         }
-        let mut interval_maxima = interval_index::Maxima::new(self.records.len());
+        let mut interval_maxima = interval_index::Maxima::new(
+            self.records.len(),
+            self.options.memory_limit / 64,
+            self.options.temp_dir.as_deref(),
+        )?;
         let destination = destination.as_ref();
         let directory = destination
             .parent()
@@ -988,7 +1006,7 @@ impl ReferenceBuilder {
                         buffer.write_all(&metadata_pool.bytes)?;
                     }
                     COMMENTS => write_table(&mut buffer, &self.comments)?,
-                    INTERVAL_MAXIMA => write_table(&mut buffer, interval_maxima.finish())?,
+                    INTERVAL_MAXIMA => buffer.write_all(interval_maxima.finish())?,
                     SEQUENCE_CHECKSUMS => buffer.write_all(&sequence_checksums)?,
                     _ => unreachable!(),
                 }

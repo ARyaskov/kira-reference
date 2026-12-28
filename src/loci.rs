@@ -3,11 +3,14 @@ use crate::{
     Error, Interval,
     annotation::{Entry, Feature, Format, MULTIPART_OWNER_ATTRIBUTE, Reader},
     invalid,
+    staging::Sorter,
 };
 use std::{
     borrow::Borrow,
     collections::{BTreeMap, BTreeSet},
     io::BufRead,
+    path::Path,
+    rc::Rc,
 };
 
 /// Policy for repeated source gene labels within an annotation scope.
@@ -33,7 +36,7 @@ impl GtfLocusPolicy {
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
-struct SourceGeneId(String);
+struct SourceGeneId(Rc<str>);
 
 impl Borrow<str> for SourceGeneId {
     fn borrow(&self) -> &str {
@@ -98,29 +101,56 @@ fn union(a: Interval, b: Interval) -> Result<Interval, Error> {
     Interval::new(a.start().min(b.start()), a.end().max(b.end()))
 }
 
-fn reserve_id(used: &mut BTreeSet<String>, mut candidate: String) -> String {
-    while !used.insert(candidate.clone()) {
+fn reserve_id(
+    labels: &BTreeSet<String>,
+    used: &mut BTreeSet<String>,
+    mut candidate: String,
+) -> String {
+    while labels.contains(&candidate) || !used.insert(candidate.clone()) {
         candidate.push('#');
     }
     candidate
 }
 
 impl Loci {
-    pub fn scan(input: impl BufRead, budget: usize, policy: GtfLocusPolicy) -> Result<Self, Error> {
+    pub fn scan(
+        input: impl BufRead,
+        budget: usize,
+        policy: GtfLocusPolicy,
+        directory: Option<&Path>,
+    ) -> Result<Self, Error> {
         let mut reader = Reader::new(input, Format::Gtf)?;
         let mut plans = Self::default();
         let mut evidence = BTreeMap::<(String, String, char), Evidence>::new();
-        let mut gene_spans = BTreeSet::new();
+        let span_budget = (budget / 32).min(2 << 20);
+        let budget = budget.saturating_sub(span_budget);
+        let mut names = BTreeSet::<Rc<str>>::new();
+        let mut locations = BTreeMap::new();
+        let mut gene_spans = Sorter::new(span_budget, directory.map(Path::to_owned));
+        let mut stage =
+            |gene: SourceGeneId, contig: String, strand: char, span: Interval, cost: &mut usize| {
+                let next = locations.len() as u64;
+                let bytes = 128 + contig.len();
+                let location = *locations.entry((gene, contig, strand)).or_insert_with(|| {
+                    *cost = cost.saturating_add(bytes);
+                    next
+                });
+                gene_spans.push([location, span.start(), span.end()], |row| *row)
+            };
         let mut multipart_genes = BTreeMap::new();
         let mut cost = 0usize;
         while let Some(entry) = reader.next_entry()? {
             let Entry::Feature(row) = entry else { continue };
-            let gene = row.values("gene_id").next().map(|v| SourceGeneId(v.into()));
-            if let Some(gene) = &gene
-                && plans.labels.insert(gene.0.clone())
-            {
-                cost = cost.saturating_add(96 + gene.0.len());
-            }
+            let gene = row.values("gene_id").next().map(|v| {
+                if let Some(name) = names.get(v) {
+                    return SourceGeneId(name.clone());
+                }
+                cost = cost.saturating_add(160 + 2 * v.len());
+                let name: Rc<str> = v.into();
+                names.insert(name.clone());
+                plans.labels.insert(v.to_owned());
+                SourceGeneId(name)
+            });
             let transcript = match row.kind.as_str() {
                 kind if crate::is_gene(kind) => None,
                 _ => row.values("transcript_id").next(),
@@ -128,7 +158,8 @@ impl Loci {
             let strand = row.strand.symbol();
             let multipart = row.values(MULTIPART_OWNER_ATTRIBUTE).next();
             if let Some(tx) = transcript {
-                if plans.labels.insert(tx.into()) {
+                if !plans.labels.contains(tx) {
+                    plans.labels.insert(tx.into());
                     cost = cost.saturating_add(96 + tx.len());
                 }
                 let key = (tx.to_owned(), row.contig.clone(), strand);
@@ -186,18 +217,16 @@ impl Loci {
                         });
                     *span = union(*span, row.interval)?;
                 }
-                let size = 160 + gene.0.len() + row.contig.len();
-                if gene_spans.insert((gene, row.contig, strand, row.interval)) {
-                    cost = cost.saturating_add(size);
-                }
+                stage(gene, row.contig, strand, row.interval, &mut cost)?;
             }
             if cost > budget {
                 return Err(invalid("GTF locus staging exceeds the metadata budget"));
             }
         }
 
+        drop(names);
         for ((gene, contig, strand, _), span) in multipart_genes {
-            gene_spans.insert((gene, contig, strand, span));
+            stage(gene, contig, strand, span, &mut cost)?;
         }
         let mut contexts = BTreeMap::<String, Vec<TranscriptContext>>::new();
         for ((id, contig, strand), mut entry) in evidence {
@@ -217,7 +246,7 @@ impl Loci {
             };
             if let Some(gene) = &entry.gene {
                 for &span in &spans {
-                    gene_spans.insert((gene.clone(), contig.clone(), strand, span));
+                    stage(gene.clone(), contig.clone(), strand, span, &mut cost)?;
                 }
             }
             contexts.entry(id).or_default().push(TranscriptContext {
@@ -229,26 +258,41 @@ impl Loci {
             });
         }
 
-        for (gene, contig, strand, span) in gene_spans {
-            let list = plans.genes.entry(gene).or_default();
-            if let Some(previous) = list.last_mut()
-                && previous.contig == contig
-                && previous.strand == strand
-                && (policy == GtfLocusPolicy::ContigStrand || previous.span.overlaps(span))
-            {
-                previous.span = union(previous.span, span)?;
-            } else {
-                list.push(Locus {
-                    contig,
-                    strand,
-                    span,
-                    id: LocusId(String::new()),
-                });
-            }
-        }
-
-        let mut used = plans.labels.clone();
+        let mut locations: Vec<_> = locations.into_iter().collect();
+        locations.sort_unstable_by_key(|entry| entry.1);
+        gene_spans.consume_sorted(
+            |row| *row,
+            |[index, start, end]| {
+                let (gene, contig, strand) = &locations[index as usize].0;
+                let span = Interval::new(start, end)?;
+                let list = plans.genes.entry(gene.clone()).or_default();
+                if let Some(previous) = list.last_mut()
+                    && previous.contig == *contig
+                    && previous.strand == *strand
+                    && (policy == GtfLocusPolicy::ContigStrand || previous.span.overlaps(span))
+                {
+                    previous.span = union(previous.span, span)?;
+                } else {
+                    cost = cost.saturating_add(96 + contig.len());
+                    if cost > budget {
+                        return Err(invalid("GTF locus components exceed the metadata budget"));
+                    }
+                    list.push(Locus {
+                        contig: contig.clone(),
+                        strand: *strand,
+                        span,
+                        id: LocusId(String::new()),
+                    });
+                }
+                Ok(())
+            },
+        )?;
+        drop(locations);
+        let mut used = BTreeSet::new();
         for (gene, sites) in &mut plans.genes {
+            sites.sort_unstable_by(|a, b| {
+                (&a.contig, a.strand, a.span).cmp(&(&b.contig, b.strand, b.span))
+            });
             if sites.len() <= 1 {
                 continue;
             }
@@ -260,6 +304,7 @@ impl Loci {
             }
             for site in sites {
                 site.id = LocusId(reserve_id(
+                    &plans.labels,
                     &mut used,
                     format!(
                         "locus:{}:{}:{}:{}:{}:{}-{}",
@@ -298,6 +343,7 @@ impl Loci {
                 for span in region.spans {
                     let id = if count > 1 {
                         reserve_id(
+                            &plans.labels,
                             &mut used,
                             format!(
                                 "transcript-locus:{}:{tx}:{}:{}:{}:{}-{}",
@@ -310,7 +356,7 @@ impl Loci {
                             ),
                         )
                     } else if gene_id_collision {
-                        reserve_id(&mut used, format!("transcript:{tx}"))
+                        reserve_id(&plans.labels, &mut used, format!("transcript:{tx}"))
                     } else {
                         tx.clone()
                     };
@@ -326,6 +372,14 @@ impl Loci {
             plans.transcripts.insert(tx, sites);
         }
         plans.genes.retain(|_, sites| sites.len() > 1);
+        for id in used {
+            cost = cost.saturating_add(128 + 2 * id.len());
+            if cost > budget {
+                return Err(invalid(
+                    "GTF generated identifiers exceed the metadata budget",
+                ));
+            }
+        }
         Ok(plans)
     }
 
@@ -338,6 +392,10 @@ impl Loci {
             self.split_transcript_labels,
             self.split_transcript_instances,
         )
+    }
+
+    pub fn release_labels(&mut self) {
+        self.labels.clear();
     }
 
     pub fn labels(&self) -> impl Iterator<Item = &str> {
@@ -370,7 +428,7 @@ impl Loci {
                         "ambiguous GTF transcript assignment for {tx}"
                     )));
                 }
-                gene = gene.or(site.gene.as_ref().map(|id| id.0.as_str()));
+                gene = gene.or(site.gene.as_ref().map(|id| id.0.as_ref()));
                 transcript = Some(TranscriptId(site.id.0.clone()));
             } else {
                 transcript = Some(TranscriptId(tx.into()));
