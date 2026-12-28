@@ -10,6 +10,8 @@ pub enum Format {
     Gff3,
     Gtf,
     Bed,
+    GenePred,
+    RefFlat,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -70,6 +72,15 @@ impl Feature {
 
     pub fn id(&self) -> Option<&str> {
         self.values("ID").next()
+    }
+
+    /// Explicit zero-based, half-open blocks from a block annotation.
+    pub fn blocks(&self) -> Result<Option<Vec<Interval>>, Error> {
+        crate::formats::block_intervals(
+            self.interval,
+            self.values("kref_block_start").map(Ok),
+            self.values("kref_block_end").map(Ok),
+        )
     }
 
     /// Normalized GFF3, including recognized insertion-site boundaries.
@@ -291,8 +302,15 @@ fn coordinate(text: &str) -> Result<u64, Error> {
 }
 
 fn parse_record(line: &str, format: Format, hardware: Hardware) -> Result<Feature, Error> {
-    if format == Format::Bed {
-        return parse_bed(line);
+    match format {
+        Format::Bed if line.bytes().filter(|&byte| byte == b'\t').count() == 11 => {
+            return crate::formats::parse_bed12(line);
+        }
+        Format::Bed => return parse_bed(line),
+        Format::GenePred | Format::RefFlat => {
+            return crate::formats::parse_gene_pred(line, format == Format::RefFlat);
+        }
+        Format::Gff3 | Format::Gtf => {}
     }
     let mut rest = line;
     let mut fields = [""; 9];
@@ -521,7 +539,9 @@ fn parse_bed(line: &str) -> Result<Feature, Error> {
         .transpose()?
         .unwrap_or(Strand::Unstranded);
     if fields.next().is_some() {
-        return Err(invalid("BED columns 7 through 12 are unsupported"));
+        return Err(invalid(
+            "expected BED3 through BED6 or exactly twelve BED columns",
+        ));
     }
     let mut attributes = Vec::new();
     if let Some(name) = name.filter(|name| !name.is_empty() && *name != ".") {

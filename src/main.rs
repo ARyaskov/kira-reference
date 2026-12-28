@@ -4,7 +4,7 @@ use kira_reference::{
     ReferenceDb,
     annotation::{Entry, Format, Reader},
     fai::{FastaIndex, IndexedFasta},
-    input, is_gene, is_transcript,
+    formats, input, is_gene, is_transcript,
     projection::TranscriptProjection,
     transcripts::{self, GeneticCode, TranslationOptions},
     validation::{self, SequenceAlphabet, ValidationProfile, ValidationReport},
@@ -63,6 +63,8 @@ enum Command {
     },
     /// Find genomic overlaps.
     Region(RegionQuery),
+    /// Find genomic overlaps through BED12 blocks or genePred/refFlat exons.
+    RegionBlocks(RegionQuery),
     /// Find all features tied for the smallest genomic gap.
     Nearest(RegionQuery),
     /// Find direct structural parents.
@@ -105,19 +107,48 @@ enum Command {
     },
     /// Retrieve a contiguous reference interval as FASTA.
     Sequence(Sequence),
-    /// Build a standard five-column index for a regular plain FASTA.
+    /// Build the five-column index for plain or BGZF FASTA.
     Index {
         #[arg(long)]
         fasta: PathBuf,
+        /// Read BGZF; use bgzip separately to generate the GZI index.
+        #[arg(long)]
+        bgzf: bool,
         #[arg(long, visible_alias = "out")]
         output: PathBuf,
     },
-    /// Retrieve a contiguous interval using a plain FASTA and a matching FAI.
+    /// Emit a SAM sequence dictionary from a FAI.
+    Dict {
+        #[arg(long)]
+        fai: PathBuf,
+    },
+    /// Compare SAM dictionary names and lengths with the database.
+    CheckDict {
+        #[command(flatten)]
+        database: Database,
+        #[arg(long)]
+        dict: PathBuf,
+    },
+    /// Read a ten-column NCBI assembly report as JSON.
+    AssemblyReport { report: PathBuf },
+    /// Query a local GFF3 BGZF file with an existing TBI or CSI index.
+    Tabix {
+        annotation: PathBuf,
+        #[arg(long)]
+        region: String,
+    },
+    /// Retrieve a contiguous interval using a FASTA and its matching indexes.
     Faidx {
         #[arg(long)]
         fasta: PathBuf,
         #[arg(long)]
         fai: PathBuf,
+        /// GZI index for a BGZF-compressed FASTA.
+        #[arg(long)]
+        gzi: Option<PathBuf>,
+        /// Rebuild geometry and compare every named record before reading.
+        #[arg(long)]
+        check_fai: bool,
         /// One-based inclusive CONTIG:START-END.
         #[arg(long)]
         region: String,
@@ -351,6 +382,8 @@ enum InputFormat {
     Gff3,
     Gtf,
     Bed,
+    GenePred,
+    RefFlat,
 }
 
 impl From<InputFormat> for Format {
@@ -359,6 +392,8 @@ impl From<InputFormat> for Format {
             InputFormat::Gff3 => Self::Gff3,
             InputFormat::Gtf => Self::Gtf,
             InputFormat::Bed => Self::Bed,
+            InputFormat::GenePred => Self::GenePred,
+            InputFormat::RefFlat => Self::RefFlat,
         }
     }
 }
@@ -368,6 +403,8 @@ enum OutputFormat {
     Tsv,
     Gff3,
     Bed,
+    Bed12,
+    Gtf,
     Jsonl,
 }
 
@@ -390,6 +427,8 @@ fn format_for(path: &Path, format: Option<InputFormat>) -> Result<Format, Error>
         Some("gff3") => Ok(Format::Gff3),
         Some("gtf") => Ok(Format::Gtf),
         Some("bed") => Ok(Format::Bed),
+        Some("genePred" | "genepred") => Ok(Format::GenePred),
+        Some("refFlat" | "refflat") => Ok(Format::RefFlat),
         _ => Err(error(format!(
             "cannot determine format for {}. Supply --input-format.",
             path.display()
@@ -478,6 +517,8 @@ fn write_feature(
     let interval = feature.interval;
     match format {
         OutputFormat::Gff3 => feature.to_owned()?.write_gff3(output)?,
+        OutputFormat::Bed12 => formats::write_bed12(&feature.to_owned()?, output)?,
+        OutputFormat::Gtf => formats::write_gtf(&feature.to_owned()?, output)?,
         OutputFormat::Bed => writeln!(
             output,
             "{}\t{}\t{}",
@@ -810,6 +851,16 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             let (contig, interval) = parse_region(&command.region)?;
             emit_view(output, &db, db.region(contig, interval)?, &command.view)?;
         }
+        Command::RegionBlocks(command) => {
+            let db = open(&command.view.database)?;
+            let (contig, interval) = parse_region(&command.region)?;
+            emit_view(
+                output,
+                &db,
+                db.region_blocks(contig, interval)?,
+                &command.view,
+            )?;
+        }
         Command::Nearest(command) => {
             let db = open(&command.view.database)?;
             let (contig, interval) = parse_region(&command.region)?;
@@ -948,14 +999,105 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 writeln!(output)?;
             }
         }
-        Command::Index { fasta, output } => {
-            let index = FastaIndex::build(BufReader::new(File::open(fasta)?))?;
+        Command::Index {
+            fasta,
+            bgzf,
+            output,
+        } => {
+            let index = if bgzf {
+                let (reader, compression) = input::open(fasta)?;
+                if compression != input::Compression::Bgzf {
+                    return Err(error("expected a BGZF FASTA"));
+                }
+                FastaIndex::build(reader)?
+            } else {
+                FastaIndex::build(BufReader::new(File::open(fasta)?))?
+            };
             write_new_file(&output, |writer| index.write(writer))?;
         }
-        Command::Faidx { fasta, fai, region } => {
+        Command::Dict { fai } => {
+            let index = FastaIndex::read(BufReader::new(File::open(fai)?))?;
+            formats::write_sam_dictionary(
+                index.records().map(|(name, record)| (name, record.length)),
+                &mut *output,
+            )?;
+        }
+        Command::CheckDict { database, dict } => {
+            let entries = formats::read_sam_dictionary(BufReader::new(File::open(dict)?))?;
+            formats::check_sam_dictionary(&open(&database)?, &entries)?;
+            writeln!(output, "ok")?;
+        }
+        Command::AssemblyReport { report } => {
+            let report = formats::read_assembly_report(BufReader::new(File::open(report)?))?;
+            let sequences: Vec<_> = report
+                .sequences
+                .into_iter()
+                .map(|row| {
+                    serde_json::json!({
+                        "sequence_name": row.sequence_name,
+                        "role": row.role,
+                        "assigned_molecule": row.assigned_molecule,
+                        "molecule_type": row.molecule_type,
+                        "genbank": row.genbank,
+                        "relationship": row.relationship,
+                        "refseq": row.refseq,
+                        "assembly_unit": row.assembly_unit,
+                        "length": row.length,
+                        "ucsc_name": row.ucsc_name,
+                    })
+                })
+                .collect();
+            writeln!(
+                output,
+                "{}",
+                serde_json::json!({
+                    "metadata": report.metadata,
+                    "sequences": sequences,
+                })
+            )?;
+        }
+        Command::Tabix { annotation, region } => {
+            parse_region(&region)?;
+            let annotation = annotation.canonicalize()?;
+            if !annotation.is_file() {
+                return Err(error("tabix requires a local annotation file"));
+            }
+            let mut child = std::process::Command::new("tabix")
+                .arg("--")
+                .arg(annotation)
+                .arg(region)
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .map_err(|cause| error(format!("cannot launch tabix: {cause}")))?;
+            let mut stdout = child
+                .stdout
+                .take()
+                .ok_or_else(|| error("missing tabix stdout pipe"))?;
+            let copied = io::copy(&mut stdout, &mut *output);
+            drop(stdout);
+            let status = child.wait()?;
+            copied?;
+            if !status.success() {
+                return Err(error(format!("tabix failed with {status}")));
+            }
+        }
+        Command::Faidx {
+            fasta,
+            fai,
+            gzi,
+            check_fai,
+            region,
+        } => {
             let (contig, interval) = parse_region(&region)?;
             let index = FastaIndex::read(BufReader::new(File::open(fai)?))?;
-            let mut reader = IndexedFasta::open(fasta, index)?;
+            if check_fai && FastaIndex::build(input::open(&fasta)?.0)? != index {
+                return Err(error("FAI names or geometry disagree with FASTA"));
+            }
+            let mut reader = if let Some(gzi) = gzi {
+                IndexedFasta::open_bgzf(fasta, index, gzi)?
+            } else {
+                IndexedFasta::open(fasta, index)?
+            };
             if reader
                 .len(contig)
                 .is_none_or(|length| interval.end() > length)

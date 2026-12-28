@@ -496,6 +496,24 @@ impl ReferenceDb {
         }))
     }
 
+    /// Find overlaps using explicit blocks wherever present and the ordinary
+    /// feature interval for records without blocks. Each hit is returned once.
+    pub fn region_blocks(
+        &self,
+        contig: &str,
+        interval: Interval,
+    ) -> Result<impl Iterator<Item = Result<FeatureId, Error>> + '_, Error> {
+        Ok(self.region(contig, interval)?.filter_map(move |id| {
+            let result = id.and_then(|id| {
+                let blocks = self.feature(id)?.blocks()?;
+                Ok(blocks
+                    .is_none_or(|blocks| blocks.into_iter().any(|block| block.overlaps(interval)))
+                    .then_some(id))
+            });
+            result.transpose()
+        }))
+    }
+
     /// Find all equally nearest nonempty features. An overlap or an abutting
     /// edge has zero gap. Results use the same coordinate order as [Self::region].
     pub fn nearest(
@@ -944,6 +962,15 @@ impl<'a> FeatureRef<'a> {
             Ok(_) => None,
             Err(error) => Some(Err(error)),
         })
+    }
+
+    /// Explicit zero-based, half-open blocks from a block annotation.
+    pub fn blocks(self) -> Result<Option<Vec<Interval>>, Error> {
+        crate::formats::block_intervals(
+            self.interval,
+            self.values("kref_block_start"),
+            self.values("kref_block_end"),
+        )
     }
 
     pub fn to_owned(self) -> Result<Feature, Error> {

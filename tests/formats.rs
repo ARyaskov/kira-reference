@@ -1,0 +1,346 @@
+use flate2::{Compression, GzBuilder};
+use kira_reference::{
+    Interval,
+    fai::{FastaIndex, IndexedFasta},
+    formats,
+};
+use std::{
+    fs,
+    io::{Cursor, Write},
+    path::Path,
+    process::{Command, Output},
+};
+use tempfile::tempdir;
+
+fn run(directory: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_kira-reference"))
+        .current_dir(directory)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn stdout(directory: &Path, args: &[&str]) -> String {
+    let result = run(directory, args);
+    assert!(
+        result.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    String::from_utf8(result.stdout).unwrap()
+}
+
+#[test]
+fn bed12_preserves_blocks_and_excludes_intronic_hits_with_block_queries() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    let bed = "chr2\t10\t40\tnamed\t500\t-\t13\t38\t4,5,6\t2\t5,10\t0,20\n";
+    fs::write(path.join("source.bed"), bed).unwrap();
+    stdout(path, &["create", "source.bed", "--out", "db.kref"]);
+    assert_eq!(
+        stdout(path, &["features", "db.kref", "--format", "bed12"]),
+        bed
+    );
+    assert_eq!(
+        stdout(path, &["region", "db.kref", "--region", "chr2:20-20"]),
+        "chr2\t10\t40\tregion\t-\t.\n",
+    );
+    assert_eq!(
+        stdout(
+            path,
+            &["region-blocks", "db.kref", "--region", "chr2:20-20"]
+        ),
+        ""
+    );
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "region-blocks",
+                "db.kref",
+                "--region",
+                "chr2:14-33",
+                "--format",
+                "bed12"
+            ]
+        ),
+        bed
+    );
+    assert!(formats::parse_bed12(bed.trim_end().replace("0,20", "0,2").as_str()).is_err());
+}
+
+#[test]
+fn genepred_and_refflat_project_through_blocks_on_both_strands() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("genes.genePred"),
+        "tx+\tchr2\t+\t10\t40\t11\t38\t2\t10,30,\t15,40,\n",
+    )
+    .unwrap();
+    fs::write(
+        path.join("genes.refFlat"),
+        "group\ttx-\tchr2\t-\t10\t40\t11\t38\t2\t10,30,\t15,40,\n",
+    )
+    .unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "genes.genePred",
+            "--annotation",
+            "genes.refFlat",
+            "--out",
+            "db.kref",
+        ],
+    );
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "project",
+                "db.kref",
+                "--id",
+                "tx+",
+                "--from",
+                "transcript",
+                "--start",
+                "4",
+                "--end",
+                "6"
+            ]
+        ),
+        "chr2\t14\t15\t4\t5\t+\nchr2\t30\t31\t5\t6\t+\n",
+    );
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "project",
+                "db.kref",
+                "--id",
+                "tx-",
+                "--from",
+                "transcript",
+                "--start",
+                "9",
+                "--end",
+                "11"
+            ]
+        ),
+        "chr2\t30\t31\t9\t10\t-\nchr2\t14\t15\t10\t11\t-\n",
+    );
+    assert_eq!(
+        stdout(
+            path,
+            &["query", "db.kref", "--attribute", "gene_name=group"]
+        ),
+        "chr2\t10\t40\ttranscript\t-\ttx-\n"
+    );
+}
+
+#[test]
+fn gtf_export_preserves_rows_attributes_and_transcript_gene_relationships() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    let exon = "chr2\ts\texon\t2\t7\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\"; tag \"a;b\"; tag \"escaped \\\"quote\\\"\";\n";
+    fs::write(path.join("source.gtf"), exon).unwrap();
+    stdout(path, &["create", "source.gtf", "--out", "first.kref"]);
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "features",
+                "first.kref",
+                "--type",
+                "exon",
+                "--format",
+                "gtf"
+            ]
+        ),
+        exon
+    );
+    let all_gtf = stdout(path, &["features", "first.kref", "--format", "gtf"]);
+    fs::write(path.join("export.gtf"), all_gtf).unwrap();
+    stdout(path, &["create", "export.gtf", "--out", "second.kref"]);
+    assert_eq!(
+        stdout(
+            path,
+            &["children", "second.kref", "--id", "t", "--format", "gtf"]
+        ),
+        exon
+    );
+}
+
+fn bgzf_block(data: &[u8]) -> Vec<u8> {
+    let compress = |size: u16| {
+        let [low, high] = size.to_le_bytes();
+        let mut writer = GzBuilder::new()
+            .extra(vec![b'B', b'C', 2, 0, low, high])
+            .write(Vec::new(), Compression::fast());
+        writer.write_all(data).unwrap();
+        writer.finish().unwrap()
+    };
+    let size = u16::try_from(compress(0).len() - 1).unwrap();
+    compress(size)
+}
+
+#[test]
+fn gzi_supports_seeking_and_copying_across_bgzf_and_fasta_line_boundaries() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    let fasta = b">chr2 description\r\nACgt\r\nGCAa\r\nTTgC\r\n>chr1\r\nAA\r\n";
+    let offsets = [0usize, 14, 24, 33, fasta.len()];
+    let mut compressed = Vec::new();
+    let mut gzi = 3u64.to_le_bytes().to_vec();
+    for pair in offsets.windows(2) {
+        let [start, end] = [pair[0], pair[1]];
+        if start != 0 {
+            gzi.extend_from_slice(&(compressed.len() as u64).to_le_bytes());
+            gzi.extend_from_slice(&(start as u64).to_le_bytes());
+        }
+        compressed.extend_from_slice(&bgzf_block(&fasta[start..end]));
+    }
+    compressed.extend_from_slice(&bgzf_block(b""));
+    fs::write(path.join("ref.fa.gz"), compressed).unwrap();
+    fs::write(path.join("ref.fa.gz.gzi"), &gzi).unwrap();
+    fs::write(path.join("ref.fa"), fasta).unwrap();
+    stdout(
+        path,
+        &[
+            "index",
+            "--bgzf",
+            "--fasta",
+            "ref.fa.gz",
+            "--out",
+            "compressed.fai",
+        ],
+    );
+    stdout(path, &["index", "--fasta", "ref.fa", "--out", "plain.fai"]);
+    assert_eq!(
+        fs::read(path.join("compressed.fai")).unwrap(),
+        fs::read(path.join("plain.fai")).unwrap()
+    );
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "faidx",
+                "--fasta",
+                "ref.fa.gz",
+                "--fai",
+                "compressed.fai",
+                "--gzi",
+                "ref.fa.gz.gzi",
+                "--region",
+                "chr2:4-11"
+            ]
+        ),
+        ">chr2:4-11\ntGCAaTTg\n",
+    );
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "faidx",
+                "--fasta",
+                "ref.fa.gz",
+                "--fai",
+                "compressed.fai",
+                "--gzi",
+                "ref.fa.gz.gzi",
+                "--region",
+                "chr1:2-2"
+            ]
+        ),
+        ">chr1:2-2\nA\n",
+    );
+    let index = FastaIndex::build(Cursor::new(fasta)).unwrap();
+    let mut indexed =
+        IndexedFasta::open_bgzf(path.join("ref.fa.gz"), index, path.join("ref.fa.gz.gzi")).unwrap();
+    let mut bytes = Vec::new();
+    indexed
+        .copy_span("chr2", Interval::new(0, 1).unwrap(), &mut bytes)
+        .unwrap();
+    assert_eq!(bytes, b"A");
+    gzi[16] = 1;
+    fs::write(path.join("bad.gzi"), gzi).unwrap();
+    let index = FastaIndex::build(Cursor::new(fasta)).unwrap();
+    assert!(IndexedFasta::open_bgzf(path.join("ref.fa.gz"), index, path.join("bad.gzi")).is_err());
+}
+
+#[test]
+fn dictionaries_preserve_fai_order_and_check_lengths_by_name() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    fs::write(path.join("ref.fa"), ">chr2\nAAAA\n>chr1\nCC\n").unwrap();
+    stdout(
+        path,
+        &["index", "--fasta", "ref.fa", "--out", "reference.fai"],
+    );
+    stdout(path, &["build", "--fasta", "ref.fa", "--out", "db.kref"]);
+    let dictionary = stdout(path, &["dict", "--fai", "reference.fai"]);
+    assert_eq!(
+        dictionary,
+        "@HD\tVN:1.6\tSO:unsorted\n@SQ\tSN:chr2\tLN:4\n@SQ\tSN:chr1\tLN:2\n"
+    );
+    fs::write(path.join("ref.dict"), &dictionary).unwrap();
+    assert_eq!(
+        stdout(path, &["check-dict", "db.kref", "--dict", "ref.dict"]),
+        "ok\n"
+    );
+    fs::write(path.join("ref.dict"), dictionary.replace("LN:4", "LN:3")).unwrap();
+    assert!(
+        !run(path, &["check-dict", "db.kref", "--dict", "ref.dict"])
+            .status
+            .success()
+    );
+    assert!(
+        formats::read_sam_dictionary(Cursor::new(
+            "@SQ\tSN:chr1\tLN:1\tAN:chr2\n@SQ\tSN:chr2\tLN:1\n"
+        ))
+        .is_err()
+    );
+}
+
+#[test]
+fn assembly_report_keeps_accessions_distinct_and_preserves_sequence_order() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    let report = "# Assembly name: Example\n# RefSeq assembly accession: GCF_012345.1\n2\tassembled-molecule\t2\tChromosome\tGB002.1\t<>\tNC_002.1\tPrimary Assembly\t12\tchr2\n1\tassembled-molecule\t1\tChromosome\tna\tna\tNC_001.2\tPrimary Assembly\t18\tchr1\n";
+    fs::write(path.join("assembly.txt"), report).unwrap();
+    let data: serde_json::Value =
+        serde_json::from_str(&stdout(path, &["assembly-report", "assembly.txt"])).unwrap();
+    assert_eq!(
+        data["metadata"]["RefSeq assembly accession"],
+        "GCF_012345.1"
+    );
+    assert_eq!(data["sequences"][0]["genbank"], "GB002.1");
+    assert_eq!(data["sequences"][0]["refseq"], "NC_002.1");
+    assert_eq!(data["sequences"][0]["relationship"], "<>");
+    assert!(data["sequences"][1]["genbank"].is_null());
+    assert_eq!(data["sequences"][1]["length"], 18);
+}
+
+#[test]
+fn strict_fai_checks_names_even_when_lengths_match() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("a.fa"), ">a\nACGT\n").unwrap();
+    fs::write(dir.path().join("a.fai"), "b\t4\t3\t4\t5\n").unwrap();
+    let out = run(
+        dir.path(),
+        &[
+            "faidx",
+            "--fasta",
+            "a.fa",
+            "--fai",
+            "a.fai",
+            "--region",
+            "b:1-2",
+            "--check-fai",
+        ],
+    );
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("FAI names"));
+}

@@ -1,0 +1,613 @@
+//! Interchange formats for block annotations and reference dictionaries.
+
+use crate::{
+    Error, Interval, ReferenceDb,
+    annotation::{Attribute, Feature, Strand},
+    invalid,
+};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::{BufRead, Write},
+};
+
+const BLOCK_START: &str = "kref_block_start";
+const BLOCK_END: &str = "kref_block_end";
+const THICK_START: &str = "kref_thick_start";
+const THICK_END: &str = "kref_thick_end";
+const RGB: &str = "kref_item_rgb";
+
+fn number(value: &str) -> Result<u64, Error> {
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(invalid("expected an unsigned decimal field"));
+    }
+    value
+        .parse()
+        .map_err(|_| invalid("numeric field exceeds 64 bits"))
+}
+
+fn numbers(value: &str) -> Result<Vec<u64>, Error> {
+    value
+        .strip_suffix(',')
+        .unwrap_or(value)
+        .split(',')
+        .map(number)
+        .collect()
+}
+
+fn token(value: &str) -> Result<&str, Error> {
+    if value.is_empty()
+        || value
+            .bytes()
+            .any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control())
+    {
+        return Err(invalid("expected a nonempty name without whitespace"));
+    }
+    Ok(value)
+}
+
+fn text_field(value: &str) -> Result<&str, Error> {
+    if value.is_empty() || value.chars().any(char::is_control) {
+        return Err(invalid(
+            "expected a nonempty field without control characters",
+        ));
+    }
+    Ok(value)
+}
+
+fn attribute(key: &str, values: Vec<String>) -> Attribute {
+    Attribute {
+        key: key.into(),
+        values,
+    }
+}
+
+fn single(key: &str, value: impl ToString) -> Attribute {
+    attribute(key, vec![value.to_string()])
+}
+
+fn checked_blocks(
+    span: Interval,
+    count: u64,
+    starts: Vec<u64>,
+    ends: Vec<u64>,
+) -> Result<Vec<Interval>, Error> {
+    if count == 0 || count != starts.len() as u64 || starts.len() != ends.len() {
+        return Err(invalid("block count disagrees with the coordinate lists"));
+    }
+    let mut blocks: Vec<Interval> = Vec::with_capacity(starts.len());
+    for (start, end) in starts.into_iter().zip(ends) {
+        let block = Interval::new(start, end)?;
+        if block.is_empty()
+            || start < span.start()
+            || end > span.end()
+            || blocks.last().is_some_and(|previous| start < previous.end())
+        {
+            return Err(invalid(
+                "blocks must be nonempty, sorted, disjoint, and inside the feature",
+            ));
+        }
+        blocks.push(block);
+    }
+    if blocks.first().map(|block| block.start()) != Some(span.start())
+        || blocks.last().map(|block| block.end()) != Some(span.end())
+    {
+        return Err(invalid(
+            "outer block boundaries must match feature boundaries",
+        ));
+    }
+    Ok(blocks)
+}
+
+fn block_attributes(blocks: &[Interval]) -> [Attribute; 2] {
+    [
+        attribute(
+            BLOCK_START,
+            blocks
+                .iter()
+                .map(|block| block.start().to_string())
+                .collect(),
+        ),
+        attribute(
+            BLOCK_END,
+            blocks.iter().map(|block| block.end().to_string()).collect(),
+        ),
+    ]
+}
+
+pub(crate) fn block_intervals<'a>(
+    span: Interval,
+    starts: impl Iterator<Item = Result<&'a str, Error>>,
+    ends: impl Iterator<Item = Result<&'a str, Error>>,
+) -> Result<Option<Vec<Interval>>, Error> {
+    let starts = starts
+        .map(|value| number(value?))
+        .collect::<Result<Vec<_>, _>>()?;
+    let ends = ends
+        .map(|value| number(value?))
+        .collect::<Result<Vec<_>, _>>()?;
+    if starts.is_empty() && ends.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(checked_blocks(
+        span,
+        starts.len() as u64,
+        starts,
+        ends,
+    )?))
+}
+
+fn item_rgb(value: &str) -> Result<&str, Error> {
+    if value == "0" {
+        return Ok(value);
+    }
+    let channels = numbers(value)?;
+    if value.ends_with(',') || channels.len() != 3 || channels.iter().any(|&channel| channel > 255)
+    {
+        return Err(invalid(
+            "BED itemRgb must be 0 or three color channels in 0..255",
+        ));
+    }
+    Ok(value)
+}
+
+/// Parse one BED12 feature with validated half-open block coordinates.
+pub fn parse_bed12(line: &str) -> Result<Feature, Error> {
+    let fields = line.split('\t').collect::<Vec<_>>();
+    let [
+        contig,
+        start,
+        end,
+        name,
+        score,
+        strand,
+        thick_start,
+        thick_end,
+        rgb,
+        count,
+        sizes,
+        offsets,
+    ] = fields.as_slice()
+    else {
+        return Err(invalid("expected twelve BED columns"));
+    };
+    let interval = Interval::new(number(start)?, number(end)?)?;
+    let thick = Interval::new(number(thick_start)?, number(thick_end)?)?;
+    let score = number(score)?;
+    if score > 1000 || thick.start() < interval.start() || thick.end() > interval.end() {
+        return Err(invalid("invalid BED12 score or thick bounds"));
+    }
+    let starts = numbers(offsets)?
+        .into_iter()
+        .map(|offset| {
+            interval
+                .start()
+                .checked_add(offset)
+                .ok_or_else(|| invalid("BED block start overflow"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let sizes = numbers(sizes)?;
+    if sizes.len() != starts.len() {
+        return Err(invalid("BED12 block lists have different lengths"));
+    }
+    let ends = sizes
+        .into_iter()
+        .zip(&starts)
+        .map(|(size, start)| {
+            start
+                .checked_add(size)
+                .ok_or_else(|| invalid("BED block end overflow"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let blocks = checked_blocks(interval, number(count)?, starts, ends)?;
+    let mut attributes = vec![
+        single("Name", text_field(name)?),
+        single(THICK_START, thick.start()),
+        single(THICK_END, thick.end()),
+        single(RGB, item_rgb(rgb)?),
+    ];
+    attributes.extend(block_attributes(&blocks));
+    let strand = Strand::parse(strand)?;
+    if strand == Strand::Unknown {
+        return Err(invalid("BED12 strand must be '+', '-', or '.'"));
+    }
+    Ok(Feature {
+        contig: token(contig)?.into(),
+        interval,
+        source: "BED".into(),
+        kind: "region".into(),
+        strand,
+        phase: None,
+        score: Some(score as f64),
+        attributes,
+    })
+}
+
+/// Parse a ten-column UCSC genePred row or an eleven-column refFlat row.
+pub fn parse_gene_pred(line: &str, ref_flat: bool) -> Result<Feature, Error> {
+    let fields = line.split('\t').collect::<Vec<_>>();
+    let rest = if ref_flat {
+        fields
+            .get(1..)
+            .ok_or_else(|| invalid("missing refFlat transcript fields"))?
+    } else {
+        fields.as_slice()
+    };
+    let [
+        name,
+        contig,
+        strand,
+        tx_start,
+        tx_end,
+        cds_start,
+        cds_end,
+        count,
+        starts,
+        ends,
+    ] = rest
+    else {
+        return Err(invalid("incorrect genePred/refFlat column count"));
+    };
+    let strand = Strand::parse(strand)?;
+    if !matches!(strand, Strand::Forward | Strand::Reverse) {
+        return Err(invalid("genePred/refFlat requires '+' or '-' strand"));
+    }
+    let interval = Interval::new(number(tx_start)?, number(tx_end)?)?;
+    let coding = Interval::new(number(cds_start)?, number(cds_end)?)?;
+    if coding.start() < interval.start() || coding.end() > interval.end() {
+        return Err(invalid("coding bounds must lie inside the transcript"));
+    }
+    let blocks = checked_blocks(interval, number(count)?, numbers(starts)?, numbers(ends)?)?;
+    let mut attributes = vec![
+        single("ID", text_field(name)?),
+        single("transcript_id", name),
+        single(THICK_START, coding.start()),
+        single(THICK_END, coding.end()),
+    ];
+    if ref_flat {
+        attributes.push(single("gene_name", text_field(fields[0])?));
+    }
+    attributes.extend(block_attributes(&blocks));
+    Ok(Feature {
+        contig: token(contig)?.into(),
+        interval,
+        source: if ref_flat { "refFlat" } else { "genePred" }.into(),
+        kind: "transcript".into(),
+        strand,
+        phase: None,
+        score: None,
+        attributes,
+    })
+}
+
+/// Serialize block annotations as BED12, retaining any imported thick bounds and color.
+pub fn write_bed12(feature: &Feature, mut output: impl Write) -> Result<(), Error> {
+    let blocks = block_intervals(
+        feature.interval,
+        feature.values(BLOCK_START).map(Ok),
+        feature.values(BLOCK_END).map(Ok),
+    )?
+    .ok_or_else(|| invalid("BED12 output requires explicit block coordinates"))?;
+    let start = feature.interval.start();
+    let end = feature.interval.end();
+    let sizes = blocks
+        .iter()
+        .map(|block| block.len().to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let starts = blocks
+        .iter()
+        .map(|block| (block.start() - start).to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let name = feature
+        .values("Name")
+        .next()
+        .or(feature.id())
+        .unwrap_or(".");
+    let score = feature.score.unwrap_or(0.0);
+    if !score.is_finite()
+        || !(0.0..=1000.0).contains(&score)
+        || score.fract() != 0.0
+        || feature.strand == Strand::Unknown
+    {
+        return Err(invalid(
+            "feature score or strand cannot be represented in BED12",
+        ));
+    }
+    let thick_start = feature
+        .values(THICK_START)
+        .next()
+        .map(number)
+        .transpose()?
+        .unwrap_or(start);
+    let thick_end = feature
+        .values(THICK_END)
+        .next()
+        .map(number)
+        .transpose()?
+        .unwrap_or(start);
+    if thick_start < start || thick_start > thick_end || thick_end > end {
+        return Err(invalid(
+            "feature thick bounds cannot be represented in BED12",
+        ));
+    }
+    let rgb = item_rgb(feature.values(RGB).next().unwrap_or("0"))?;
+    writeln!(
+        output,
+        "{}\t{start}\t{end}\t{}\t{score}\t{}\t{thick_start}\t{thick_end}\t{rgb}\t{}\t{sizes}\t{starts}",
+        token(&feature.contig)?,
+        text_field(name)?,
+        feature.strand.symbol(),
+        blocks.len(),
+    )?;
+    Ok(())
+}
+
+/// Write one GTF record with existing GTF identifiers and attributes.
+pub fn write_gtf(feature: &Feature, mut output: impl Write) -> Result<(), Error> {
+    if feature.interval.is_empty() || feature.strand == Strand::Unknown {
+        return Err(invalid(
+            "feature interval or strand cannot be represented in GTF",
+        ));
+    }
+    if feature.values("gene_id").next().is_none_or(str::is_empty)
+        || (feature.kind != "gene"
+            && feature
+                .values("transcript_id")
+                .next()
+                .is_none_or(str::is_empty))
+    {
+        return Err(invalid(
+            "GTF export requires gene_id and, for non-gene rows, transcript_id",
+        ));
+    }
+    let phase = match feature.phase {
+        None => '.',
+        Some(phase @ 0..=2) => char::from(b'0' + phase),
+        _ => return Err(invalid("invalid feature phase")),
+    };
+    writeln!(
+        output,
+        "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{phase}\t{}",
+        token(&feature.contig)?,
+        text_field(&feature.source)?,
+        text_field(&feature.kind)?,
+        feature.interval.start() + 1,
+        feature.interval.end(),
+        feature.score.map_or(".".into(), |score| score.to_string()),
+        feature.strand.symbol(),
+        gtf_attributes(feature)?,
+    )?;
+    Ok(())
+}
+
+fn gtf_attributes(feature: &Feature) -> Result<String, Error> {
+    let mut output = String::new();
+    for item in &feature.attributes {
+        if matches!(item.key.as_str(), "ID" | "Parent") {
+            continue;
+        }
+        let key = token(&item.key)?;
+        if key.contains(['=', ';', '"']) {
+            return Err(invalid("attribute key cannot be represented in GTF"));
+        }
+        for value in &item.values {
+            if value.chars().any(char::is_control) {
+                return Err(invalid("attribute value cannot be represented in GTF"));
+            }
+            if !output.is_empty() {
+                output.push(' ');
+            }
+            output.push_str(key);
+            output.push_str(" \"");
+            for symbol in value.chars() {
+                if matches!(symbol, '\\' | '"') {
+                    output.push('\\');
+                }
+                output.push(symbol);
+            }
+            output.push_str("\";");
+        }
+    }
+    Ok(output)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SequenceDictionaryEntry {
+    pub name: String,
+    pub length: u64,
+    pub tags: BTreeMap<String, String>,
+}
+
+fn sam_name(value: &str) -> Result<&str, Error> {
+    const ALLOWED: &[u8] = b"!#$%&+./:;?@^_|~=-*";
+    if value.starts_with(['*', '='])
+        || token(value)?
+            .bytes()
+            .any(|byte| !byte.is_ascii_alphanumeric() && !ALLOWED.contains(&byte))
+    {
+        return Err(invalid("invalid SAM reference sequence name"));
+    }
+    Ok(value)
+}
+
+/// Read the ordered @SQ records from a SAM dictionary.
+pub fn read_sam_dictionary(input: impl BufRead) -> Result<Vec<SequenceDictionaryEntry>, Error> {
+    let mut entries = Vec::new();
+    let mut names = BTreeSet::new();
+    for line in input.lines() {
+        let line = line?;
+        let Some(fields) = line.strip_prefix("@SQ\t") else {
+            if line.is_empty()
+                || ["@HD\t", "@RG\t", "@PG\t", "@CO\t"]
+                    .iter()
+                    .any(|header| line.starts_with(header))
+            {
+                continue;
+            }
+            return Err(invalid("invalid SAM dictionary header record"));
+        };
+        let mut tags = BTreeMap::new();
+        for field in fields.split('\t') {
+            let (key, value) = field
+                .split_once(':')
+                .ok_or_else(|| invalid("missing SAM dictionary tag delimiter"))?;
+            if key.len() != 2
+                || !key.as_bytes()[0].is_ascii_alphabetic()
+                || !key.as_bytes()[1].is_ascii_alphanumeric()
+                || text_field(value).is_err()
+                || tags.insert(key.to_owned(), value.to_owned()).is_some()
+            {
+                return Err(invalid("invalid or repeated SAM dictionary tag"));
+            }
+        }
+        let name = tags
+            .remove("SN")
+            .ok_or_else(|| invalid("missing SAM dictionary SN"))?;
+        if !names.insert(sam_name(&name)?.to_owned()) {
+            return Err(invalid("duplicate SAM reference name"));
+        }
+        let length = number(
+            &tags
+                .remove("LN")
+                .ok_or_else(|| invalid("missing SAM dictionary LN"))?,
+        )?;
+        if !(1..=i32::MAX as u64).contains(&length) {
+            return Err(invalid("SAM reference length outside 1..2147483647"));
+        }
+        if let Some(aliases) = tags.get("AN") {
+            for alias in aliases.split(',') {
+                if !names.insert(sam_name(alias)?.to_owned()) {
+                    return Err(invalid("duplicate SAM reference name or alias"));
+                }
+            }
+        }
+        if let Some(digest) = tags.get("M5")
+            && (digest.len() != 32 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        {
+            return Err(invalid("SAM dictionary M5 requires 32 hexadecimal digits"));
+        }
+        entries.push(SequenceDictionaryEntry { name, length, tags });
+    }
+    if entries.is_empty() {
+        return Err(invalid("SAM dictionary contains no sequence records"));
+    }
+    Ok(entries)
+}
+
+/// Write a minimal SAM sequence dictionary in the caller's supplied order.
+pub fn write_sam_dictionary<'a>(
+    contigs: impl IntoIterator<Item = (&'a str, u64)>,
+    mut output: impl Write,
+) -> Result<(), Error> {
+    let mut names = BTreeSet::new();
+    writeln!(output, "@HD\tVN:1.6\tSO:unsorted")?;
+    for (name, length) in contigs {
+        if !names.insert(sam_name(name)?) || !(1..=i32::MAX as u64).contains(&length) {
+            return Err(invalid(
+                "duplicate SAM name or unrepresentable reference length",
+            ));
+        }
+        writeln!(output, "@SQ\tSN:{name}\tLN:{length}")?;
+    }
+    if names.is_empty() {
+        return Err(invalid("reference contains no sequence lengths"));
+    }
+    Ok(())
+}
+
+/// Compare each dictionary entry with the reference using name and length.
+pub fn check_sam_dictionary(
+    db: &ReferenceDb,
+    entries: &[SequenceDictionaryEntry],
+) -> Result<(), Error> {
+    let contigs = db.contigs().collect::<Result<BTreeMap<_, _>, _>>()?;
+    for row in entries {
+        if contigs.get(row.name.as_str()).copied().flatten() != Some(row.length) {
+            return Err(invalid(format!(
+                "SAM sequence dictionary disagrees with reference at {}",
+                row.name
+            )));
+        }
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssemblySequence {
+    pub sequence_name: String,
+    pub role: String,
+    pub assigned_molecule: Option<String>,
+    pub molecule_type: Option<String>,
+    pub genbank: Option<String>,
+    pub relationship: String,
+    pub refseq: Option<String>,
+    pub assembly_unit: String,
+    pub length: u64,
+    pub ucsc_name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssemblyReport {
+    pub metadata: BTreeMap<String, String>,
+    pub sequences: Vec<AssemblySequence>,
+}
+
+fn report_value(value: &str) -> Option<String> {
+    (!value.is_empty() && !value.eq_ignore_ascii_case("na")).then(|| value.into())
+}
+
+/// Read a ten-column NCBI assembly report without conflating differing GenBank and RefSeq records.
+pub fn read_assembly_report(input: impl BufRead) -> Result<AssemblyReport, Error> {
+    let mut report = AssemblyReport {
+        metadata: BTreeMap::new(),
+        sequences: Vec::new(),
+    };
+    for line in input.lines() {
+        let line = line?;
+        if let Some(comment) = line.strip_prefix('#') {
+            if let Some((key, value)) = comment.trim().split_once(": ") {
+                report
+                    .metadata
+                    .insert(key.trim().into(), value.trim().into());
+            }
+        } else if !line.trim().is_empty() {
+            let fields = line.split('\t').collect::<Vec<_>>();
+            let [
+                sequence,
+                role,
+                molecule,
+                molecule_type,
+                genbank,
+                relationship,
+                refseq,
+                unit,
+                length,
+                ucsc,
+            ] = fields.as_slice()
+            else {
+                return Err(invalid("NCBI assembly report requires ten fields"));
+            };
+            let length = number(length)?;
+            if length == 0 {
+                return Err(invalid("NCBI assembly sequence length must be positive"));
+            }
+            report.sequences.push(AssemblySequence {
+                sequence_name: token(sequence)?.into(),
+                role: token(role)?.into(),
+                assigned_molecule: report_value(molecule),
+                molecule_type: report_value(molecule_type),
+                genbank: report_value(genbank),
+                relationship: token(relationship)?.into(),
+                refseq: report_value(refseq),
+                assembly_unit: text_field(unit)?.into(),
+                length,
+                ucsc_name: report_value(ucsc),
+            });
+        }
+    }
+    if report.sequences.is_empty() {
+        return Err(invalid("NCBI assembly report contains no sequence rows"));
+    }
+    Ok(report)
+}

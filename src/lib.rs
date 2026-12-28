@@ -109,9 +109,11 @@ impl Interval {
     }
 }
 
+mod bgzf;
 mod builder;
 mod db;
 pub mod fai;
+pub mod formats;
 pub mod input;
 mod storage;
 

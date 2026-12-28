@@ -183,7 +183,14 @@ fn cli_build_query_projection_and_verify() {
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("one-based start"));
     let unsupported = run(
         path,
-        &["get", "indexed.kref", "--id", "g", "--format", "gtf"],
+        &[
+            "get",
+            "indexed.kref",
+            "--id",
+            "g",
+            "--format",
+            "unsupported",
+        ],
     );
     assert_eq!(unsupported.status.code(), Some(2));
 }

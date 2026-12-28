@@ -48,6 +48,9 @@ impl<'a> TranscriptProjection<'a> {
             }
             exons.push(exon.interval);
         }
+        if exons.is_empty() {
+            exons = row.blocks()?.unwrap_or_default();
+        }
         exons.sort_unstable();
         exons.dedup();
         if exons.is_empty() || exons.windows(2).any(|pair| pair[0].overlaps(pair[1])) {

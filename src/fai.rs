@@ -1,4 +1,4 @@
-//! Five-column FAI indexing and span access for uncompressed FASTA.
+//! Five-column FAI indexing and span access for plain or BGZF FASTA.
 
 use crate::{Error, Hardware, Interval, invalid};
 use std::{
@@ -42,7 +42,7 @@ impl FaiRecord {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct FastaIndex {
     // Input order is retained for standard FAI output.
     records: Vec<(String, FaiRecord)>,
@@ -162,6 +162,13 @@ impl FastaIndex {
         Ok(Self { records })
     }
 
+    /// FASTA dictionary entries in source order.
+    pub fn records(&self) -> impl Iterator<Item = (&str, FaiRecord)> + '_ {
+        self.records
+            .iter()
+            .map(|(name, record)| (name.as_str(), *record))
+    }
+
     pub fn write(&self, mut output: impl Write) -> Result<(), Error> {
         for (name, row) in &self.records {
             writeln!(
@@ -174,9 +181,32 @@ impl FastaIndex {
     }
 }
 
-/// Access a single plain FASTA file with a preexisting matching FAI.
+enum Source {
+    Plain(BufReader<File>),
+    Bgzf(crate::bgzf::IndexedBgzf),
+}
+
+impl Source {
+    fn seek_to(&mut self, offset: u64) -> std::io::Result<()> {
+        match self {
+            Self::Plain(file) => file.seek(SeekFrom::Start(offset)).map(|_| ()),
+            Self::Bgzf(file) => file.seek_to(offset),
+        }
+    }
+}
+
+impl Read for Source {
+    fn read(&mut self, output: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(file) => file.read(output),
+            Self::Bgzf(file) => file.read(output),
+        }
+    }
+}
+
+/// Access a plain or BGZF FASTA file through matching indexes.
 pub struct IndexedFasta {
-    file: BufReader<File>,
+    file: Source,
     records: BTreeMap<String, FaiRecord>,
 }
 
@@ -196,7 +226,19 @@ impl IndexedFasta {
             }
         }
         Ok(Self {
-            file,
+            file: Source::Plain(file),
+            records: index.records.into_iter().collect(),
+        })
+    }
+
+    /// Open a BGZF FASTA with its matching uncompressed-coordinate FAI and GZI.
+    pub fn open_bgzf(
+        path: impl AsRef<Path>,
+        index: FastaIndex,
+        gzi: impl AsRef<Path>,
+    ) -> Result<Self, Error> {
+        Ok(Self {
+            file: Source::Bgzf(crate::bgzf::IndexedBgzf::open(path, gzi)?),
             records: index.records.into_iter().collect(),
         })
     }
@@ -226,8 +268,7 @@ impl IndexedFasta {
         if span.is_empty() {
             return Ok(());
         }
-        self.file
-            .seek(SeekFrom::Start(record.byte_offset(span.start())?))?;
+        self.file.seek_to(record.byte_offset(span.start())?)?;
         let mut position = span.start();
         let mut buffer = [0; 16 * 1024];
         let separator = match record.line_width - record.line_bases {
