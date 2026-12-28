@@ -3,6 +3,7 @@
 use crate::{
     Error, FeatureRef, Interval, ReferenceDb,
     annotation::{Attribute, CDS_MODEL_ATTRIBUTE, Feature, Strand},
+    interop::{OwnerKind, direct_owners, individual_group, owner_label},
     invalid,
 };
 use std::{
@@ -388,51 +389,19 @@ pub fn write_bed12(feature: &Feature, mut output: impl Write) -> Result<(), Erro
     Ok(())
 }
 
-fn gtf_identifier<'a>(row: FeatureRef<'a>, key: &'a str) -> Result<Option<&'a str>, Error> {
-    let mut values = row.values(key);
-    let Some(first) = values.next().transpose()? else {
-        return Ok(None);
-    };
-    if first.is_empty() {
-        return Err(invalid(format!("empty {key} on feature {}", row.id.0)));
-    }
-    for other in values {
-        if other? != first {
-            return Err(invalid(format!(
-                "conflicting {key} on feature {}",
-                row.id.0
-            )));
-        }
-    }
-    Ok(Some(first))
-}
-
-fn gtf_owner_id<'a>(row: FeatureRef<'a>, key: &'a str) -> Result<&'a str, Error> {
-    gtf_identifier(row, key)?
-        .or(gtf_identifier(row, "ID")?)
-        .ok_or_else(|| invalid(format!("missing {key} and ID on feature {}", row.id.0)))
-}
-
 fn gtf_gene_for_transcript<'a>(
     db: &'a ReferenceDb,
     transcript: FeatureRef<'a>,
 ) -> Result<&'a str, Error> {
-    let mut parents = db.parents(transcript.id)?;
-    let first = parents.next().transpose()?.ok_or_else(|| {
-        invalid(format!(
-            "transcript {} requires a gene parent for GTF export",
-            transcript.id.0
-        ))
-    })?;
-    let gene = db.feature(first)?;
-    if !crate::is_gene(gene.kind) || parents.next().transpose()?.is_some() {
+    let parents = direct_owners(db, transcript.id, OwnerKind::Gene)?;
+    let [gene] = parents.as_slice() else {
         return Err(invalid(format!(
             "transcript {} requires exactly one gene parent for GTF export",
             transcript.id.0
         )));
-    }
-    let gene_id = gtf_owner_id(gene, "gene_id")?;
-    if gtf_identifier(transcript, "gene_id")?.is_some_and(|given| given != gene_id) {
+    };
+    let gene_id = owner_label(*gene, OwnerKind::Gene, false)?;
+    if individual_group(transcript, "gene_id")?.is_some_and(|given| given != gene_id) {
         return Err(invalid(format!(
             "transcript {} gene_id disagrees with its gene parent",
             transcript.id.0
@@ -453,26 +422,19 @@ pub fn write_gtf_from_reference(
         if db.parents(row.id)?.next().transpose()?.is_some() {
             return Err(invalid("GTF gene rows cannot represent structural parents"));
         }
-        if gtf_identifier(row, "transcript_id")?.is_some() {
+        if individual_group(row, "transcript_id")?.is_some() {
             return Err(invalid("GTF gene row cannot carry a transcript_id"));
         }
-        pairs.insert((gtf_owner_id(row, "gene_id")?, None));
+        pairs.insert((owner_label(row, OwnerKind::Gene, false)?, None));
     } else if crate::is_transcript(row.kind) {
         pairs.insert((
             gtf_gene_for_transcript(db, row)?,
-            Some(gtf_owner_id(row, "transcript_id")?),
+            Some(owner_label(row, OwnerKind::Transcript, false)?),
         ));
     } else {
         let mut transcript_owners = BTreeMap::new();
-        for parent in db.parents(row.id)? {
-            let transcript = db.feature(parent?)?;
-            if !crate::is_transcript(transcript.kind) {
-                return Err(invalid(format!(
-                    "feature {} has a parent that cannot be represented as a GTF transcript",
-                    row.id.0
-                )));
-            }
-            let tx = gtf_owner_id(transcript, "transcript_id")?;
+        for transcript in direct_owners(db, row.id, OwnerKind::Transcript)? {
+            let tx = owner_label(transcript, OwnerKind::Transcript, false)?;
             let gene = gtf_gene_for_transcript(db, transcript)?;
             if transcript_owners.insert(tx, transcript.id).is_some() {
                 return Err(invalid(format!(
@@ -488,8 +450,8 @@ pub fn write_gtf_from_reference(
                 row.id.0
             )));
         }
-        let given_gene = gtf_identifier(row, "gene_id")?;
-        let given_tx = gtf_identifier(row, "transcript_id")?;
+        let given_gene = individual_group(row, "gene_id")?;
+        let given_tx = individual_group(row, "transcript_id")?;
         if !pairs.iter().any(|&(gene, tx)| {
             given_gene.is_none_or(|given| given == gene)
                 && given_tx.is_none_or(|given| Some(given) == tx)

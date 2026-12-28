@@ -192,7 +192,47 @@ fn group_value(value: &str) -> Result<&str, Error> {
     Ok(value)
 }
 
-fn individual_group<'a>(feature: FeatureRef<'a>, key: &'a str) -> Result<Option<&'a str>, Error> {
+/// Select how explicit biological labels and structural parent paths are reconciled.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, clap::ValueEnum)]
+pub enum OwnerPolicy {
+    /// Require agreement when both the feature and its parent graph identify owners.
+    #[default]
+    Strict,
+    /// Use only owners resolved from the graph.
+    Graph,
+    /// Prefer an explicit label encountered before the biological owner.
+    Attribute,
+    /// Use the union of graph owners and the feature's explicit label.
+    AllParents,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum OwnerKind {
+    Gene,
+    Transcript,
+}
+
+impl OwnerKind {
+    fn matches(self, row: FeatureRef<'_>) -> bool {
+        match self {
+            Self::Gene => crate::is_gene(row.kind),
+            Self::Transcript => crate::is_transcript(row.kind),
+        }
+    }
+
+    const fn attribute(self) -> &'static str {
+        match self {
+            Self::Gene => "gene_id",
+            Self::Transcript => "transcript_id",
+        }
+    }
+}
+
+/// Read a single label, allowing repeated occurrences of the same value.
+pub(crate) fn individual_group<'a>(
+    feature: FeatureRef<'a>,
+    key: &'a str,
+) -> Result<Option<&'a str>, Error> {
     let mut values = feature.values(key);
     let Some(first) = values.next().transpose()? else {
         return Ok(None);
@@ -209,58 +249,122 @@ fn individual_group<'a>(feature: FeatureRef<'a>, key: &'a str) -> Result<Option<
     Ok(Some(first))
 }
 
+pub(crate) fn owner_label(
+    row: FeatureRef<'_>,
+    kind: OwnerKind,
+    structural: bool,
+) -> Result<&str, Error> {
+    if !structural && let Some(label) = individual_group(row, kind.attribute())? {
+        return Ok(label);
+    }
+    individual_group(row, "ID")?.ok_or_else(|| {
+        invalid(format!(
+            "{} row {} has no owner identifier",
+            row.kind, row.id.0
+        ))
+    })
+}
+
+pub(crate) fn direct_owners(
+    db: &ReferenceDb,
+    row: FeatureId,
+    kind: OwnerKind,
+) -> Result<Vec<FeatureRef<'_>>, Error> {
+    db.parents(row)?
+        .map(|parent| {
+            let owner = db.feature(parent?)?;
+            if !kind.matches(owner) {
+                return Err(invalid(format!(
+                    "feature {} has an incompatible parent {} for GTF export",
+                    row.0, owner.id.0
+                )));
+            }
+            Ok(owner)
+        })
+        .collect()
+}
+
+fn inherited_groups<'a>(
+    db: &'a ReferenceDb,
+    row: FeatureRef<'a>,
+    kind: OwnerKind,
+    structural: bool,
+    prefer_attribute: bool,
+) -> Result<(BTreeSet<&'a str>, bool), Error> {
+    let mut groups = BTreeSet::new();
+    let mut pending = vec![row.id];
+    let mut visited = BTreeSet::new();
+    let mut incomplete_path = false;
+    while let Some(id) = pending.pop() {
+        if !visited.insert(id) {
+            continue;
+        }
+        let feature = if id == row.id { row } else { db.feature(id)? };
+        if prefer_attribute && let Some(label) = individual_group(feature, kind.attribute())? {
+            groups.insert(label);
+            continue;
+        }
+        if kind.matches(feature) {
+            groups.insert(owner_label(feature, kind, structural)?);
+            continue;
+        }
+        let from = pending.len();
+        for parent in db.parents(id)? {
+            pending.push(parent?);
+        }
+        // A feature with no links at all can legitimately be grouped by a
+        // standalone label. A dead end in a supplied graph is different.
+        incomplete_path |= pending.len() == from && id != row.id;
+    }
+    Ok((groups, incomplete_path))
+}
+
 fn group_ids<'a>(
     db: &'a ReferenceDb,
-    row: FeatureId,
+    row: FeatureRef<'a>,
     group_by: &'a str,
+    policy: OwnerPolicy,
 ) -> Result<BTreeSet<&'a str>, Error> {
     if group_by == "Parent" {
-        return db
-            .feature(row)?
+        return row
             .values(group_by)
             .map(|result| group_value(result?))
             .collect();
     }
 
-    let mut groups = BTreeSet::new();
-    let mut pending = vec![row];
-    let mut visited = BTreeSet::new();
-    while let Some(parent) = pending.pop() {
-        if !visited.insert(parent) {
-            continue;
-        }
-        let feature = db.feature(parent)?;
-        if group_by != "gene_locus"
-            && let Some(value) = individual_group(feature, group_by)?
-        {
-            groups.insert(value);
-            continue;
-        }
-        let target = match group_by {
-            "gene_id" | "gene_locus" => crate::model::is_gene(feature.kind),
-            "transcript_id" => crate::model::is_transcript(feature.kind),
-            _ => {
-                return Err(invalid(format!(
-                    "feature {} has no {group_by} attribute",
-                    row.0
-                )));
-            }
-        };
-        if target {
-            let value = individual_group(feature, "ID")?.ok_or_else(|| {
-                invalid(format!("{} row {} has no ID", feature.kind, feature.id.0))
-            })?;
-            groups.insert(value);
-        } else {
-            let mut parents = db.parents(parent)?.peekable();
-            if parents.peek().is_none() {
-                return Err(invalid(format!(
-                    "no {group_by} ancestor for feature {}",
-                    row.0
-                )));
-            }
-            for result in parents {
-                pending.push(result?);
+    let kind = match group_by {
+        "gene_id" | "gene_locus" => OwnerKind::Gene,
+        "transcript_id" => OwnerKind::Transcript,
+        _ => return Ok(individual_group(row, group_by)?.into_iter().collect()),
+    };
+    let structural = group_by == "gene_locus";
+    let policy = if structural {
+        OwnerPolicy::Graph
+    } else {
+        policy
+    };
+    let (mut groups, incomplete_path) =
+        inherited_groups(db, row, kind, structural, policy == OwnerPolicy::Attribute)?;
+    if incomplete_path {
+        return Err(invalid(format!(
+            "an incomplete {group_by} parent path for feature {}",
+            row.id.0
+        )));
+    }
+    match policy {
+        OwnerPolicy::Graph | OwnerPolicy::Attribute => {}
+        OwnerPolicy::Strict | OwnerPolicy::AllParents => {
+            if let Some(label) = individual_group(row, group_by)? {
+                if policy == OwnerPolicy::Strict
+                    && !groups.is_empty()
+                    && (groups.len() != 1 || !groups.contains(label))
+                {
+                    return Err(invalid(format!(
+                        "feature {} {group_by} disagrees with its parent graph ({groups:?})",
+                        row.id.0
+                    )));
+                }
+                groups.insert(label);
             }
         }
     }
@@ -274,23 +378,40 @@ pub fn write_saf(
     db: &ReferenceDb,
     feature_type: &str,
     group_by: &str,
+    output: impl Write,
+) -> Result<(), Error> {
+    write_saf_with_policy(db, feature_type, group_by, OwnerPolicy::Strict, output)
+}
+
+/// Export SAF using an explicit owner resolution policy.
+pub fn write_saf_with_policy(
+    db: &ReferenceDb,
+    feature_type: &str,
+    group_by: &str,
+    policy: OwnerPolicy,
     mut output: impl Write,
 ) -> Result<(), Error> {
     writeln!(output, "GeneID\tChr\tStart\tEnd\tStrand")?;
-    visit_grouped_spans(db, feature_type, group_by, |group, contig, span, strand| {
-        writeln!(
-            output,
-            "{group}\t{contig}\t{}\t{}\t{}",
-            span.start() + 1,
-            span.end(),
-            match strand {
-                Strand::Forward => '+',
-                Strand::Reverse => '-',
-                Strand::Unstranded | Strand::Unknown => '.',
-            },
-        )?;
-        Ok(())
-    })
+    visit_grouped_spans_with_policy(
+        db,
+        feature_type,
+        group_by,
+        policy,
+        |group, contig, span, strand| {
+            writeln!(
+                output,
+                "{group}\t{contig}\t{}\t{}\t{}",
+                span.start() + 1,
+                span.end(),
+                match strand {
+                    Strand::Forward => '+',
+                    Strand::Reverse => '-',
+                    Strand::Unstranded | Strand::Unknown => '.',
+                },
+            )?;
+            Ok(())
+        },
+    )
 }
 
 /// Visit grouped, zero-based half-open feature blocks in SAF export order.
@@ -298,6 +419,17 @@ pub fn visit_grouped_spans(
     db: &ReferenceDb,
     feature_type: &str,
     group_by: &str,
+    visit: impl FnMut(&str, &str, Interval, Strand) -> Result<(), Error>,
+) -> Result<(), Error> {
+    visit_grouped_spans_with_policy(db, feature_type, group_by, OwnerPolicy::Strict, visit)
+}
+
+/// Visit grouped spans using an explicit owner resolution policy.
+pub fn visit_grouped_spans_with_policy(
+    db: &ReferenceDb,
+    feature_type: &str,
+    group_by: &str,
+    policy: OwnerPolicy,
     mut visit: impl FnMut(&str, &str, Interval, Strand) -> Result<(), Error>,
 ) -> Result<(), Error> {
     if feature_type.is_empty() || group_by.is_empty() {
@@ -315,7 +447,7 @@ pub fn visit_grouped_spans(
         let row = row?;
         let feature = db.feature(row)?;
         check_name(feature.contig)?;
-        let groups = group_ids(db, row, group_by)?;
+        let groups = group_ids(db, feature, group_by, policy)?;
         if groups.is_empty() {
             return Err(invalid(format!(
                 "no {group_by} groups for feature {}",

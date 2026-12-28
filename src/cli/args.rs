@@ -107,6 +107,9 @@ pub(super) enum Command {
         feature_type: String,
         #[arg(long, default_value = "gene_id")]
         group_by: String,
+        /// Resolve conflicts between explicit group labels and biological parent paths.
+        #[arg(long, value_enum, default_value = "strict")]
+        owner_policy: kira_reference::interop::OwnerPolicy,
         #[arg(long, visible_alias = "out")]
         output: Option<PathBuf>,
     },

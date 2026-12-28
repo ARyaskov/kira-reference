@@ -151,3 +151,74 @@ fn typed_span_visitor_preserves_half_open_coordinates() {
     .unwrap();
     assert_eq!(seen, ["g:x:1-8:-"]);
 }
+
+#[test]
+fn owner_policies_handle_cross_gene_exons_consistently() {
+    use kira_reference::interop::{OwnerPolicy, visit_grouped_spans_with_policy};
+
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    let annotation = concat!(
+        "chr1\ts\tgene\t1\t20\t.\t+\t.\tID=g1\n",
+        "chr1\ts\tgene\t1\t20\t.\t+\t.\tID=g2\n",
+        "chr1\ts\tmRNA\t1\t20\t.\t+\t.\tID=t1;Parent=g1\n",
+        "chr1\ts\tmRNA\t1\t20\t.\t+\t.\tID=t2;Parent=g2\n",
+        "chr1\ts\texon\t3\t8\t.\t+\t.\tParent=t1,t2;gene_id=g1\n",
+    );
+    fs::write(path.join("genes.gff3"), annotation).unwrap();
+    let build = run(path, &["create", "genes.gff3", "--out", "ref.kref"]);
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    let strict = run(
+        path,
+        &["export-saf", "ref.kref", "--output", "contradictory.saf"],
+    );
+    assert!(!strict.status.success());
+    assert!(!path.join("contradictory.saf").exists());
+    assert!(String::from_utf8_lossy(&strict.stderr).contains("disagrees with its parent graph"));
+    let db = ReferenceDb::open(path.join("ref.kref")).unwrap();
+    for (cli_policy, policy, expected) in [
+        ("attribute", OwnerPolicy::Attribute, &["g1"][..]),
+        ("graph", OwnerPolicy::Graph, &["g1", "g2"][..]),
+        ("all-parents", OwnerPolicy::AllParents, &["g1", "g2"][..]),
+    ] {
+        let saf = run(
+            path,
+            &["export-saf", "ref.kref", "--owner-policy", cli_policy],
+        );
+        let saf = String::from_utf8(saf.stdout).unwrap();
+        let labels: Vec<_> = saf
+            .lines()
+            .skip(1)
+            .map(|line| line.split('\t').next().unwrap())
+            .collect();
+        assert_eq!(labels, expected);
+        let mut visited = Vec::new();
+        visit_grouped_spans_with_policy(
+            &db,
+            "exon",
+            "gene_id",
+            policy,
+            |label, contig, interval, _| {
+                assert_eq!(contig, "chr1");
+                assert_eq!((interval.start(), interval.end()), (2, 8));
+                visited.push(label.to_owned());
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(visited, expected);
+    }
+
+    let gtf = run(
+        path,
+        &["features", "ref.kref", "--type", "exon", "--format", "gtf"],
+    );
+    assert!(gtf.status.success());
+    let gtf = String::from_utf8(gtf.stdout).unwrap();
+    assert!(gtf.contains("gene_id \"g1\"; transcript_id \"t1\";"));
+    assert!(gtf.contains("gene_id \"g2\"; transcript_id \"t2\";"));
+}

@@ -359,11 +359,18 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             database,
             feature_type,
             group_by,
+            owner_policy,
             output: destination,
         } => {
             let db = open(&database)?;
             let emit = |writer: &mut dyn Write| {
-                kira_reference::interop::write_saf(&db, &feature_type, &group_by, writer)
+                kira_reference::interop::write_saf_with_policy(
+                    &db,
+                    &feature_type,
+                    &group_by,
+                    owner_policy,
+                    writer,
+                )
             };
             if let Some(path) = destination.filter(|path| path != Path::new("-")) {
                 write_new_file(&path, emit)?;
