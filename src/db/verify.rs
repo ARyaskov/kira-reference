@@ -178,6 +178,8 @@ impl ReferenceDb {
             }
         }
 
+        self.verify_sequence_identities(&manifest)?;
+
         let row_count = self.header.feature_count as usize;
         let lookup_count = self.lookup_count()?;
         let graph_count = table_len::<2>(self.section(GRAPH))?;
@@ -277,6 +279,58 @@ impl ReferenceDb {
         Ok(())
     }
 
+    fn verify_sequence_identities(&self, manifest: &serde_json::Value) -> Result<(), Error> {
+        use crate::identity::SequenceDigest;
+
+        let rows = manifest["sequences"]
+            .as_array()
+            .ok_or_else(|| invalid("missing KREF sequence identities"))?;
+        let mut names = BTreeSet::new();
+        let mut expected_offset = 0u64;
+        let mut scratch = vec![0; SEQUENCE_BLOCK_SIZE];
+        for row in rows {
+            let name = row["name"]
+                .as_str()
+                .ok_or_else(|| invalid("invalid KREF sequence identity name"))?;
+            let (offset, length) = self.sequence_contig(name)?;
+            if !names.insert(name) || offset != expected_offset {
+                return Err(invalid(format!(
+                    "KREF sequence range disagrees with manifest order at {name}"
+                )));
+            }
+            expected_offset = offset + length;
+            if row["length"].as_u64() != Some(length) {
+                return Err(invalid(format!("KREF sequence length disagrees at {name}")));
+            }
+            let mut digest = SequenceDigest::default();
+            self.copy_sequence(
+                name,
+                Interval::new(0, length)?,
+                DigestWriter {
+                    digest: &mut digest,
+                    scratch: &mut scratch,
+                },
+            )?;
+            if row != &digest.finish(name, length) {
+                return Err(invalid(format!(
+                    "KREF stored sequence digest disagrees at {name}"
+                )));
+            }
+        }
+        if expected_offset != self.sections[SEQUENCES].length {
+            return Err(invalid(
+                "KREF sequence manifest does not cover the sequence section",
+            ));
+        }
+        for contig in self.contigs() {
+            let (name, length) = contig?;
+            if length.is_some() && !names.contains(name) {
+                return Err(invalid(format!("KREF sequence manifest is missing {name}")));
+            }
+        }
+        Ok(())
+    }
+
     fn verify_acyclic(&self, mut in_degree: Vec<usize>) -> Result<(), Error> {
         let mut pending: Vec<_> = in_degree
             .iter()
@@ -303,6 +357,28 @@ impl ReferenceDb {
         Ok(())
     }
 }
+struct DigestWriter<'a> {
+    digest: &'a mut crate::identity::SequenceDigest,
+    scratch: &'a mut [u8],
+}
+
+impl Write for DigestWriter<'_> {
+    fn write(&mut self, mut bytes: &[u8]) -> std::io::Result<usize> {
+        let length = bytes.len();
+        while !bytes.is_empty() {
+            let size = self.scratch.len().min(bytes.len());
+            self.scratch[..size].copy_from_slice(&bytes[..size]);
+            self.digest.update(&mut self.scratch[..size]);
+            bytes = &bytes[size..];
+        }
+        Ok(length)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod verification_tests {
     use super::*;
@@ -332,6 +408,52 @@ mod verification_tests {
         directory[section].crc = crc32fast::hash(contents);
         bytes[..HEADER_SIZE].copy_from_slice(&encode_header(directory, flags, length));
         fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn semantic_verification_connects_sequence_payload_and_identity() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("sequence.kref");
+        let fasta = b">b\nAAAA\n>a\nCccc\n";
+
+        for swap_catalog_offsets in [false, true] {
+            let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+            builder.add_fasta(Cursor::new(fasta)).unwrap();
+            builder.finish(&path).unwrap();
+            let db = ReferenceDb::open(&path).unwrap();
+            db.verify_with_level(VerificationLevel::Semantic).unwrap();
+            drop(db);
+
+            if swap_catalog_offsets {
+                write_section(&path, CONTIGS, |_, contigs| {
+                    let (first, second) = contigs.split_at_mut(32);
+                    first[16..24].swap_with_slice(&mut second[16..24]);
+                });
+            } else {
+                let payload = b"CCCCaaaa";
+                write_section(&path, SEQUENCES, |_, seq| seq.copy_from_slice(payload));
+                write_section(&path, SEQUENCE_CHECKSUMS, |_, crc| {
+                    crc.copy_from_slice(&crc32fast::hash(payload).to_le_bytes());
+                });
+            }
+
+            let db = ReferenceDb::open_buffered(&path, 4096).unwrap();
+            db.verify_fasta(Cursor::new(fasta)).unwrap();
+            db.verify().unwrap();
+            let error = db
+                .verify_with_level(VerificationLevel::Semantic)
+                .unwrap_err();
+            assert!(
+                error.to_string().contains(if swap_catalog_offsets {
+                    "manifest order"
+                } else {
+                    "stored sequence digest"
+                }),
+                "{error}"
+            );
+            drop(db);
+            fs::remove_file(&path).unwrap();
+        }
     }
 
     #[test]
