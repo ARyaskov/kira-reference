@@ -144,9 +144,22 @@ pub struct ReferenceDb {
     bytes: Bytes,
     sections: Directory,
     header: ReferenceHeader,
+    genetic_codes: std::sync::OnceLock<Result<crate::transcripts::GeneticCodeResolver, String>>,
 }
 
 impl ReferenceDb {
+    /// Get the translation table defaults from the immutable identity manifest.
+    pub fn genetic_code_resolver(&self) -> Result<&crate::transcripts::GeneticCodeResolver, Error> {
+        self.genetic_codes
+            .get_or_init(|| {
+                let input = self.identity_text().map_err(|err| err.to_string())?;
+                crate::transcripts::GeneticCodeResolver::from_manifest(input)
+                    .map_err(|err| err.to_string())
+            })
+            .as_ref()
+            .map_err(|err| invalid(err.clone()))
+    }
+
     /// Inspect the header and directory without reading payload sections.
     pub fn inspect(path: impl AsRef<Path>) -> Result<ReferenceHeader, Error> {
         let mut file = File::open(path)?;
@@ -282,6 +295,7 @@ impl ReferenceDb {
             },
             sections: directory,
             header,
+            genetic_codes: std::sync::OnceLock::new(),
         };
         db.assembly()?;
         Ok(db)
@@ -315,6 +329,7 @@ impl ReferenceDb {
             bytes,
             sections,
             header,
+            genetic_codes: std::sync::OnceLock::new(),
         };
         db.assembly()?;
         Ok(db)

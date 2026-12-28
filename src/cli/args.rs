@@ -198,6 +198,9 @@ pub(super) enum Command {
 
 #[derive(Args)]
 pub(super) struct Build {
+    /// Set an NCBI translation table for an exact CONTIG=ID. May be repeated.
+    #[arg(long, value_name = "CONTIG=ID")]
+    pub(super) contig_genetic_code: Vec<String>,
     #[arg(long)]
     pub(super) annotation: Vec<PathBuf>,
     #[arg(long)]
@@ -231,6 +234,9 @@ pub(super) struct Create {
 
 #[derive(Args)]
 pub(super) struct Validate {
+    /// Set an NCBI translation table for an exact CONTIG=ID. May be repeated.
+    #[arg(long, value_name = "CONTIG=ID")]
+    pub(super) contig_genetic_code: Vec<String>,
     #[command(flatten)]
     pub(super) input: AnnotationInput,
     #[arg(long, value_enum, default_value = "structural")]
@@ -401,7 +407,7 @@ pub(super) struct CodingInput {
 pub(super) struct Translate {
     #[command(flatten)]
     pub(super) coding: CodingInput,
-    /// Select NCBI genetic code 1 or 2. An annotated transl_table is used by default.
+    /// Select NCBI code 1 or 2, consistent with any annotation or stored contig policy.
     #[arg(long)]
     pub(super) genetic_code: Option<u8>,
     /// Translate complete codons in a partial CDS.

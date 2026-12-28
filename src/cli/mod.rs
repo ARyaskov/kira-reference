@@ -89,6 +89,22 @@ fn attribute_arg(text: &str) -> Result<(String, String), String> {
     Ok((key.into(), value.into()))
 }
 
+fn set_contig_genetic_codes(
+    builder: &mut ReferenceBuilder,
+    entries: &[String],
+) -> Result<(), Error> {
+    for entry in entries {
+        let (contig, id) = entry
+            .rsplit_once('=')
+            .ok_or_else(|| error("expected a contig genetic code as CONTIG=ID"))?;
+        let id = id
+            .parse::<u8>()
+            .map_err(|_| error("genetic code must use an NCBI numeric ID"))?;
+        builder.set_contig_genetic_code(contig.into(), GeneticCode::try_from(id)?)?;
+    }
+    Ok(())
+}
+
 fn build(command: &Build, memory_limit: usize) -> Result<(), Error> {
     let stdin_count = command
         .annotation
@@ -112,6 +128,7 @@ fn build(command: &Build, memory_limit: usize) -> Result<(), Error> {
         command.annotation_release.clone(),
     );
     builder.set_id_scope(command.id_scope)?;
+    set_contig_genetic_codes(&mut builder, &command.contig_genetic_code)?;
     builder.set_threads(command.threads as usize);
     for path in &command.annotation {
         let result = annotation_input(path, command.input_format)
@@ -192,6 +209,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 tmp_dir: None,
                 threads: 1,
                 id_scope: kira_reference::IdScope::Strict,
+                contig_genetic_code: Vec::new(),
             },
             cli.memory_limit,
         )?,

@@ -28,6 +28,14 @@ impl TryFrom<u8> for GeneticCode {
 }
 
 impl GeneticCode {
+    /// The NCBI translation table identifier.
+    pub const fn ncbi_id(self) -> u8 {
+        match self {
+            Self::Standard => 1,
+            Self::VertebrateMitochondrial => 2,
+        }
+    }
+
     pub(crate) fn amino_acid(self, codon: [u8; 3]) -> u8 {
         let first = codon[0].to_ascii_uppercase();
         let second = codon[1].to_ascii_uppercase();
@@ -60,6 +68,50 @@ impl GeneticCode {
     }
 }
 
+/// Explicit translation table defaults keyed by exact reference contig name.
+#[derive(Debug, Default)]
+pub struct GeneticCodeResolver {
+    contigs: BTreeMap<String, GeneticCode>,
+}
+
+impl GeneticCodeResolver {
+    pub(crate) fn from_manifest(input: &str) -> Result<Self, Error> {
+        #[derive(serde::Deserialize)]
+        struct Manifest {
+            #[serde(default)]
+            contig_genetic_codes: BTreeMap<String, u8>,
+        }
+
+        let manifest: Manifest = serde_json::from_str(input)
+            .map_err(|err| invalid(format!("invalid genetic code policy in manifest: {err}")))?;
+        let contigs = manifest
+            .contig_genetic_codes
+            .into_iter()
+            .map(|(contig, id)| Ok((contig, GeneticCode::try_from(id)?)))
+            .collect::<Result<_, Error>>()?;
+        Ok(Self { contigs })
+    }
+
+    /// Resolve an explicit annotation or a contig default. Conflicting
+    /// declarations require review.
+    pub fn resolve(
+        &self,
+        contig: &str,
+        annotated: Option<GeneticCode>,
+    ) -> Result<Option<GeneticCode>, Error> {
+        let configured = self.contigs.get(contig).copied();
+        if annotated
+            .zip(configured)
+            .is_some_and(|(left, right)| left != right)
+        {
+            return Err(invalid(format!(
+                "transl_table disagrees with the configured genetic code for {contig}"
+            )));
+        }
+        Ok(annotated.or(configured))
+    }
+}
+
 /// Spliced DNA in the order of transcription, with lowercase masking retained.
 pub fn transcript_sequence(db: &ReferenceDb, transcript: FeatureId) -> Result<Vec<u8>, Error> {
     let projection = TranscriptProjection::from_reference(db, transcript)?;
@@ -83,7 +135,7 @@ pub struct CodingSequence {
     pub bases: Vec<u8>,
     /// Number of leading bases before the first complete codon.
     pub phase: u8,
-    /// Genetic code from the annotation, if supplied.
+    /// Explicit genetic code from the annotation or reference policy.
     pub genetic_code: Option<GeneticCode>,
     /// Partial or otherwise incomplete CDS annotation.
     pub partial: bool,
@@ -402,6 +454,9 @@ pub fn coding_sequence_for(
         }
         let mut genetic_code = None;
         annotated_code(transcript, &mut genetic_code)?;
+        let genetic_code = db
+            .genetic_code_resolver()?
+            .resolve(transcript.contig, genetic_code)?;
         let mut completeness = CdsCompleteness::default();
         completeness.add_tags(transcript)?;
         return Ok(CodingSequence {
@@ -466,6 +521,9 @@ pub(crate) fn sequence_for_model(
     {
         completeness.unspecified_partial = false;
     }
+    let genetic_code = db
+        .genetic_code_resolver()?
+        .resolve(transcript.contig, genetic_code)?;
     Ok(CodingSequence {
         bases: sequence,
         phase,
@@ -494,7 +552,9 @@ impl CodingSequence {
             .zip(self.genetic_code)
             .is_some_and(|(a, b)| a != b)
         {
-            return Err(invalid("selected genetic code disagrees with transl_table"));
+            return Err(invalid(
+                "selected genetic code disagrees with the annotation or reference policy",
+            ));
         }
         let code = options.code.or(self.genetic_code).unwrap_or_default();
         let coding = self

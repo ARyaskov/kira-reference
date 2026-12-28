@@ -59,3 +59,11 @@ The transcript model collects direct exon, CDS and codon children in one
 traversal. Projection, reconstruction and validation share its exon chain.
 Each CDS row must fit within one exon when an exon chain is available.
 Adjacent annotated exons remain separate even when there is no genomic gap.
+
+`build --contig-genetic-code MT=2` saves an explicit table assignment in the
+v1 identity manifest. The exact contig name is required and the option may be
+repeated for distinct contigs. Use the same option on `validate` to check the
+source annotation with the same assignments. An annotation, configured contig
+code and `translate --genetic-code` must agree wherever they are all declared.
+Unassigned contigs default to the standard code. Earlier manifests without
+these assignments retain that default.

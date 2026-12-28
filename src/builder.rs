@@ -141,6 +141,7 @@ pub struct ReferenceBuilder {
     release: Option<String>,
     previous_ids: BTreeSet<[u64; 2]>,
     transformations: Transformations,
+    contig_genetic_codes: BTreeMap<String, u8>,
 }
 
 impl ReferenceBuilder {
@@ -179,6 +180,7 @@ impl ReferenceBuilder {
             scope: IdScope::Strict,
             previous_ids: BTreeSet::new(),
             transformations: Transformations::default(),
+            contig_genetic_codes: BTreeMap::new(),
         })
     }
 
@@ -210,6 +212,24 @@ impl ReferenceBuilder {
         self.accession = accession;
         self.release = release;
     }
+    /// Declare a translation table for an exact reference contig name.
+    pub fn set_contig_genetic_code(
+        &mut self,
+        contig: String,
+        code: crate::transcripts::GeneticCode,
+    ) -> Result<(), Error> {
+        if contig.is_empty() || contig.chars().any(char::is_whitespace) {
+            return Err(invalid("genetic code policy requires an exact contig name"));
+        }
+        if self.contig_genetic_codes.contains_key(&contig) {
+            return Err(invalid(format!(
+                "duplicate genetic code policy for {contig}"
+            )));
+        }
+        self.contig_genetic_codes.insert(contig, code.ncbi_id());
+        Ok(())
+    }
+
     pub fn set_id_scope(&mut self, scope: IdScope) -> Result<(), Error> {
         if self.source != 0 {
             return Err(invalid("set identifier scope before adding annotations"));
@@ -702,7 +722,14 @@ impl ReferenceBuilder {
         self.finish_gtf_inference()?;
         let mut contigs = Vec::with_capacity(self.contigs.len());
         let metadata = self.pool.intern(&self.options.assembly);
-        let manifest = json!({
+        for name in self.contig_genetic_codes.keys() {
+            if !self.contigs.contains_key(name) {
+                return Err(invalid(format!(
+                    "genetic code policy refers to an unknown contig {name}"
+                )));
+            }
+        }
+        let mut manifest = json!({
             "version": 1,
             "assembly": self.options.assembly,
             "accession": self.accession,
@@ -722,6 +749,9 @@ impl ReferenceBuilder {
             },
             "transformations": self.transformations,
         });
+        if !self.contig_genetic_codes.is_empty() {
+            manifest["contig_genetic_codes"] = json!(self.contig_genetic_codes);
+        }
         let identity = self.pool.intern(&manifest.to_string());
         for (name, contig) in &self.contigs {
             let len = contig.sequence_len.unwrap_or(u64::MAX);

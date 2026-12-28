@@ -25,6 +25,11 @@ fn run_validation(
         )));
     }
     if profile == ValidationProfile::Syntax {
+        if !command.contig_genetic_code.is_empty() {
+            return Err(error(
+                "contig genetic code policy requires a model validation profile",
+            ));
+        }
         let (input, _) = annotation_input(&command.input.annotation, command.input.input_format)?;
         validation::validate_syntax(input, format, alphabet, report)?;
         if let Some(fasta) = &command.fasta {
@@ -39,6 +44,7 @@ fn run_validation(
         memory_limit,
         ..BuildOptions::default()
     })?;
+    set_contig_genetic_codes(&mut builder, &command.contig_genetic_code)?;
     builder.add_annotation(annotation, format)?;
     if let Some(fasta) = &command.fasta {
         builder.add_fasta(input::open(fasta)?.0)?;

@@ -435,3 +435,76 @@ fn extraction_and_validation_reject_one_cds_row_crossing_adjacent_exons() {
         kira_reference::FeatureClass::StopCodon
     );
 }
+
+#[test]
+fn contig_policy_is_persisted_and_shared_with_validation() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("mt.gff3"),
+        concat!(
+            "##gff-version 3\n",
+            "MT\ttest\tmRNA\t1\t9\t.\t+\t.\tID=t\n",
+            "MT\ttest\texon\t1\t9\t.\t+\t.\tParent=t\n",
+            "MT\ttest\tCDS\t1\t9\t.\t+\t0\tParent=t\n",
+            "MT\ttest\tstart_codon\t1\t3\t.\t+\t.\tParent=t\n",
+            "MT\ttest\tstop_codon\t7\t9\t.\t+\t.\tParent=t\n",
+        ),
+    )
+    .unwrap();
+    fs::write(path.join("mt.fa"), ">MT\nATATGAAGG\n").unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "mt.gff3",
+            "--fasta",
+            "mt.fa",
+            "--out",
+            "mt.kref",
+            "--contig-genetic-code",
+            "MT=2",
+        ],
+    );
+    let identity: serde_json::Value =
+        serde_json::from_str(&stdout(path, &["identity", "mt.kref"])).unwrap();
+    assert_eq!(identity["version"], 1);
+    assert_eq!(identity["contig_genetic_codes"]["MT"], 2);
+    assert_eq!(
+        stdout(path, &["translate", "mt.kref", "--id", "t"]),
+        ">t\nMW*\n"
+    );
+    assert!(
+        !run(
+            path,
+            &["translate", "mt.kref", "--id", "t", "--genetic-code", "1"]
+        )
+        .status
+        .success()
+    );
+    let report = |extra: &[&str]| {
+        let mut args = vec![
+            "validate",
+            "mt.gff3",
+            "--fasta",
+            "mt.fa",
+            "--profile",
+            "biological",
+            "--report",
+            "-",
+        ];
+        args.extend(extra);
+        serde_json::from_str::<serde_json::Value>(&stdout(path, &args)).unwrap()
+    };
+    assert_eq!(report(&["--contig-genetic-code", "MT=2"])["warnings"], 0);
+    assert!(report(&[])["warnings"].as_u64().unwrap() > 0);
+    assert!(
+        !run(
+            path,
+            &["validate", "mt.gff3", "--contig-genetic-code", "chrM=2"]
+        )
+        .status
+        .success()
+    );
+}
