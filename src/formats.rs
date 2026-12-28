@@ -1,7 +1,7 @@
 //! Interchange formats for block annotations and reference dictionaries.
 
 use crate::{
-    Error, Interval, ReferenceDb,
+    Error, FeatureRef, Interval, ReferenceDb,
     annotation::{Attribute, Feature, Strand},
     invalid,
 };
@@ -277,6 +277,51 @@ pub fn parse_gene_pred(line: &str, ref_flat: bool) -> Result<Feature, Error> {
         score: None,
         attributes,
     })
+}
+
+/// Return the exonic coding spans of a basic genePred or refFlat import.
+pub(crate) fn gene_pred_coding_spans(row: FeatureRef<'_>) -> Result<Option<Vec<Interval>>, Error> {
+    if !matches!(row.source, "genePred" | "refFlat") || row.kind != "transcript" {
+        return Ok(None);
+    }
+    let bound = |key| {
+        row.values(key)
+            .next()
+            .transpose()?
+            .ok_or_else(|| invalid("genePred/refFlat transcript has no coding bounds"))
+            .and_then(number)
+    };
+    let coding = Interval::new(bound(THICK_START)?, bound(THICK_END)?)?;
+    if coding.start() < row.interval.start() || coding.end() > row.interval.end() {
+        return Err(invalid("coding bounds must lie inside the transcript"));
+    }
+    if coding.is_empty() {
+        return Ok(Some(Vec::new()));
+    }
+    let blocks = row
+        .blocks()?
+        .ok_or_else(|| invalid("missing genePred/refFlat exon blocks"))?;
+    let mut spans = blocks
+        .into_iter()
+        .filter(|block| block.overlaps(coding))
+        .map(|block| {
+            Interval::new(
+                block.start().max(coding.start()),
+                block.end().min(coding.end()),
+            )
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if spans.first().is_none_or(|s| s.start() != coding.start())
+        || spans.last().is_none_or(|s| s.end() != coding.end())
+    {
+        return Err(invalid(
+            "genePred/refFlat CDS boundaries must lie within exon blocks",
+        ));
+    }
+    if row.strand == Strand::Reverse {
+        spans.reverse();
+    }
+    Ok(Some(spans))
 }
 
 /// Serialize block annotations as BED12, retaining any imported thick bounds and color.

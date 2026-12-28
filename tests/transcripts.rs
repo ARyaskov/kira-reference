@@ -330,3 +330,49 @@ fn three_prime_partial_cds_keeps_alternative_initiation_on_both_strands() {
         ">five\nLK\n"
     );
 }
+
+#[test]
+fn gene_pred_and_refflat_extract_coding_spans_on_both_strands() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    fs::write(
+        path.join("ref.fa"),
+        ">f\nAATGGNNNAATAGC\n>r\nGCTATTNNNCCATT\n",
+    )
+    .unwrap();
+    fs::write(path.join("models.genePred"), "forward\tf\t+\t0\t14\t1\t13\t2\t0,8,\t5,14,\nnoncoding\tf\t+\t0\t14\t14\t14\t2\t0,8,\t5,14,\n").unwrap();
+    fs::write(
+        path.join("models.refFlat"),
+        "G\treverse\tr\t-\t0\t14\t1\t13\t2\t0,9,\t6,14,\n",
+    )
+    .unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "models.genePred",
+            "--annotation",
+            "models.refFlat",
+            "--fasta",
+            "ref.fa",
+            "--out",
+            "blocks.kref",
+        ],
+    );
+    for id in ["forward", "reverse"] {
+        assert_eq!(
+            stdout(path, &["cds", "blocks.kref", "--id", id]),
+            format!(">{id}\nATGGAATAG\n")
+        );
+        assert_eq!(
+            stdout(path, &["translate", "blocks.kref", "--id", id]),
+            format!(">{id}\nME*\n")
+        );
+    }
+    assert!(
+        !run(path, &["cds", "blocks.kref", "--id", "noncoding"])
+            .status
+            .success()
+    );
+}

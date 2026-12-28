@@ -264,7 +264,32 @@ pub fn coding_sequence_for(
             "CDS extraction requires a transcript with a known strand",
         ));
     }
-    let model = select_model(coding_models(db, transcript)?, model_id)?;
+    let models = coding_models(db, transcript)?;
+    if models.is_empty()
+        && model_id.is_none()
+        && let Some(spans) = crate::formats::gene_pred_coding_spans(transcript)?
+    {
+        if spans.is_empty() {
+            return Err(invalid("genePred/refFlat transcript is noncoding"));
+        }
+        let mut bases = Vec::new();
+        for span in spans {
+            append_span(db, transcript.contig, span, transcript.strand, &mut bases)?;
+        }
+        let mut genetic_code = None;
+        annotated_code(transcript, &mut genetic_code)?;
+        let mut completeness = CdsCompleteness::default();
+        completeness.add_tags(transcript)?;
+        return Ok(CodingSequence {
+            bases,
+            phase: 0,
+            genetic_code,
+            partial: completeness.is_partial(),
+            completeness,
+            recoding: recoding(transcript)?,
+        });
+    }
+    let model = select_model(models, model_id)?;
     let rows = model.segments;
     let phase = cds_phase(&rows)?.ok_or_else(|| invalid("coding model has no segments"))?;
     let mut genetic_code = None;

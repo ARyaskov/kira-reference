@@ -44,3 +44,10 @@ CDS completeness tracks each end in transcription order. The genomic
 partial transcript alone does not indicate that its CDS is incomplete.
 A 3'-partial CDS can still initiate at a supported start codon and produce
 an initial methionine. Internal CDS gaps prevent translation.
+
+For basic genePred and refFlat imports, CDS bounds are intersected with
+exon blocks and read in transcription order. A transcript with equal CDS
+bounds is noncoding. Basic formats lack explicit CDS phase and completeness
+fields, so the coding boundary is used as the frame origin. Translation
+retains the same checks on initiation and codon length. BED12 thick bounds
+are display metadata and do not establish a coding model.
