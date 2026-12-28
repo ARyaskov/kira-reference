@@ -104,3 +104,43 @@ fn region_can_seed_from_a_rare_posting_without_changing_order() {
     assert!(explanation.contains("seed: attribute posting index"));
     assert!(explanation.contains("candidate upper bound: Some(130)"));
 }
+
+#[test]
+fn late_narrow_queries_use_surviving_leaves_and_keep_long_overlaps() {
+    use kira_reference::Interval;
+    use std::fmt::Write;
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("tail");
+    let mut rows = String::from("x\ts\texon\t1\t4096\t.\t+\t.\tName=selected\n");
+    for pos in 1..=4096 {
+        let name = if pos % 16 == 0 { "selected" } else { "other" };
+        writeln!(rows, "x\ts\texon\t{pos}\t{pos}\t.\t+\t.\tName={name}").unwrap();
+    }
+    let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    builder
+        .add_annotation(rows.as_bytes(), Format::Gff3)
+        .unwrap();
+    builder.finish(&path).unwrap();
+    let db = ReferenceDb::open(path).unwrap();
+    let key = Lookup::Attribute {
+        key: "Name",
+        value: "selected",
+    };
+    let plan = db
+        .plan([key], Some(("x", Interval::new(4095, 4096).unwrap())))
+        .unwrap();
+    assert_eq!(plan.seed(), "coordinate index");
+    assert_eq!(plan.seed_rows().unwrap(), 33);
+    assert_eq!(
+        plan.execute()
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap(),
+        [FeatureId(0), FeatureId(4096)]
+    );
+    let wide = db
+        .plan([key], Some(("x", Interval::new(0, 4096).unwrap())))
+        .unwrap();
+    assert_eq!(wide.seed_rows().unwrap(), 257);
+    assert_eq!(wide.seed(), "attribute posting index");
+}

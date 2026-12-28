@@ -14,7 +14,7 @@ estimate, not an RSS or page cache bound. Very large dictionaries and dense
 relationship graphs may still exceed it. Two workers can prepare independent
 final sort batches. Source order and tie breaking are deterministic.
 
-CLI queries on sequence databases retain annotation tables and read verified
+Sequence-only CLI queries skip annotation tables and read verified
 64 KiB sequence blocks. Larger annotation tables still require a higher limit
 or an explicitly immutable mapping. The snapshot API checks the complete
 file. See [measurements](BENCHMARKS.md) for workload-specific numbers.

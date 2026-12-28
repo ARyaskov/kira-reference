@@ -657,6 +657,28 @@ impl ReferenceDb {
         self.region_candidates(candidates, interval)
     }
 
+    /// Count rows in surviving leaves without decoding each coordinate.
+    pub(crate) fn coordinate_work(
+        &self,
+        candidates: std::ops::Range<usize>,
+        interval: Interval,
+        stop_at: usize,
+    ) -> Result<usize, Error> {
+        let count = table_len::<5>(self.section(COORDINATES))?;
+        let mut cursor = interval_index::Cursor::new(count, candidates, false);
+        let mut rows = 0;
+        while rows < stop_at {
+            let Some(leaf) = cursor.next(interval.start().saturating_add(1), |index| {
+                self.interval_maximum(index)
+            })?
+            else {
+                break;
+            };
+            rows += leaf.len();
+        }
+        Ok(rows)
+    }
+
     pub(crate) fn region_candidates(
         &self,
         candidates: std::ops::Range<usize>,

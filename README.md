@@ -4,8 +4,8 @@ kira-reference builds immutable KREF databases from genomic annotation and
 reference FASTA files. The Rust library and command line share the same indexed
 identifier, interval, attribute, relationship, and reference span queries.
 
-KREF remains at version 1. Rebuild older development files from their source
-inputs. See the
+KREF remains at version 1. The reader supports the preceding v1 layout.
+Update older readers before opening files with the separate metadata pool. See the
 [compatibility inventory](docs/COMPATIBILITY.md) and
 [engineering report](docs/ENGINEERING_REPORT.md) for measured results and open
 requirements.
@@ -91,8 +91,8 @@ immutability requirement. [Library examples](docs/LIBRARY_API.md)
 
 ## Performance and interoperability
 
-See the [GRCh38 chromosome 22 comparison](docs/ENGINEERING_REPORT.md) for
-paired release measurements and independent source checks. The historical
+See the [chr22, chrM, GENCODE and Ensembl comparison](docs/VALIDATION_PANEL.md)
+for paired release measurements and independent source checks. The historical
 [synthetic benchmark](docs/BENCHMARKS.md) used a different file layout. The
 [KIRA integration review](docs/KIRA_INTEGRATION.md) identifies verified
 upstream interfaces and current dependency boundaries.

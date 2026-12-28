@@ -47,11 +47,20 @@ impl ReferenceDb {
         let (seed, label) = match (empty_posting, &region, shortest) {
             (true, _, _) => (Seed::Empty, "empty result"),
             (_, Some((_, _, range)), _) if range.is_empty() => (Seed::Empty, "empty result"),
-            (_, Some((_, _, region)), Some((posting, label)))
+            (_, Some((_, span, region)), Some((posting, label)))
                 if posting.len() <= MAX_SORTED_SEED
                     && posting.len().saturating_mul(4) < region.len() =>
             {
-                (Seed::Posting, *label)
+                // Avoid scanning large postings for narrow windows near a
+                // chromosome end. Limit planning to a small number of leaves.
+                let cutoff = (posting.len() * 4).min(4096);
+                if posting.len() > 8
+                    && self.coordinate_work(region.clone(), *span, cutoff)? < cutoff
+                {
+                    (Seed::Coordinates, "coordinate index")
+                } else {
+                    (Seed::Posting, *label)
+                }
             }
             (_, Some(_), _) => (Seed::Coordinates, "coordinate index"),
             (_, None, Some((_, label))) => (Seed::Posting, *label),
@@ -77,6 +86,20 @@ impl<'a> QueryPlan<'a> {
     /// Absent for nonregional queries or an empty required posting.
     pub fn coordinate_candidate_upper_bound(&self) -> Option<usize> {
         self.region.as_ref().map(|(_, _, rows)| rows.len())
+    }
+
+    /// Rows read by the seed for full execution, before intersection.
+    /// Coordinate plans walk the maxima tree without fetching feature rows.
+    pub fn seed_rows(&self) -> Result<usize, Error> {
+        match self.seed {
+            Seed::Empty => Ok(0),
+            Seed::Posting => Ok(self.ranges[0].len()),
+            Seed::Enumerate => Ok(self.db.features()?.count()),
+            Seed::Coordinates => {
+                let (_, span, range) = self.region.as_ref().expect("coordinate region");
+                self.db.coordinate_work(range.clone(), *span, usize::MAX)
+            }
+        }
     }
 
     pub fn execute(self) -> Result<impl Iterator<Item = Result<FeatureId, Error>> + 'a, Error> {
