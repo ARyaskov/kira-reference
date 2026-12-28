@@ -238,3 +238,64 @@ fn derivation_scope_is_independent_of_source_order_and_adds_no_parent_edge() {
         }
     }
 }
+
+#[test]
+fn namespace_preserves_model_links_and_separates_local_fragment_numbers() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("scope.kref");
+    let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    b.set_id_scope(IdScope::Namespaced).unwrap();
+    for start in [12, 10] {
+        let text = format!(
+            concat!(
+                "##gff-version 3\n",
+                "x\ts\tregion\t1\t16\t.\t+\t.\tID=x;Is_circular=true\n",
+                "x\ts\tmRNA\t1\t9\t.\t+\t.\tID=t\n",
+                "x\ts\tCDS\t1\t9\t.\t+\t0\tID=c;Parent=t;kref_cds_id=c;protein_id=P.1\n",
+                "x\ts\tstop_codon\t7\t9\t.\t+\t0\tParent=t;kref_codon_cds_id=c\n",
+                "x\ts\texon\t{}\t16\t.\t+\t.\tkref_circular_origin={};kref_circular_group=1\n",
+                "x\ts\texon\t1\t3\t.\t+\t.\tkref_circular_origin={};kref_circular_group=1\n"
+            ),
+            start + 1,
+            start,
+            start
+        );
+        b.add_annotation(text.as_bytes(), Format::Gff3).unwrap();
+    }
+    b.finish(&path).unwrap();
+    let db = ReferenceDb::open(path).unwrap();
+    let mut groups = std::collections::BTreeMap::new();
+    for id in db.features().unwrap() {
+        let row = db.feature(id).unwrap();
+        for group in row.values("kref_circular_group") {
+            *groups.entry(group.unwrap()).or_insert(0) += 1;
+        }
+    }
+    assert_eq!(groups.into_values().collect::<Vec<_>>(), [2, 2]);
+    for n in 1..=2 {
+        let tx = format!("{n}:t");
+        let id = db.lookup(Lookup::Id(&tx)).unwrap().next().unwrap().unwrap();
+        let models =
+            kira_reference::transcripts::coding_models(&db, db.feature(id).unwrap()).unwrap();
+        let key = format!("{n}:c");
+        assert_eq!(models[0].id, Some(key.as_str()));
+        assert_eq!(
+            db.lookup(Lookup::Attribute {
+                key: "kref_codon_cds_id",
+                value: &key
+            })
+            .unwrap()
+            .count(),
+            1
+        );
+    }
+    assert_eq!(
+        db.lookup(Lookup::Attribute {
+            key: "protein_id",
+            value: "P.1"
+        })
+        .unwrap()
+        .count(),
+        2
+    );
+}

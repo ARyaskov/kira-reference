@@ -448,6 +448,9 @@ impl ReferenceBuilder {
         }
         self.flags |= 1;
         let start = self.records.len();
+        // Group numbers in an exported annotation are local to that source.
+        // A newly allocated row ordinal cannot alias a group created by splitting.
+        let mut imported_groups = HashMap::<u64, usize>::new();
         let mut reader = Reader::new(input, format)?;
         let mut first = true;
         while let Some(entry) = reader.next_entry()? {
@@ -472,7 +475,33 @@ impl ReferenceBuilder {
                         }
                     }
                     for attr in &mut feature.attributes {
-                        if matches!(attr.key.as_str(), "ID" | "Parent" | "Derives_from") {
+                        let key = attr.key.as_str();
+                        if key == crate::circular::GROUP {
+                            for value in &mut attr.values {
+                                let old = value
+                                    .parse::<u64>()
+                                    .map_err(|_| invalid("invalid circular group"))?;
+                                if let std::collections::hash_map::Entry::Vacant(slot) =
+                                    imported_groups.entry(old)
+                                {
+                                    self.charge(48)?;
+                                    slot.insert(self.records.len());
+                                }
+                                *value = imported_groups[&old].to_string();
+                            }
+                        } else if self.scope == IdScope::Namespaced
+                            && matches!(
+                                key,
+                                crate::annotation::CDS_MODEL_ATTRIBUTE
+                                    | crate::annotation::MULTIPART_OWNER_ATTRIBUTE
+                                    | crate::cds_interchange::CODON_MODEL
+                            )
+                        {
+                            for value in &mut attr.values {
+                                self.transformations.namespaced_values += 1;
+                                *value = format!("{}:{value}", self.source);
+                            }
+                        } else if matches!(key, "ID" | "Parent" | "Derives_from") {
                             for value in &mut attr.values {
                                 if self.scope == IdScope::Namespaced {
                                     self.transformations.namespaced_values += 1;
