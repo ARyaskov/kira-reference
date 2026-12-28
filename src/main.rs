@@ -6,6 +6,7 @@ use kira_reference::{
     fai::{FastaIndex, IndexedFasta},
     input, is_gene, is_transcript,
     projection::TranscriptProjection,
+    validation::{self, SequenceAlphabet, ValidationProfile, ValidationReport},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -40,7 +41,7 @@ enum Command {
     /// Check an existing database's checksums and index structure.
     Verify(Database),
     /// Parse annotations and validate their structural relationships.
-    Validate(AnnotationInput),
+    Validate(Validate),
     /// Stream normalized GFF3 from plain or compressed annotations.
     #[command(visible_alias = "convert")]
     Normalize(AnnotationInput),
@@ -144,6 +145,70 @@ struct Create {
     input: AnnotationInput,
     #[arg(long, visible_alias = "out")]
     output: PathBuf,
+}
+
+#[derive(Args)]
+struct Validate {
+    #[command(flatten)]
+    input: AnnotationInput,
+    #[arg(long, value_enum, default_value = "structural")]
+    profile: ProfileArg,
+    /// Check annotation coordinates against this FASTA.
+    #[arg(long)]
+    fasta: Option<PathBuf>,
+    /// Select a FASTA alphabet for embedded or external sequences.
+    #[arg(long, value_enum, default_value = "permissive")]
+    alphabet: AlphabetArg,
+    /// Write a JSON diagnostic report. Use '-' for standard output.
+    #[arg(long)]
+    report: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ProfileArg {
+    Syntax,
+    Structural,
+    #[value(alias = "strict")]
+    Gff3Strict,
+    Biological,
+    Gencode,
+    Ensembl,
+    Ncbi,
+}
+
+impl From<ProfileArg> for ValidationProfile {
+    fn from(profile: ProfileArg) -> Self {
+        match profile {
+            ProfileArg::Syntax => Self::Syntax,
+            ProfileArg::Structural => Self::Structural,
+            ProfileArg::Gff3Strict => Self::Gff3Strict,
+            ProfileArg::Biological => Self::Biological,
+            ProfileArg::Gencode => Self::Gencode,
+            ProfileArg::Ensembl => Self::Ensembl,
+            ProfileArg::Ncbi => Self::Ncbi,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum AlphabetArg {
+    Permissive,
+    Dna,
+    Rna,
+    Protein,
+    AlignedDna,
+}
+
+impl From<AlphabetArg> for SequenceAlphabet {
+    fn from(alphabet: AlphabetArg) -> Self {
+        match alphabet {
+            AlphabetArg::Permissive => Self::Permissive,
+            AlphabetArg::Dna => Self::Dna,
+            AlphabetArg::Rna => Self::Rna,
+            AlphabetArg::Protein => Self::Protein,
+            AlphabetArg::AlignedDna => Self::AlignedDna,
+        }
+    }
 }
 
 #[derive(Args)]
@@ -511,6 +576,104 @@ fn run_query(output: &mut dyn Write, db: &ReferenceDb, query: Query) -> Result<(
     Ok(())
 }
 
+fn run_validation(
+    command: &Validate,
+    memory_limit: usize,
+    report: &mut ValidationReport,
+) -> Result<(), Error> {
+    let profile = command.profile.into();
+    let alphabet = command.alphabet.into();
+    let format = format_for(&command.input.annotation, command.input.input_format)?;
+    if command.input.annotation == Path::new("-")
+        && command.fasta.as_deref() == Some(Path::new("-"))
+    {
+        return Err(error("standard input can supply one validation input"));
+    }
+    let expected_formats = match profile {
+        ValidationProfile::Gff3Strict | ValidationProfile::Ncbi => Some(&[Format::Gff3][..]),
+        ValidationProfile::Gencode => Some(&[Format::Gtf][..]),
+        ValidationProfile::Ensembl => Some(&[Format::Gff3, Format::Gtf][..]),
+        _ => None,
+    };
+    if expected_formats.is_some_and(|formats| !formats.contains(&format)) {
+        return Err(error(format!(
+            "{} profile does not support the selected annotation format",
+            profile.name()
+        )));
+    }
+    if profile == ValidationProfile::Syntax {
+        let (input, _) = annotation_input(&command.input.annotation, command.input.input_format)?;
+        validation::validate_syntax(input, format, alphabet, report)?;
+        if let Some(fasta) = &command.fasta {
+            validation::validate_fasta_syntax(input::open(fasta)?.0, alphabet, report)?;
+        }
+        return Ok(());
+    }
+    let directory = tempfile::tempdir()?;
+    let reference = directory.path().join("validation.kref");
+    let (annotation, _) = annotation_input(&command.input.annotation, command.input.input_format)?;
+    let mut builder = ReferenceBuilder::new(BuildOptions {
+        memory_limit,
+        ..BuildOptions::default()
+    })?;
+    builder.add_annotation(annotation, format)?;
+    if let Some(fasta) = &command.fasta {
+        builder.add_fasta(input::open(fasta)?.0)?;
+    }
+    builder.finish(&reference)?;
+    if profile.checks_cds_phase() || alphabet != SequenceAlphabet::Permissive {
+        // SAFETY: the database belongs to this private directory and is never modified.
+        let db = unsafe { ReferenceDb::open_mapped(&reference)? };
+        validation::validate_reference(&db, profile, alphabet, report)?;
+    }
+    Ok(())
+}
+
+fn validate(command: Validate, memory_limit: usize, output: &mut dyn Write) -> Result<(), Error> {
+    let mut report = ValidationReport::default();
+    if let Err(cause) = run_validation(&command, memory_limit, &mut report) {
+        report.error("validation_input", cause.to_string());
+    }
+    let mut report_on_stdout = false;
+    if let Some(path) = &command.report {
+        let report = report.json(command.profile.into());
+        if path == Path::new("-") {
+            writeln!(output, "{report}")?;
+            output.flush()?;
+            report_on_stdout = true;
+        } else {
+            write_new_file(path, |writer| {
+                writeln!(writer, "{report}")?;
+                Ok(())
+            })?;
+        }
+    }
+    for diagnostic in &report.diagnostics {
+        let prefix = if diagnostic.warning {
+            "warning"
+        } else {
+            "error"
+        };
+        let feature = diagnostic
+            .feature
+            .map_or_else(String::new, |id| format!(" (row {})", id.0));
+        eprintln!(
+            "{prefix} [{}]{feature}: {}",
+            diagnostic.code, diagnostic.message
+        );
+    }
+    if report.errors != 0 {
+        return Err(error(format!(
+            "validation found {} error(s)",
+            report.errors
+        )));
+    }
+    if !report_on_stdout {
+        writeln!(output, "ok")?;
+    }
+    Ok(())
+}
+
 fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
     Hardware::detect()?;
     let open = |database: &Database| {
@@ -552,23 +715,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             open(&database)?.verify()?;
             writeln!(output, "ok")?;
         }
-        Command::Validate(command) => {
-            let directory = tempfile::tempdir()?;
-            build(
-                &Build {
-                    annotation: vec![command.annotation],
-                    fasta: Vec::new(),
-                    input_format: command.input_format,
-                    assembly: String::new(),
-                    out: directory.path().join("validation.kref"),
-                    tmp_dir: None,
-                    threads: 1,
-                    id_scope: kira_reference::IdScope::Strict,
-                },
-                cli.memory_limit,
-            )?;
-            writeln!(output, "ok")?;
-        }
+        Command::Validate(command) => validate(command, cli.memory_limit, output)?,
         Command::Normalize(command) => {
             let (input, format) = annotation_input(&command.annotation, command.input_format)?;
             let mut reader = Reader::new(input, format)?;

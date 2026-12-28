@@ -1,17 +1,38 @@
-# Validation
+# Annotation validation
 
-`validate` accepts an annotation file, runs the same parser and graph
-validation as the builder, and removes its temporary database. Most parse
-errors include the source line. A failed input poisons the builder so a
-partial generation cannot be published.
+`validate` defaults to structural validation. It runs the assembly builder
+against a private temporary destination to check syntax, coordinate bounds,
+duplicate identifiers, parent resolution and directed cycles. Supply `--fasta`
+to check the coordinates against a matching reference.
 
-The builder checks duplicate identifiers and multipart compatibility,
-unresolved structural parents, cycles, conflicting GTF groups, duplicate
-FASTA names, FASTA alphabet, and FASTA and declared sequence-region bounds.
-`verify` checks database checksums, directory bounds, coordinate order,
-individual feature references, content of string references, and both
-directions of each graph edge. A CRC detects accidental damage. Authenticity
-requires independently verified source and file identity.
+```sh
+kira-reference validate annotation.gff3 --profile biological \
+    --fasta reference.fa --alphabet dna --report diagnostics.json
+```
 
-Provider-specific checks, ontology validation, comprehensive biological
-validation, and a machine-readable multi-error report are pending.
+| Profile | Checks |
+| --- | --- |
+| `syntax` | Records and FASTA lexical structure without graph construction |
+| `structural` | Parser and builder checks |
+| `gff3-strict` | Structural checks, GFF3 version declaration and required CDS phase |
+| `biological` | CDS phase, CDS continuity, overlaps and compatible loci for transcript and exon or CDS relationships |
+| `gencode` | Biological checks, GTF format, known strands and selected required GENCODE fields |
+| `ensembl` | Biological checks for GTF or GFF3, with known strands on GTF loci carrying a gene identifier |
+| `ncbi` | Biological checks for GFF3, with overlapping CDS and phase continuity on annotated exceptions reported as warnings |
+
+The checks cover selected invariants of the provider formats. They do not
+certify the annotation or repair its records. The default FASTA alphabet
+allows ASCII letters, `*`, `-` and `.`. Select `dna`, `rna`, `protein` or
+`aligned-dna` to constrain it. DNA and RNA use IUPAC ambiguity codes and
+accept lowercase symbols. The aligned DNA profile also accepts gaps.
+
+`--report -` writes one JSON object to stdout, including for invalid input.
+A named report creates a new file. Reports include severity, codes, total
+error and warning counts, up to 100 diagnostics and the omitted count.
+A structural build may stop upon the first input error. A nonzero exit
+status indicates an error.
+
+The checks follow the applicable parts of the
+[GFF3 specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md),
+[GENCODE GTF format](https://www.gencodegenes.org/pages/data_format.html) and
+[NCBI GFF3 conventions](https://www.ncbi.nlm.nih.gov/datasets/docs/v2/reference-docs/file-formats/annotation-files/about-ncbi-gff3/).
