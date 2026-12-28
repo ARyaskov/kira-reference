@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+  workflow_dispatch:
+    inputs:
+      consumers:
+        description: Test the four KREF consumer branches
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,6 +37,12 @@ jobs:
       - run: cargo clippy --workspace --all-targets --no-default-features --locked -- -D warnings
       - run: cargo test --workspace --no-default-features --locked
       - run: cargo test --workspace --doc --all-features --locked
+      - run: cargo build --locked --example transcript_audit --bin kira-reference
+      - run: python3 -B -m unittest discover -s tests
+        env:
+          KREF_BIN_DIR: target/debug
+      - run: python3 -B -m unittest discover -s benchmarks
+      - run: python3 -B -m unittest discover -s integrations
       - run: cargo package --locked
       - run: cargo publish --dry-run --locked
 
@@ -55,3 +67,46 @@ jobs:
       - run: cargo test --workspace --all-features --locked
       - run: cargo test --workspace --all-features --release --locked
       - run: cargo build --workspace --release --locked
+
+  consumers:
+    if: github.event_name == 'workflow_dispatch' && inputs.consumers
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [kira-bam, kira-count, kira-ls-aligner, kira-bio-tools]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: kira-reference
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.project == 'kira-bam' || matrix.project == 'kira-count'
+        with:
+          repository: ARyaskov/kira-bam
+          ref: main
+          path: kira-bam
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.project == 'kira-count'
+        with:
+          repository: ARyaskov/kira-count
+          ref: main
+          path: kira-count
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.project == 'kira-ls-aligner' || matrix.project == 'kira-bio-tools'
+        with:
+          repository: ARyaskov/kira-ls-aligner
+          ref: dev
+          path: kira-ls-aligner
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.project == 'kira-bio-tools'
+        with:
+          repository: ARyaskov/kira-bio-tools
+          ref: dev
+          path: kira-bio-tools
+          persist-credentials: false
+      - run: python3 -B integrations/check.py "${{ matrix.project }}"
+        working-directory: kira-reference

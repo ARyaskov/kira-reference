@@ -29,3 +29,34 @@ with the corresponding integration manifests and these test selections.
 * `kira-bio-tools` uses `--test solid_depth_windows`.
 
 Both tests include a same-length reference mismatch as a negative control.
+
+## Relocatable consumer builds
+
+Until kira-reference is on crates.io, use the version-checked source bundle
+for a regular Cargo feature build without sibling repositories at build time.
+
+```sh
+python3 integrations/prepare.py target/count-bundle kira-count --bundle
+cd target/count-bundle/kira-count
+cargo build --locked --features kref
+```
+
+Move the entire bundle together. The optional dependency uses a relative
+path and an exact version. Its source and any forwarded adapters are copied
+at preparation time. The consumer's original manifest is unchanged.
+The bundle is for source builds, not registry publication.
+
+Run `python3 integrations/check.py kira-count` from the reference repository
+to check a relocated copy with and without the adapter. Supported projects
+are kira-bam, kira-count, kira-ls-aligner and kira-bio-tools. Pass
+`--offline` to use a populated Cargo cache. CI tests the Python checks on
+every PR. Its manual consumer matrix uses the main branches of kira-bam
+and kira-count and the dev branches of the aligner and bio-tools. It
+requires those branches to contain the corresponding adapter changes.
+
+| Reader | Earlier v1 | v1 with the metadata string flag |
+| --- | --- | --- |
+| Pre-flag reader | Yes | No |
+| Current bundled reader | Yes | Yes |
+
+The optional exact ID index is transient. It adds no on-disk flag.

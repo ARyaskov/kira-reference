@@ -48,3 +48,36 @@ rust-version = "1.100.1"
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RelocatableBundle(unittest.TestCase):
+    def test_feature_works_without_the_original_reference_path(self):
+        from prepare import bundle_reference
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            app = base / "app"
+            app.mkdir()
+            root = base / "bundle"
+            root.mkdir()
+            bundle_reference(root)
+            manifest = """[package]
+name = "app"
+rust-version = "1.98"
+[dependencies]
+[features]
+[package.metadata.kref]
+reference = "=0.1.0"
+rust-version = "1.100.1"
+"""
+            (app / "Cargo.toml").write_text(manifest.replace("=0.1.0", "=0.2.0"))
+            with self.assertRaisesRegex(ValueError, "required version"):
+                prepare(root, base, "app", bundled=True)
+            (app / "Cargo.toml").write_text(manifest)
+            prepare(root, base, "app", bundled=True)
+            moved = base / "independent"
+            root.rename(moved)
+            product = tomllib.loads((moved / "app/Cargo.toml").read_text())
+            dep = product["dependencies"]["kira-reference"]
+            self.assertEqual(dep["path"], "../kira-reference")
+            self.assertTrue((moved / "app" / dep["path"] / "src/lib.rs").is_file())
+            self.assertEqual(product["features"]["kref"], ["dep:kira-reference"])

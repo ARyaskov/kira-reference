@@ -13,7 +13,18 @@ REFERENCE = Path(__file__).resolve().parents[1]
 PROJECTS = ("kira-bam", "kira-count", "kira-ls-aligner", "kira-bio-tools")
 
 
-def prepare(root, projects, name):
+def bundle_reference(root):
+    """Include the exact KREF source so the prepared package can be moved."""
+    target = root / "kira-reference"
+    target.mkdir()
+    for name in ("Cargo.toml", "Cargo.lock", "LICENSE", "README.md", "rust-toolchain.toml"):
+        shutil.copyfile(REFERENCE / name, target / name)
+    for name in ("src", "benches"):
+        shutil.copytree(REFERENCE / name, target / name)
+    return target
+
+
+def prepare(root, projects, name, *, bundled=False):
     src = projects / name
     dst = root / name
     if dst.exists():
@@ -23,7 +34,12 @@ def prepare(root, projects, name):
     required = tomllib.loads((REFERENCE / "Cargo.toml").read_text())["package"]["rust-version"]
     if settings["rust-version"] != required:
         raise ValueError(f"{name}: inconsistent minimum Rust version for KREF")
-    dependency = ('kira-reference = { path = ' + json.dumps(str(REFERENCE))
+    relative = "../kira-reference" if bundled else str(REFERENCE)
+    if bundled:
+        package = tomllib.loads((root / "kira-reference" / "Cargo.toml").read_text())["package"]
+        if settings["reference"] != "=" + package["version"]:
+            raise ValueError(f"{name}: KREF source does not match the required version")
+    dependency = ('kira-reference = { path = ' + json.dumps(relative)
                   + ', version = "' + settings["reference"] + '", optional = true }')
     manifest = re.sub(r'^rust-version = .+$', f'rust-version = "{required}"', manifest, count=1, flags=re.M)
     manifest = manifest.replace("[dependencies]\n", f"[dependencies]\n{dependency}\n", 1)
@@ -31,7 +47,7 @@ def prepare(root, projects, name):
     # Weak feature forwarding preserves --no-default-features on both CLIs.
     child = {"kira-count": "kira-bam", "kira-bio-tools": "kira-ls-aligner"}.get(name)
     if child:
-        prepare(root, projects, child)
+        prepare(root, projects, child, bundled=bundled)
         pattern = rf'^({child} = {{ )'
         manifest, changes = re.subn(pattern, rf'\1path = "../{child}", ', manifest, flags=re.M)
         if changes != 1:
@@ -39,9 +55,10 @@ def prepare(root, projects, name):
         features.append(f"{child}?/kref")
     manifest = manifest.replace("[features]\n", "[features]\nkref = " + json.dumps(features) + "\n", 1)
     parsed = tomllib.loads(manifest)
-    assert parsed["features"]["kref"] == features
+    if parsed["features"].get("kref") != features or "kira-reference" not in parsed["dependencies"]:
+        raise ValueError(f"{name}: unable to install the KREF feature")
     dst.mkdir()
-    for item in ("Cargo.lock", "build.rs", "README.md", "src", "tests", "benches", "examples"):
+    for item in ("Cargo.lock", "build.rs", "README.md", "LICENSE", "LICENSE-APACHE", "LICENSES", "src", "tests", "benches", "examples"):
         path = src / item
         if path.is_file():
             shutil.copyfile(path, dst / item)
@@ -56,15 +73,25 @@ def main():
     parser.add_argument("destination", type=Path, help="new integration directory")
     parser.add_argument("project", choices=PROJECTS)
     parser.add_argument("--projects", type=Path, default=REFERENCE.parent)
+    parser.add_argument("--bundle", action="store_true", help="ship a relocatable, version-checked source tree")
     parser.add_argument("--offline", action="store_true")
     args = parser.parse_args()
     root = args.destination.resolve()
     root.mkdir(parents=True, exist_ok=False)
-    dst = prepare(root, args.projects, args.project)
+    if args.bundle:
+        bundle_reference(root)
+    dst = prepare(root, args.projects, args.project, bundled=args.bundle)
     manifest = dst / "Cargo.toml"
     # Resolve the local paths once. Subsequent builds can and should use --locked.
     subprocess.run(["cargo", "tree", "--manifest-path", manifest, "--features", "kref", "--depth", "0",
                     *(["--offline"] if args.offline else [])], check=True)
+    if args.bundle:
+        # Each selected project is a standalone consumer entry point.
+        (root / "rust-toolchain.toml").write_bytes((REFERENCE / "rust-toolchain.toml").read_bytes())
+        metadata = subprocess.check_output(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1",
+                                            "--manifest-path", manifest, "--features", "kref"])
+        if not any("kref" in p["features"] for p in json.loads(metadata)["packages"]):
+            raise ValueError("Cargo did not expose the KREF feature")
     print(manifest)
 
 
