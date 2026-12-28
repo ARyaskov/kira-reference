@@ -18,6 +18,12 @@ pub(super) enum VerifyLevel {
     Structural,
     Semantic,
 }
+#[derive(Clone, Copy, ValueEnum)]
+pub(super) enum Distance {
+    Gap,
+    Bedtools,
+}
+
 #[derive(Subcommand)]
 pub(super) enum Command {
     /// Build a new indexed reference from annotations, FASTA, or both.
@@ -55,7 +61,16 @@ pub(super) enum Command {
     /// Find genomic overlaps through BED12 blocks or genePred/refFlat exons.
     RegionBlocks(RegionQuery),
     /// Find all features tied for the smallest genomic gap.
-    Nearest(RegionQuery),
+    Nearest {
+        #[command(flatten)]
+        query: RegionQuery,
+        /// Append the distance to each TSV row.
+        #[arg(long)]
+        distance: bool,
+        /// Adjacent intervals have gap zero or bedtools distance one.
+        #[arg(long, value_enum, default_value = "gap")]
+        distance_policy: Distance,
+    },
     /// Find direct structural parents.
     Parents(IdQuery),
     /// Find direct structural children.

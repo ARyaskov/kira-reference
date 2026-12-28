@@ -316,3 +316,55 @@ fn faidx_writes_standard_index_and_copies_across_crlf_boundaries() {
     assert!(!invalid.status.success());
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("offset overflow"));
 }
+
+#[test]
+fn nearest_distinguishes_intervening_bases_from_closest_base_distance() {
+    let tmp = tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join("edges.bed"), "x\t105\t108\nx\t110\t120\n").unwrap();
+    stdout(dir, &["create", "edges.bed", "--out", "edges.kref"]);
+    let nearest = |region: &str, policy: &str| {
+        stdout(
+            dir,
+            &[
+                "nearest",
+                "edges.kref",
+                "--region",
+                region,
+                "--distance-policy",
+                policy,
+                "--distance",
+            ],
+        )
+        .lines()
+        .map(|line| {
+            let fields: Vec<_> = line.split('\t').collect();
+            assert_eq!(fields.len(), 7);
+            (
+                fields[1].parse::<u64>().unwrap(),
+                fields[6].parse::<u64>().unwrap(),
+            )
+        })
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(nearest("x:101-110", "gap"), [(105, 0), (110, 0)]);
+    assert_eq!(nearest("x:101-110", "bedtools"), [(105, 0)]);
+    assert_eq!(nearest("x:109-110", "bedtools"), [(105, 1), (110, 1)]);
+    assert_eq!(nearest("x:123-124", "bedtools"), [(110, 3)]);
+    assert!(
+        !run(
+            dir,
+            &[
+                "nearest",
+                "edges.kref",
+                "--region",
+                "x:101-110",
+                "--distance",
+                "--format",
+                "gff3"
+            ]
+        )
+        .status
+        .success()
+    );
+}

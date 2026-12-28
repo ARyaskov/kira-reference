@@ -250,16 +250,36 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 &command.view,
             )?;
         }
-        Command::Nearest(command) => {
-            let db = open(&command.view.database)?;
-            let (contig, interval) = parse_region(&command.region)?;
-            let ids = db.nearest(contig, interval, command.view.kind.as_deref())?;
-            emit_view(
-                output,
-                &db,
-                ids.into_iter().map(|(id, _)| Ok(id)),
-                &command.view,
-            )?;
+        Command::Nearest {
+            query,
+            distance,
+            distance_policy,
+        } => {
+            let db = open(&query.view.database)?;
+            let (contig, interval) = parse_region(&query.region)?;
+            let policy = match distance_policy {
+                Distance::Gap => kira_reference::DistancePolicy::Gap,
+                Distance::Bedtools => kira_reference::DistancePolicy::Bedtools,
+            };
+            let ids =
+                db.nearest_with_policy(contig, interval, query.view.kind.as_deref(), policy)?;
+            if distance {
+                if !matches!(query.view.format, OutputFormat::Tsv) || query.view.with_parents {
+                    return Err(error(
+                        "--distance requires TSV output without --with-parents",
+                    ));
+                }
+                for (id, value) in ids {
+                    write_tsv(output, db.feature(id)?, Some(value))?;
+                }
+            } else {
+                emit_view(
+                    output,
+                    &db,
+                    ids.into_iter().map(|(id, _)| Ok(id)),
+                    &query.view,
+                )?;
+            }
         }
         Command::Parents(command) => relationship(
             output,

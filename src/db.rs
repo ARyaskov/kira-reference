@@ -15,6 +15,16 @@ use std::{
 };
 
 mod verify;
+
+/// Distance for nonempty half-open intervals on one contig.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum DistancePolicy {
+    /// Count intervening bases. Adjacent intervals tie with overlaps.
+    #[default]
+    Gap,
+    /// Count the distance between closest bases. Adjacent intervals are one apart.
+    Bedtools,
+}
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TraversalDirection {
     Ancestors,
@@ -567,6 +577,21 @@ impl ReferenceDb {
         interval: Interval,
         kind: Option<&str>,
     ) -> Result<Vec<(FeatureId, u64)>, Error> {
+        self.nearest_with_policy(contig, interval, kind, DistancePolicy::Gap)
+    }
+
+    /// Select the tie and distance convention without changing coordinate order.
+    pub fn nearest_with_policy(
+        &self,
+        contig: &str,
+        interval: Interval,
+        kind: Option<&str>,
+        policy: DistancePolicy,
+    ) -> Result<Vec<(FeatureId, u64)>, Error> {
+        // For nonempty intervals the largest possible gap is u64::MAX - 2.
+        let distance = |position: Interval, gap: u64| {
+            gap + u64::from(policy == DistancePolicy::Bedtools && !position.overlaps(interval))
+        };
         self.require_annotation()?;
         if interval.is_empty() {
             return Err(invalid("nearest query requires a nonempty interval"));
@@ -591,7 +616,7 @@ impl ReferenceDb {
                         &mut nearest,
                         &mut best,
                         id,
-                        interval.start().saturating_sub(position.end()),
+                        distance(position, interval.start().saturating_sub(position.end())),
                     );
                 }
             }
@@ -604,7 +629,7 @@ impl ReferenceDb {
                 break;
             }
             if !position.is_empty() && (kind.is_none() || Some(self.feature(id)?.kind) == kind) {
-                update_nearest(&mut nearest, &mut best, id, gap);
+                update_nearest(&mut nearest, &mut best, id, distance(position, gap));
             }
         }
         Ok(nearest)
@@ -947,7 +972,8 @@ impl<'a> FeatureRef<'a> {
         )
     }
 
-    pub fn to_owned(self) -> Result<Feature, Error> {
+    /// Decode the ordered attribute groups without copying other fields.
+    pub fn attributes(self) -> Result<Vec<Attribute>, Error> {
         let mut attributes: Vec<Attribute> = Vec::new();
         let mut previous = None;
         for item in self.attribute_rows() {
@@ -966,6 +992,11 @@ impl<'a> FeatureRef<'a> {
             attributes.last_mut().unwrap().values.push(value.into());
             previous = Some((group, key));
         }
+        Ok(attributes)
+    }
+
+    pub fn to_owned(self) -> Result<Feature, Error> {
+        let attributes = self.attributes()?;
         Ok(Feature {
             contig: self.contig.into(),
             interval: self.interval,

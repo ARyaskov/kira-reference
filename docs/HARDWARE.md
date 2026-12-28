@@ -8,6 +8,6 @@ owned-snapshot limit is 1 GiB. The staging estimate covers builder allocations
 approximately. The process, OS page cache, and temporary files have independent
 resource use. Automatic cgroup-aware budgets are pending.
 
-Runtime tests were run on Linux x86_64 with an i7-12700. Apple aarch64 and both
-Windows MSVC architectures passed type checking. Native NEON and Windows
-runtime verification depend on the configured CI runners.
+Native macOS arm64 runs exercised the NEON path. The historical Linux
+benchmarks used an earlier scanner. AVX2 and Windows runtime validation
+of the revised code remains outstanding.

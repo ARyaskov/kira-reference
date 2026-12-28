@@ -43,7 +43,7 @@ impl Strand {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct Attribute {
     pub key: String,
     pub values: Vec<String>,

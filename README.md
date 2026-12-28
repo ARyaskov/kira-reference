@@ -4,7 +4,8 @@ kira-reference builds immutable KREF databases from genomic annotation and
 reference FASTA files. The Rust library and command line share the same indexed
 identifier, interval, attribute, relationship, and reference span queries.
 
-The current implementation covers a subset of the full project brief. See the
+KREF remains at version 1. Rebuild older development files from their source
+inputs. See the
 [compatibility inventory](docs/COMPATIBILITY.md) and
 [engineering report](docs/ENGINEERING_REPORT.md) for measured results and open
 requirements.
@@ -25,11 +26,16 @@ cargo install --path . --locked
 kira-reference build --annotation genes.gff3.gz --fasta genome.fa \
   --assembly example-assembly --out reference.kref
 kira-reference inspect reference.kref
-kira-reference verify reference.kref
+kira-reference identity reference.kref
+kira-reference verify reference.kref --level semantic --fasta genome.fa
 kira-reference get reference.kref --id gene1 --format gff3
 kira-reference children reference.kref --id gene1
 kira-reference region reference.kref --region chr1:1001-2000
-kira-reference nearest reference.kref --region chr1:1001-2000 --type gene
+kira-reference nearest reference.kref --region chr1:1001-2000 --type gene --distance --distance-policy bedtools
+kira-reference export-saf reference.kref --output genes.saf
+kira-reference transcript-sequence reference.kref --id tx1
+kira-reference cds reference.kref --id tx1
+kira-reference translate reference.kref --id tx1
 kira-reference gene-map reference.kref --output tx2gene.tsv
 kira-reference query reference.kref --type exon --attribute Parent=tx1 --format jsonl
 kira-reference sequence reference.kref --region chr1:1001-1020
@@ -48,14 +54,14 @@ half-open. [Coordinate rules](docs/COORDINATES.md)
 ## Work directly with reference files
 
 ```sh
-kira-reference validate genes.gtf
+kira-reference validate genes.gtf --profile biological --fasta genome.fa --alphabet dna
 kira-reference normalize genes.gtf > genes.gff3
 kira-reference index --fasta genome.fa --output genome.fa.fai
 kira-reference faidx --fasta genome.fa --fai genome.fa.fai --region chr1:1001-1020
 ```
 
-Reads support sequential plain, gzip and BGZF input. FAI span lookups require a
-regular, plain FASTA and its matching index. New database and index outputs
+Reads support sequential plain, gzip and BGZF input. FAI span lookups support plain
+FASTA or BGZF with a matching `--gzi` index. See [formats](docs/FORMATS.md). New database and index outputs
 preserve existing destination files.
 
 ## Rust library
@@ -84,9 +90,9 @@ immutability requirement. [Library examples](docs/LIBRARY_API.md)
 
 ## Performance and interoperability
 
-On the i7-12700 synthetic workload, a 100,000-feature KREF took about 0.25 s to
-build and occupied 34.6 MB. See [benchmark results](docs/BENCHMARKS.md) for
-the gffutils comparison, measurement scope, and memory results. The
+See the [GRCh38 chromosome 22 comparison](docs/ENGINEERING_REPORT.md) for
+paired release measurements and independent source checks. The historical
+[synthetic benchmark](docs/BENCHMARKS.md) used a different file layout. The
 [KIRA integration review](docs/KIRA_INTEGRATION.md) identifies verified
 upstream interfaces and current dependency boundaries.
 

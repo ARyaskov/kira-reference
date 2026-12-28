@@ -1,6 +1,6 @@
 # From AGAT
 
-Use `normalize` for streaming conversion to normalized GFF3 and `stats` for
+Use `normalize --streaming` for streaming conversion to normalized GFF3 and `stats` for
 physical feature counts by type. Build from GTF to infer missing gene and
 transcript rows. Equivalent biological rules for AGAT statistics, repair,
 merging, and isoform selection have not been demonstrated. The comparison

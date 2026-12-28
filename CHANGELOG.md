@@ -2,7 +2,14 @@
 
 ## 0.1.0 (unreleased)
 
-- Read common UTF-8 GFF3, GTF, BED3 through BED6, and FASTA inputs.
+- Read common UTF-8 GFF3, GTF, BED3 through BED6, BED12, genePred, refFlat and FASTA inputs.
+- Finalize the development KREF v1 layout with compact postings, interval
+  maxima, reference digests and buffered sequence verification.
+- Spill build tables and merge sorted runs with deterministic output.
+- Validate annotation profiles, CDS phases and FASTA alphabets.
+- Reconstruct transcript and coding sequences and translate genetic codes 1 and 2.
+- Add grouped SAF export, BGZF reference access, sequence dictionaries and assembly reports.
+- Use standard AVX2 and NEON intrinsics with a scalar fallback.
 - Build deterministic KREF databases with physical record, relationship,
   identifier, overlap, and attribute indexes.
 - Verify KREF checksums and inspect database headers independently of payloads.

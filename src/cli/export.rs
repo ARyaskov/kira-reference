@@ -1,8 +1,42 @@
 use super::*;
+pub(super) fn write_tsv(
+    output: &mut dyn Write,
+    feature: FeatureRef<'_>,
+    distance: Option<u64>,
+) -> Result<(), Error> {
+    let interval = feature.interval;
+    let id = feature.values("ID").next().transpose()?.unwrap_or(".");
+    // Escape separators in text fields in the six base columns.
+    let escape = |value: &str| {
+        value
+            .replace('%', "%25")
+            .replace('\t', "%09")
+            .replace('\n', "%0A")
+            .replace('\r', "%0D")
+    };
+    write!(
+        output,
+        "{}\t{}\t{}\t{}\t{}\t{}",
+        escape(feature.contig),
+        interval.start(),
+        interval.end(),
+        escape(feature.kind),
+        feature.strand.symbol(),
+        escape(id)
+    )?;
+
+    if let Some(value) = distance {
+        write!(output, "\t{value}")?;
+    }
+    writeln!(output)?;
+    Ok(())
+}
+
 fn write_feature(
     output: &mut dyn Write,
     feature: FeatureRef<'_>,
     format: OutputFormat,
+    json_buffer: &mut Vec<u8>,
 ) -> Result<(), Error> {
     let interval = feature.interval;
     match format {
@@ -16,41 +50,39 @@ fn write_feature(
             interval.start(),
             interval.end()
         )?,
-        OutputFormat::Tsv => {
-            let id = feature.values("ID").next().transpose()?.unwrap_or(".");
-            // Escape separators in text fields so every output row has six columns.
-            let escape = |value: &str| {
-                value
-                    .replace('%', "%25")
-                    .replace('\t', "%09")
-                    .replace('\n', "%0A")
-                    .replace('\r', "%0D")
-            };
-            writeln!(
-                output,
-                "{}\t{}\t{}\t{}\t{}\t{}",
-                escape(feature.contig),
-                interval.start(),
-                interval.end(),
-                escape(feature.kind),
-                feature.strand.symbol(),
-                escape(id)
-            )?;
-        }
+        OutputFormat::Tsv => write_tsv(output, feature, None)?,
         OutputFormat::Jsonl => {
-            let record = feature.to_owned()?;
-            let attributes: Vec<_> = record.attributes.iter().map(|attribute| {
-                serde_json::json!({"key": attribute.key, "values": attribute.values})
-            }).collect();
-            writeln!(
-                output,
-                "{}",
-                serde_json::json!({
-                    "row": feature.id.0, "contig": record.contig, "start": interval.start(), "end": interval.end(),
-                    "source": record.source, "type": record.kind, "strand": record.strand.symbol(),
-                    "phase": record.phase, "score": record.score, "attributes": attributes
-                })
-            )?;
+            // Keep the original JSON key order while avoiding an intermediate Value tree.
+            #[derive(serde::Serialize)]
+            struct JsonRow<'a> {
+                attributes: &'a [kira_reference::annotation::Attribute],
+                contig: &'a str,
+                end: u64,
+                phase: Option<u8>,
+                row: u64,
+                score: Option<f64>,
+                source: &'a str,
+                start: u64,
+                strand: char,
+                r#type: &'a str,
+            }
+            let attributes = feature.attributes()?;
+            let row = JsonRow {
+                attributes: &attributes,
+                contig: feature.contig,
+                end: interval.end(),
+                phase: feature.phase,
+                row: feature.id.0,
+                score: feature.score,
+                source: feature.source,
+                start: interval.start(),
+                strand: feature.strand.symbol(),
+                r#type: feature.kind,
+            };
+            json_buffer.clear();
+            serde_json::to_writer(&mut *json_buffer, &row).map_err(io::Error::from)?;
+            json_buffer.push(b'\n');
+            output.write_all(json_buffer)?;
         }
     }
     Ok(())
@@ -105,6 +137,7 @@ struct ExportRows<'a> {
     format: OutputFormat,
     emitted: Option<BTreeSet<FeatureId>>,
     pending: Vec<(FeatureId, bool)>,
+    json_buffer: Vec<u8>,
 }
 
 impl<'a> ExportRows<'a> {
@@ -127,17 +160,23 @@ impl<'a> ExportRows<'a> {
             format,
             emitted: with_parents.then(BTreeSet::new),
             pending: Vec::new(),
+            json_buffer: Vec::new(),
         })
     }
 
     fn write(&mut self, record: FeatureRef<'_>) -> Result<(), Error> {
         let Some(emitted) = self.emitted.as_mut() else {
-            return write_feature(self.output, record, self.format);
+            return write_feature(self.output, record, self.format, &mut self.json_buffer);
         };
         self.pending.push((record.id, false));
         while let Some((id, parents_done)) = self.pending.pop() {
             if parents_done {
-                write_feature(self.output, self.db.feature(id)?, self.format)?;
+                write_feature(
+                    self.output,
+                    self.db.feature(id)?,
+                    self.format,
+                    &mut self.json_buffer,
+                )?;
             } else if emitted.insert(id) {
                 self.pending.push((id, true));
                 let from = self.pending.len();

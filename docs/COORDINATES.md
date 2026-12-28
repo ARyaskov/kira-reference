@@ -16,3 +16,11 @@ assembly or chromosome spelling. The projection API accepts disjoint direct
 exons on a known strand and returns blocks in transcript order. Reverse-strand
 genomic coordinates remain ascending within each block. Origin wrapping and
 circular overlap queries are pending.
+
+For nonempty intervals, `nearest --distance` adds a seventh TSV column.
+The default `--distance-policy gap` counts intervening bases and ties
+overlapping and adjacent features at zero. The `bedtools` policy returns
+zero for an overlap, one for adjacency and gap plus one for separated
+intervals. All ties are returned in coordinate order. This covers the
+unsigned distance convention of [closest -d](https://bedtools.readthedocs.io/en/latest/content/tools/closest.html).
+An absent contig yields no rows. No placeholder feature is emitted.

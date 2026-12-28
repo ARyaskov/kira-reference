@@ -1,89 +1,100 @@
-# Engineering report
+# KREF v1 validation on GRCh38 chromosome 22
 
-The implementation delivers a usable annotation and genomic reference
-baseline. The complete production definition of done remains open.
+The comparison uses release binaries built from baseline `d6bb9ea` and the
+revised v1 implementation on macOS arm64, Rust 1.100.1. No migration is
+provided for experimental KREF layouts. Rebuild those files from source.
 
-## Product surface
+## Data and scientific coverage
 
-| Area | Delivered behavior |
+The inputs were [UCSC hg38 chr22 FASTA](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/chromosomes/chr22.fa.gz)
+and [UCSC hg38 NCBI RefSeq GTF](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/genes/hg38.ncbiRefSeq.gtf.gz),
+source field `ncbiRefSeq.2025-08-13`. These URLs may change in place.
+Use these SHA-256 values to identify the measured inputs.
+
+| Input | SHA-256 |
 | --- | --- |
-| Build and storage | Annotation-only, sequence-only and combined KREF builds, atomic no-clobber publication, header inspection, owned or mapped access, checksums and structural verification |
-| Query | Exact and version-insensitive identifiers, aliases, feature types, decoded attributes, genomic overlaps, nearest ties, parent and child queries, ancestor and descendant traversal |
-| Annotation conversion | Streaming normalized GFF3 from GFF3, GTF and BED3 through BED6, plus KREF query output as TSV, JSONL, GFF3 or BED3 |
-| Reference sequence | Sequential plain, gzip and BGZF input, embedded GFF3 FASTA, case-preserved contiguous reference spans, five-column plain FASTA FAI generation and lookup |
-| Coordinate projection | Zero-based mapping through disjoint exons on either strand, with half-open blocks in transcript order |
-| Analysis | Physical feature counts, direct transcript-to-gene mapping, simple query explanation and contig enumeration in the library |
+| chr22.fa.gz | `05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695` |
+| chr22.gtf | `06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5` |
+| paired.gtf | `2fc7dc576bf3aee63944082e82127c53bda54ec280bed9c9af4fc3d939cd8198` |
 
-See [the command and format inventory](COMPATIBILITY.md),
-[annotation dialects](ANNOTATION_DIALECTS.md), [the feature model](FEATURE_MODEL.md),
-and [library examples](LIBRARY_API.md).
+The baseline rejects the full GTF at ABHD17AP4. There are 361 distinct
+gene labels with equal gene and transcript identifiers. The new build retains
+the source labels and disambiguates structural identifiers. It reads 50,818,468
+bases and 91,184 original rows, adds 1,274 inferred gene records and writes
+98,552,992 bytes. Semantic verification with the original FASTA passed.
+The biological profile with the DNA alphabet reported no errors or warnings.
 
-## Architecture and measured tradeoffs
+The independent Python reader checked the original row multiset using contig,
+source, type, start, end, strand, score, phase, gene and transcript labels.
+It matched all 91,184 rows and 4,023 transcript-gene pairs. The 14 region
+queries included 11 nonempty windows, 1,099 original hits across windows,
+and 29,490 case-sensitive bases. SHA-256, M5 and sha512t24u matched Python
+hashlib over the whole chromosome under the documented masking policies.
 
-KREF uses portable little-endian sections, interned strings, fixed-width
-feature rows, sorted exact-key postings, a hierarchical max-end coordinate index,
-and paired graph edges. Its sequence section stores flat case-preserved bytes.
-The builder resolves forward graph references, checks for missing parents and
-cycles, and distinguishes compatible multipart IDs from conflicting or
-duplicate records. [Wire format](INDEX_FORMAT.md), [algorithms](ALGORITHMS.md)
+The sequence oracle selected 12 eligible multi-exon models per strand in
+identifier order. Spliced transcript DNA (38,726 bases), CDS (16,773 bases)
+and translations (5,591 symbols) matched across all 24 models. The filter
+excludes exceptional, ambiguous and incomplete cases and internal stops.
+These are checks against source data and a separate implementation. They
+cannot establish the biological validity of every transcript or exception.
 
-Only sequence bodies spool to disk. Annotation and index construction is
-single-threaded and bounded by a configurable soft staging estimate. Queries
-can borrow strings and sequence spans without allocating the complete
-reference in the mapped path. The x86_64 delimiter scan reuses `kira-simd`.
-The aarch64 scan uses local NEON intrinsics because the published
-`kira-simd` NEON byte scan currently uses scalar code. [Hardware](HARDWARE.md),
-[KIRA integration](KIRA_INTEGRATION.md)
+## Paired release measurements
 
-The synthetic i7-12700 run measured 253 ms for a 100,000-feature build
-compared with 1,274 ms for gffutils 0.13. The KREF database was 34.6 MB
-versus 16.7 MB, with roughly 6% higher build peak RSS. In-process ID reads
-averaged 1.08 microseconds versus 11.87 microseconds on the repeated ID
-workload. The complete CLI comparison includes Python startup in the
-gffutils process. [Full benchmark table and method](BENCHMARKS.md)
+The common subset removes 1,114 rows with equal labels, leaving 90,070 input
+rows. Both programs produced 90,984 indexed rows. All six non-build commands
+produced identical stdout SHA-256 digests, including the 37,991,790-byte JSONL
+export. KREF size changed from 125,970,808 to 97,872,512 bytes (-22.3%).
 
-## Verification
+| Operation | Before ms | After ms | Before peak MiB | After peak MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Build, default settings | 1491.720 | 1481.928 | 86.58 | 64.33 |
+| Stats | 27.655 | 13.971 | 122.89 | 48.05 |
+| Sequence, 3,743 bases | 21.896 | 13.634 | 122.84 | 48.06 |
+| Gene map | 27.292 | 17.671 | 123.02 | 48.41 |
+| Region, mapped JSONL | 8.983 | 6.170 | 3.69 | 3.78 |
+| Exon and Parent intersection, mapped | 12.607 | 3.722 | 34.92 | 4.03 |
+| Full mapped JSONL export | 568.217 | 349.165 | 33.17 | 25.09 |
 
-| Check | Observed result |
-| --- | --- |
-| Toolchain | Rust and Cargo 1.100.1. The exact pinned channel name resolves through an isolated rustup directory pointing to the preinstalled binaries of that version. |
-| Native runtime | Linux x86_64 debug and release suites passed. Tests cover coordinate search against an independent brute-force oracle, per-base projection in both strands, multiple gzip members, duplicate and cycle rejection, checksum errors and deterministic bytes. |
-| Portability | `cargo check --all-targets` passed for Apple aarch64 and Windows MSVC x86_64 and aarch64. Native runtimes other than Linux x86_64 remain unverified. |
-| Differential compatibility | Ten public GFF3 query comparisons passed with gffutils 0.13 and 0.14. The FAI bytes and three contiguous span outputs matched pyfaidx 0.9.4. |
-| Supply chain | cargo-audit 0.23.0 and local cargo-deny 0.20.2 passed against advisory snapshot `35cac1c5054654c38bccc4e77818412dd03f1f3d` dated 2026-12-08 and the cached registry. CI pins cargo-deny 0.22.3. |
-| Packaging | Locked Cargo packaging and crates.io publication dry run completed. The publication command stopped before upload. |
-| Release automation | Workflow YAML and immutable action pins checked locally. Native CI, trusted publishing, SBOM emission, container execution, and release upload have not run. |
-| Other reference tools | gffread 0.12.9 and AGAT 1.7.0 are recorded as comparison candidates. gffread, AGAT, and GFFx differential and performance results remain unmeasured. |
+Each cell records a single process observation including startup, file opening
+and output to a temporary file. Peak RSS comes from wait4. File caches were
+uncontrolled. The two JSONL paths were measured again after adding a reusable
+row buffer, against the recorded baseline outputs. Build time was effectively
+unchanged. The small increase in mapped region RSS and the timing differences
+should be retested across machines before making general performance claims.
 
-The repository includes pinned CI, compatibility, benchmark, security, and
-release workflows, a Dockerfile with verified base image indexes, a local
-Bioconda recipe, and examples for Nextflow and Snakemake. Docker execution,
-native CI, Conda and workflow-engine execution, and publication require their
-respective environments. [Release configuration](RELEASING.md)
+The original builder rejected a 64 MiB staging budget. With this budget and
+two workers the revised builder finished in 1,632.672 ms at 54.44 MiB peak RSS.
+Its bytes matched the default single-worker result. Dictionaries and graph
+processing remain resident. The staging estimate is not a hard RSS bound.
 
-## Open requirements
+## Reproduction
 
-- Complete dialect certification and formats including BED12, genePred,
-  refFlat, assembly reports, SAM dictionaries, and compressed GZI random
-  access. Add lossless source round trips and richer format conversion.
-- Extend annotation validation, repair policies, isoform selection, and
-  broad compatibility. CDS phase is stored as metadata. Coding sequence
-  analysis, translation, and biological exceptions have no implementation.
-- Add externally bounded annotation sorting, adaptive memory budgets,
-  sequence packing, cardinality-aware planning, compression of posting
-  tables, and deterministic parallel builds. Assess these on real assemblies
-  and worst-case nested intervals.
-- Pin assembly sources with identity digests and validate interoperability
-  with published KIRA consumers. Revisit `kira-intervals` when a publishable
-  dependency can be resolved without linking sibling directories.
-- Run native NEON and other platform validation, coverage-guided fuzzing,
-  full release and integration workflows, and real-world performance
-  comparisons before declaring production readiness.
+Use Python 3.11 or later and a fresh working directory for generated data.
+Provide the two downloaded inputs and a release binary from the baseline.
 
-## Implementation commits
+```sh
+cargo build --release --locked
+bin=target/release/kira-reference
+python3 benchmarks/prepare_chr22.py hg38.ncbiRefSeq.gtf.gz data
+"$bin" build --annotation data/chr22.gtf --fasta chr22.fa.gz --assembly GRCh38 --out full.kref
+"$bin" verify full.kref --level semantic --fasta chr22.fa.gz
+"$bin" validate data/chr22.gtf --profile biological --fasta chr22.fa.gz --alphabet dna --report -
+python3 tests/validate_real.py "$bin" full.kref data/chr22.gtf chr22.fa.gz
+python3 benchmarks/compare_chr22.py "$BEFORE" "$bin" data/paired.gtf chr22.fa.gz
+python3 tests/interop_oracle.py "$bin" "$KIRA_COUNT" --annotation data/chr22.gtf --alignments data/chr22.sam
+python3 tests/gffutils_compat.py "$bin" --version 0.14
+python3 tests/htslib_compat.py "$bin" chr22.fa.gz
+```
 
-- `629b9c8` adds the immutable reference library and indexed core.
-- `95d487e` adds the CLI and transcript coordinate projection.
-- `49a9345` adds plain FASTA indexing and indexed span access.
-- `2a0f4bc` adds version-insensitive identifier queries and GFF3 boundary handling.
-- `d00140a` adds nearest-feature queries and transcript-to-gene export.
+- kira-count 0.1.0 at `a1bf6e3` returned identical tables for direct GTF and
+  KREF-derived SAF across 1,274 gene rows. The 500 SAM alignments are synthetic
+  and use actual exon starts. A separate shared-exon fixture matched known counts.
+- gffutils 0.14 matched ten public query results and the GFF3 fixture record
+  multiset. pyfaidx 0.9.5 matched the plain FAI and three spans.
+- pysam 0.24.1 matched the BGZF FAI and five real spans, including cross-block
+  reads. Four indexed GFF3 boundary queries matched with tabix 1.24 installed.
+- The bedtools-style distance policy has explicit boundary tests. No external
+  bedtools, AGAT, gffread or GFFx comparison was run. Other Kira adapters are
+  library contracts. No downstream application was modified.
+- This run covers one human chromosome and native ARM64. Whole-genome memory,
+  x86 AVX2 runtime behavior, Windows and CI remain unverified for this revision.
