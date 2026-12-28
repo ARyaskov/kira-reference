@@ -23,7 +23,7 @@ pairs into a UTF-8 string pool.
 | Graph | Direction, owner row, adjacent row |
 | Contigs | Contig pair, sequence offset and sequence length |
 | Sequences | Flat, case-preserved sequence bytes |
-| Metadata | Assembly label text pair |
+| Metadata | Assembly and JSON manifest text pairs |
 | Comments | Encounter-ordered text reference pairs |
 | Sequence checksums | One little-endian CRC-32 per 64 KiB sequence block, including the final partial block |
 

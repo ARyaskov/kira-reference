@@ -234,7 +234,7 @@ impl ReferenceDb {
             }
         }
         let feature_count = directory[FEATURES].length / (13 * 8);
-        if directory[METADATA].length != 16
+        if directory[METADATA].length != 32
             || directory[SEQUENCE_CHECKSUMS].length
                 != 4 * directory[SEQUENCES]
                     .length
@@ -277,6 +277,10 @@ impl ReferenceDb {
         self.header
     }
 
+    pub(crate) fn identity_text(&self) -> Result<&str, Error> {
+        let [offset, len] = row::<2>(self.section(METADATA), 1)?;
+        self.text(offset, len)
+    }
     pub fn assembly(&self) -> Result<&str, Error> {
         let [offset, len] = row::<2>(self.section(METADATA), 0)?;
         self.text(offset, len)

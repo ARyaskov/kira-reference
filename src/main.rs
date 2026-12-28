@@ -38,8 +38,15 @@ enum Command {
     Create(Create),
     /// Read metadata from the database header.
     Inspect(Database),
+    /// Print ordered source and sequence digests.
+    Identity(Database),
     /// Check an existing database's checksums and index structure.
-    Verify(Database),
+    Verify {
+        #[command(flatten)]
+        database: Database,
+        #[arg(long)]
+        fasta: Option<PathBuf>,
+    },
     /// Parse annotations and validate their structural relationships.
     Validate(Validate),
     /// Stream normalized GFF3 from plain or compressed annotations.
@@ -128,6 +135,10 @@ struct Build {
     input_format: Option<InputFormat>,
     #[arg(long, default_value = "")]
     assembly: String,
+    #[arg(long)]
+    assembly_accession: Option<String>,
+    #[arg(long)]
+    annotation_release: Option<String>,
     #[arg(long, visible_alias = "output")]
     out: PathBuf,
     #[arg(long)]
@@ -414,6 +425,10 @@ fn build(command: &Build, memory_limit: usize) -> Result<(), Error> {
         memory_limit,
         temp_dir: command.tmp_dir.clone(),
     })?;
+    builder.set_provenance(
+        command.assembly_accession.clone(),
+        command.annotation_release.clone(),
+    );
     builder.set_id_scope(command.id_scope)?;
     builder.set_threads(command.threads as usize);
     for path in &command.annotation {
@@ -692,6 +707,8 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 fasta: Vec::new(),
                 input_format: command.input.input_format,
                 assembly: String::new(),
+                assembly_accession: None,
+                annotation_release: None,
                 out: command.output,
                 tmp_dir: None,
                 threads: 1,
@@ -699,6 +716,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             },
             cli.memory_limit,
         )?,
+        Command::Identity(database) => writeln!(output, "{}", open(&database)?.identity()?)?,
         Command::Inspect(database) => {
             let header = ReferenceDb::inspect(database.path())?;
             writeln!(
@@ -711,8 +729,12 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 })
             )?;
         }
-        Command::Verify(database) => {
-            open(&database)?.verify()?;
+        Command::Verify { database, fasta } => {
+            let db = open(&database)?;
+            db.verify()?;
+            if let Some(path) = fasta {
+                db.verify_fasta(input::open(path)?.0)?;
+            }
             writeln!(output, "ok")?;
         }
         Command::Validate(command) => validate(command, cli.memory_limit, output)?,

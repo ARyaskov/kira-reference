@@ -1,12 +1,13 @@
 # Reference identity
 
-An assembly label is stored as user-provided text. Sequence names and lengths
-can be enumerated. In a combined build a contig with annotation coordinates
-must appear in FASTA, and annotated positions and declared bounds must fit
-the supplied sequence. Different assemblies can share the same names and
-lengths. Pair pinned assembly and annotation inputs before building.
+Supply `build --assembly NAME --assembly-accession ACCESSION --annotation-release RELEASE`.
+The `identity` command returns the manifest. Labels are user assertions.
+Source SHA-256 hashes cover decompressed input bytes including headers and line
+endings. Each sequence has an exact SHA-256 preserving case, SAM M5 and
+sha512t24u computed on uppercase unwrapped bytes. Sequence order follows FASTA,
+independent of the sorted search dictionary. The latter two fields support
+interchange on DNA sequences. They do not capture masking.
 
-The database's section CRCs serve as corruption checks. Accession metadata,
-per-source cryptographic digests, refget identifiers, assembly aliases,
-provenance manifests, and automatic matching of separately acquired releases
-remain pending.
+`verify DB --fasta GENOME` compares all contigs in input order including names,
+lengths, bases and masking. Descriptions and wrapping may differ. Verify the
+source manifest against a trusted release before relying on it.

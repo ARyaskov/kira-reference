@@ -122,3 +122,5 @@ mod model;
 pub mod projection;
 pub mod validation;
 pub use model::{FeatureClass, GeneMap, classify, is_gene, is_transcript};
+
+mod identity;

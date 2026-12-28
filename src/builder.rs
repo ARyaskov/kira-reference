@@ -1,9 +1,11 @@
+use crate::identity::{SequenceDigest, Source};
 use crate::{
     Error, Hardware, Interval,
     annotation::{Attribute, Entry, Feature, Format, Reader, Strand, read_line},
     invalid,
     storage::*,
 };
+use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs::File,
@@ -102,6 +104,10 @@ pub struct ReferenceBuilder {
     threads: usize,
     scope: IdScope,
     source: usize,
+    sources: Vec<Value>,
+    sequences: Vec<Value>,
+    accession: Option<String>,
+    release: Option<String>,
     previous_ids: BTreeSet<[u64; 2]>,
 }
 
@@ -132,6 +138,10 @@ impl ReferenceBuilder {
             failed: false,
             threads: 1,
             source: 0,
+            sources: Vec::new(),
+            sequences: Vec::new(),
+            accession: None,
+            release: None,
             scope: IdScope::Strict,
             previous_ids: BTreeSet::new(),
         })
@@ -153,6 +163,10 @@ impl ReferenceBuilder {
         Ok(())
     }
 
+    pub fn set_provenance(&mut self, accession: Option<String>, release: Option<String>) {
+        self.accession = accession;
+        self.release = release;
+    }
     pub fn set_id_scope(&mut self, scope: IdScope) -> Result<(), Error> {
         if self.source != 0 {
             return Err(invalid("set identifier scope before adding annotations"));
@@ -162,7 +176,10 @@ impl ReferenceBuilder {
     }
 
     pub fn add_annotation(&mut self, input: impl BufRead, format: Format) -> Result<(), Error> {
-        let result = self.read_annotation(input, format);
+        let mut source = Source::reader(input);
+        let result = self.read_annotation(&mut source, format);
+        self.sources
+            .push(source.into_inner().finish(&format!("{format:?}")));
         self.failed |= result.is_err();
         result
     }
@@ -432,7 +449,9 @@ impl ReferenceBuilder {
     }
 
     pub fn add_fasta(&mut self, input: impl BufRead) -> Result<(), Error> {
-        let result = self.read_fasta(input);
+        let mut source = Source::reader(input);
+        let result = self.read_fasta(&mut source);
+        self.sources.push(source.into_inner().finish("Fasta"));
         self.failed |= result.is_err();
         result
     }
@@ -442,9 +461,13 @@ impl ReferenceBuilder {
         let mut line = Vec::new();
         let mut name: Option<String> = None;
         let mut start = self.sequence_length;
+        let mut hash = SequenceDigest::default();
         while read_line(&mut input, &mut line, 16 * 1024 * 1024, self.hardware)? {
             if let Some(header) = line.strip_prefix(b">") {
                 if let Some(previous) = &name {
+                    self.sequences.push(
+                        std::mem::take(&mut hash).finish(previous, self.sequence_length - start),
+                    );
                     self.contigs.get_mut(previous).unwrap().sequence_len =
                         Some(self.sequence_length - start);
                 }
@@ -470,6 +493,7 @@ impl ReferenceBuilder {
                     return Err(invalid("invalid FASTA sequence character"));
                 }
                 self.sequence_file.write_all(&line)?;
+                hash.update(&mut line);
                 self.sequence_length = self
                     .sequence_length
                     .checked_add(line.len() as u64)
@@ -478,6 +502,8 @@ impl ReferenceBuilder {
             line.clear();
         }
         let name = name.ok_or_else(|| invalid("FASTA input contains no records"))?;
+        self.sequences
+            .push(hash.finish(&name, self.sequence_length - start));
         self.contigs.get_mut(&name).unwrap().sequence_len = Some(self.sequence_length - start);
         Ok(())
     }
@@ -583,6 +609,7 @@ impl ReferenceBuilder {
         self.finish_gtf_inference()?;
         let mut contigs = Vec::with_capacity(self.contigs.len());
         let metadata = self.pool.intern(&self.options.assembly);
+        let identity=self.pool.intern(&json!({"version":1,"assembly":self.options.assembly,"accession":self.accession,"release":self.release,"sources":self.sources,"sequences":self.sequences,"id_scope":format!("{:?}",self.scope),"sequence_policy":"case-preserved","builder":env!("CARGO_PKG_VERSION")}).to_string());
         for (name, contig) in &self.contigs {
             let len = contig.sequence_len.unwrap_or(u64::MAX);
             if self.flags == 3 && contig.annotation_end > 0 && contig.sequence_len.is_none() {
@@ -681,7 +708,7 @@ impl ReferenceBuilder {
                             remaining -= size as u64;
                         }
                     }
-                    METADATA => write_table(&mut buffer, &[metadata])?,
+                    METADATA => write_table(&mut buffer, &[metadata, identity])?,
                     COMMENTS => write_table(&mut buffer, &self.comments)?,
                     SEQUENCE_CHECKSUMS => buffer.write_all(&sequence_checksums)?,
                     _ => unreachable!(),
