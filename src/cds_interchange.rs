@@ -190,7 +190,7 @@ fn build_plan<'db>(
             continue;
         };
         if !context.completeness(coding, phase)?.complete_end()
-            || !context.exceptions_for(db, coding)?.is_empty()
+            || !context.exceptions_for(db, coding)?.kinds.is_empty()
         {
             continue;
         }
@@ -383,7 +383,9 @@ fn terminal_stop_supported(
     if !db.header().has_sequence {
         return Ok(annotated);
     }
-    let code = resolve_genetic_code(db, model.row, &coding.segments)?.unwrap_or_default();
+    let code = resolve_genetic_code(db, model.row, &coding.segments)?
+        .code
+        .unwrap_or_default();
     let bases = crate::transcripts::splice_spans(db, model.row.contig, model.row.strand, spans)?;
     let triplet = bases
         .try_into()

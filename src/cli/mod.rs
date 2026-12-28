@@ -822,14 +822,36 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 || command.require_explicit_code
                 || command.reject_possible_internal_stop
             {
-                let report = coding.translation_report(
+                let report = match coding.translation_report(
                     options,
                     TranslationPolicy {
                         require_annotated_phase: command.require_annotated_phase,
                         require_explicit_code: command.require_explicit_code,
                         reject_possible_internal_stop: command.reject_possible_internal_stop,
                     },
-                )?;
+                ) {
+                    Ok(report) => report,
+                    Err(err) => {
+                        if command.json {
+                            let reason = match &err {
+                                Error::Biological { code, .. } => serde_json::json!(code),
+                                _ => serde_json::json!("invalid_input"),
+                            };
+                            writeln!(
+                                output,
+                                "{}",
+                                serde_json::json!({
+                                    "id": label,
+                                    "error": reason,
+                                    "message": err.to_string(),
+                                    "exception_evidence": coding.exception_evidence(),
+                                })
+                            )?;
+                            output.flush()?;
+                        }
+                        return Err(err);
+                    }
+                };
                 if command.json {
                     writeln!(
                         output,
@@ -841,6 +863,8 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                             "phase_source": report.phase_source,
                             "genetic_code": report.genetic_code.ncbi_id(),
                             "genetic_code_source": report.genetic_code_source,
+                            "genetic_code_evidence": report.genetic_code_evidence,
+                            "cds_ends": report.cds_ends,
                             "partial": report.partial,
                             "possible_internal_stops": report.possible_internal_stops,
                             "unresolved_codons": report.unresolved_codons,

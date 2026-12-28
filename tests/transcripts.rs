@@ -1473,3 +1473,85 @@ fn gene_pred_unknown_three_prime_end_preserves_annotated_start_on_both_strands()
         );
     }
 }
+
+#[test]
+fn genetic_code_resolution_and_exception_provenance_follow_coding_ancestry() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let annotation = concat!(
+        "##gff-version 3\n",
+        "mt\ts\tgene\t1\t9\t.\t+\t.\tID=g;transl_table=2\n",
+        "mt\ts\tmRNA\t1\t9\t.\t+\t.\tID=t;Parent=g\n",
+        "mt\ts\tCDS\t1\t9\t.\t+\t0\tID=tr;Parent=t\n",
+        "mt\ts\tCDS\t1\t9\t.\t+\t0\tID=direct;Parent=g\n",
+        "mt\ts\tgene\t10\t18\t.\t+\t.\tID=e;exception=ribosomal slippage\n",
+        "mt\ts\tmRNA\t10\t18\t.\t+\t.\tID=et;Parent=e\n",
+        "mt\ts\tCDS\t10\t18\t.\t+\t0\tParent=et\n",
+        "##FASTA\n>mt\nATGTGATAAATGAAATAA\n",
+    );
+    fs::write(path.join("model.gff3"), annotation).unwrap();
+    stdout(path, &["create", "model.gff3", "--out", "model.kref"]);
+
+    let success: serde_json::Value = serde_json::from_str(&stdout(
+        path,
+        &[
+            "translate",
+            "model.kref",
+            "--id",
+            "t",
+            "--json",
+            "--require-explicit-code",
+        ],
+    ))
+    .unwrap();
+    assert_eq!(success["protein"], "MW*", "{success}");
+    assert_eq!(
+        success["genetic_code_evidence"]["annotation_rows"],
+        serde_json::json!([0])
+    );
+    assert_eq!(success["genetic_code_evidence"]["contig_policy"], false);
+
+    let refused = run(path, &["translate", "model.kref", "--id", "et", "--json"]);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("ribosomal slippage"));
+    let reason: serde_json::Value = serde_json::from_slice(&refused.stdout).unwrap();
+    assert_eq!(reason["exception_evidence"][0]["feature_row"], 4);
+    assert_eq!(
+        reason["exception_evidence"][0]["exception"],
+        "ribosomal_slippage"
+    );
+
+    let validate = [
+        "validate",
+        "model.gff3",
+        "--profile",
+        "ncbi",
+        "--report",
+        "-",
+    ];
+    let validation: serde_json::Value = serde_json::from_str(&stdout(path, &validate)).unwrap();
+    assert!(
+        validation["diagnostic_counts"]["internal_stop"].is_null(),
+        "{validation}"
+    );
+    assert_eq!(validation["checks"]["direct_cds_models"], 1);
+    assert!(
+        validation["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("evidence rows 4")
+    );
+
+    fs::write(
+        path.join("model.gff3"),
+        annotation.replace("ID=tr;Parent=t", "ID=tr;Parent=t;transl_table=1"),
+    )
+    .unwrap();
+    let conflicting = run(path, &validate);
+    assert!(!conflicting.status.success());
+    let diagnostics: serde_json::Value = serde_json::from_slice(&conflicting.stdout).unwrap();
+    assert_eq!(
+        diagnostics["diagnostic_counts"]["cds_genetic_code"]["errors"],
+        1
+    );
+}

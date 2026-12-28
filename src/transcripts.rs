@@ -313,7 +313,8 @@ pub struct CodingSequence {
     phase_from_annotation: bool,
     annotated_stop_is_separate: bool,
     source_end_statuses: Option<[CdsEndStatus; 2]>,
-    exceptions: BTreeSet<CodingException>,
+    exceptions: ExceptionAnnotations,
+    code_evidence: GeneticCodeEvidence,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -338,6 +339,8 @@ pub struct TranslationReport {
     pub phase_source: PhaseSource,
     pub genetic_code: GeneticCode,
     pub genetic_code_source: GeneticCodeSource,
+    pub genetic_code_evidence: GeneticCodeEvidence,
+    pub cds_ends: [CdsEndStatus; 2],
     pub partial: bool,
     /// One-based protein coordinates of codons that could be internal stops.
     pub possible_internal_stops: Vec<usize>,
@@ -419,8 +422,9 @@ impl CdsCompleteness {
 }
 
 /// Annotation signals that require an interpretation beyond ordinary translation.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Serialize)]
 #[non_exhaustive]
+#[serde(rename_all = "snake_case")]
 pub enum CodingException {
     RibosomalSlippage,
     Rearrangement,
@@ -428,6 +432,7 @@ pub enum CodingException {
     TranslationDiscrepancy,
     ProductEvidence,
     CodonOverride,
+    MisplacedCodonOverride,
     Selenocysteine,
     Pseudogene,
     Unknown,
@@ -442,6 +447,7 @@ impl CodingException {
             Self::TranslationDiscrepancy => "translation discrepancy",
             Self::ProductEvidence => "transcript or proteomic evidence",
             Self::CodonOverride => "explicit codon override",
+            Self::MisplacedCodonOverride => "codon override outside a CDS row",
             Self::Selenocysteine => "selenocysteine",
             Self::Pseudogene => "pseudogene",
             Self::Unknown => "unknown coding exception",
@@ -449,19 +455,90 @@ impl CodingException {
     }
 }
 
-fn annotated_code(row: FeatureRef<'_>, current: &mut Option<GeneticCode>) -> Result<(), Error> {
+/// Rows and reference policy consulted when resolving the genetic code.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct GeneticCodeEvidence {
+    pub annotation_rows: Vec<u64>,
+    pub contig_policy: bool,
+}
+
+/// A CDS exception and the physical source row containing its evidence.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Serialize)]
+pub struct CodingExceptionEvidence {
+    pub exception: CodingException,
+    pub feature_row: u64,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct ExceptionAnnotations {
+    pub kinds: BTreeSet<CodingException>,
+    pub evidence: BTreeSet<CodingExceptionEvidence>,
+}
+
+impl ExceptionAnnotations {
+    fn insert(&mut self, kind: CodingException, id: FeatureId) {
+        self.kinds.insert(kind);
+        self.evidence.insert(CodingExceptionEvidence {
+            exception: kind,
+            feature_row: id.0,
+        });
+    }
+}
+
+pub(crate) struct ResolvedGeneticCode {
+    pub code: Option<GeneticCode>,
+    evidence: GeneticCodeEvidence,
+}
+
+fn annotated_code(
+    row: FeatureRef<'_>,
+    current: &mut Option<(GeneticCode, FeatureId)>,
+    evidence: &mut GeneticCodeEvidence,
+) -> Result<(), Error> {
+    let mut found = false;
     for value in row.values("transl_table") {
         let id = value?.parse::<u8>().map_err(|_| {
-            crate::BiologicalError::UnsupportedCode.error("invalid transl_table attribute")
+            crate::BiologicalError::UnsupportedCode.error(format!(
+                "invalid transl_table attribute on feature {}",
+                row.id.0
+            ))
         })?;
         let code = GeneticCode::try_from(id)?;
-        if current.is_some_and(|previous| previous != code) {
-            return Err(crate::BiologicalError::UnsupportedCode
-                .error("conflicting transl_table annotations"));
+        if let Some((previous, source)) = *current
+            && previous != code
+        {
+            return Err(crate::BiologicalError::UnsupportedCode.error(format!(
+                "conflicting transl_table annotations on features {} and {}",
+                source.0, row.id.0
+            )));
         }
-        *current = Some(code);
+        current.get_or_insert((code, row.id));
+        found = true;
+    }
+    if found {
+        evidence.annotation_rows.push(row.id.0);
     }
     Ok(())
+}
+
+fn parent_genes<'a>(
+    db: &'a ReferenceDb,
+    owners: &[FeatureRef<'_>],
+) -> Result<Vec<FeatureRef<'a>>, Error> {
+    let mut genes = BTreeMap::new();
+    for owner in owners {
+        for parent in db.parents(owner.id)? {
+            let row = db.feature(parent?)?;
+            if crate::is_gene(row.kind)
+                && row.contig == owner.contig
+                && (row.strand == owner.strand
+                    || !matches!(row.strand, Strand::Forward | Strand::Reverse))
+            {
+                genes.insert(row.id, row);
+            }
+        }
+    }
+    Ok(genes.into_values().collect())
 }
 
 /// One annotated coding model within a transcript, in transcription order.
@@ -636,37 +713,26 @@ impl<'a> TranscriptModel<'a> {
         &self,
         db: &ReferenceDb,
         coding: Option<&CodingModel<'_>>,
-    ) -> Result<BTreeSet<CodingException>, Error> {
-        let mut inherited_pseudo = false;
-        for part in &self.parts {
-            for parent in db.parents(part.id)? {
-                let row = db.feature(parent?)?;
-                inherited_pseudo |= crate::is_gene(row.kind) && is_pseudogenic(row)?;
-            }
-        }
-        let mut selenocysteine = false;
+    ) -> Result<ExceptionAnnotations, Error> {
         let segments = coding.map_or(&[][..], |coding| coding.segments.as_slice());
-        if let Some(coding) = coding {
-            for &row in &self.selenocysteine {
-                selenocysteine |= self.selenocysteine_matches(db, row, coding)?;
-            }
-            for segment in segments {
-                for child in db.children(segment.id)? {
-                    selenocysteine |=
-                        classify(db.feature(child?)?.kind) == FeatureClass::Selenocysteine;
+        let mut selenocysteine = Vec::new();
+        for &row in &self.selenocysteine {
+            if let Some(coding) = coding {
+                if self.selenocysteine_matches(db, row, coding)? {
+                    selenocysteine.push(row.id);
                 }
+            } else {
+                selenocysteine.push(row.id);
             }
-        } else {
-            selenocysteine = !self.selenocysteine.is_empty();
         }
-        let mut exceptions = coding_exceptions(
-            self.parts.iter().copied().chain(segments.iter().copied()),
+        collect_cds_selenocysteine(db, segments, &mut selenocysteine)?;
+        coding_exceptions(
+            parent_genes(db, &self.parts)?
+                .into_iter()
+                .chain(self.parts.iter().copied())
+                .chain(segments.iter().copied()),
             selenocysteine,
-        )?;
-        if inherited_pseudo {
-            exceptions.insert(CodingException::Pseudogene);
-        }
-        Ok(exceptions)
+        )
     }
 
     pub(crate) fn selenocysteine_matches(
@@ -758,17 +824,12 @@ impl<'a> CodingContext<'a, '_> {
         &self,
         db: &ReferenceDb,
         coding: &CodingModel<'_>,
-    ) -> Result<BTreeSet<CodingException>, Error> {
+    ) -> Result<ExceptionAnnotations, Error> {
         match self {
             Self::Transcript(model) => model.exceptions_for(db, Some(coding)),
             Self::Direct { gene_parts, .. } => {
-                let mut selenocysteine = false;
-                for segment in &coding.segments {
-                    for child in db.children(segment.id)? {
-                        selenocysteine |=
-                            classify(db.feature(child?)?.kind) == FeatureClass::Selenocysteine;
-                    }
-                }
+                let mut selenocysteine = Vec::new();
+                collect_cds_selenocysteine(db, &coding.segments, &mut selenocysteine)?;
                 coding_exceptions(
                     gene_parts
                         .iter()
@@ -1126,14 +1187,30 @@ fn codon_fits_model(
         })
 }
 
+fn collect_cds_selenocysteine(
+    db: &ReferenceDb,
+    segments: &[FeatureRef<'_>],
+    evidence: &mut Vec<FeatureId>,
+) -> Result<(), Error> {
+    for segment in segments {
+        for child in db.children(segment.id)? {
+            let row = db.feature(child?)?;
+            if classify(row.kind) == FeatureClass::Selenocysteine {
+                evidence.push(row.id);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn coding_exceptions<'a>(
     rows: impl Iterator<Item = FeatureRef<'a>>,
-    selenocysteine: bool,
-) -> Result<BTreeSet<CodingException>, Error> {
+    selenocysteine: Vec<FeatureId>,
+) -> Result<ExceptionAnnotations, Error> {
     use CodingException::*;
-    let mut exceptions = BTreeSet::new();
-    if selenocysteine {
-        exceptions.insert(Selenocysteine);
+    let mut exceptions = ExceptionAnnotations::default();
+    for id in selenocysteine {
+        exceptions.insert(Selenocysteine, id);
     }
     for row in rows {
         for value in row.values("exception") {
@@ -1141,21 +1218,27 @@ fn coding_exceptions<'a>(
             if value.is_empty() || value == "false" {
                 continue;
             }
-            exceptions.insert(match value {
+            let kind = match value {
                 "ribosomal slippage" => RibosomalSlippage,
                 "rearrangement required for product" => Rearrangement,
                 "unclassified transcription discrepancy" => TranscriptionDiscrepancy,
                 "unclassified translation discrepancy" => TranslationDiscrepancy,
                 "annotated by transcript or proteomic data" => ProductEvidence,
                 _ => Unknown,
-            });
+            };
+            exceptions.insert(kind, row.id);
         }
         if is_pseudogenic(row)? {
-            exceptions.insert(Pseudogene);
+            exceptions.insert(Pseudogene, row.id);
         }
         for value in row.values("transl_except") {
             if !value?.is_empty() {
-                exceptions.insert(CodonOverride);
+                let kind = if classify(row.kind) == FeatureClass::Cds {
+                    CodonOverride
+                } else {
+                    MisplacedCodonOverride
+                };
+                exceptions.insert(kind, row.id);
             }
         }
     }
@@ -1274,7 +1357,8 @@ pub fn coding_sequence_for(
             phase_from_annotation: coding.phase.is_some(),
             annotated_stop_is_separate: false,
             source_end_statuses: coding.end_statuses,
-            genetic_code,
+            genetic_code: genetic_code.code,
+            code_evidence: genetic_code.evidence,
             partial: completeness.is_partial(),
             completeness,
             stop_convention: StopConvention::Unknown,
@@ -1318,8 +1402,8 @@ pub(crate) fn sequence_for_model(
     model: &CodingContext<'_, '_>,
     coding: &CodingModel<'_>,
     phase: u8,
-    exceptions: BTreeSet<CodingException>,
-    genetic_code: Option<GeneticCode>,
+    exceptions: ExceptionAnnotations,
+    genetic_code: ResolvedGeneticCode,
     annotated_stop: Option<StopConvention>,
 ) -> Result<CodingSequence, Error> {
     let transcript = model.anchor();
@@ -1335,7 +1419,8 @@ pub(crate) fn sequence_for_model(
     Ok(CodingSequence {
         bases: sequence,
         phase,
-        genetic_code,
+        genetic_code: genetic_code.code,
+        code_evidence: genetic_code.evidence,
         partial: completeness.is_partial(),
         completeness,
         stop_convention,
@@ -1350,25 +1435,33 @@ pub(crate) fn resolve_genetic_code(
     db: &ReferenceDb,
     owner: FeatureRef<'_>,
     rows: &[FeatureRef<'_>],
-) -> Result<Option<GeneticCode>, Error> {
-    let mut genetic_code = None;
-    if crate::is_transcript(owner.kind) {
-        for part in crate::interop::logical_parts(db, owner)? {
-            annotated_code(part, &mut genetic_code)?;
-        }
+) -> Result<ResolvedGeneticCode, Error> {
+    let mut annotated = None;
+    let mut evidence = GeneticCodeEvidence::default();
+    let owners = if crate::is_transcript(owner.kind) {
+        crate::interop::logical_parts(db, owner)?
     } else {
-        for parent in db.parents(owner.id)? {
-            let parent = db.feature(parent?)?;
-            if crate::is_gene(parent.kind) {
-                annotated_code(parent, &mut genetic_code)?;
-            }
+        vec![owner]
+    };
+    for gene in parent_genes(db, &owners)? {
+        annotated_code(gene, &mut annotated, &mut evidence)?;
+    }
+    if crate::is_transcript(owner.kind) {
+        for part in owners {
+            annotated_code(part, &mut annotated, &mut evidence)?;
         }
     }
     for &row in rows {
-        annotated_code(row, &mut genetic_code)?;
+        annotated_code(row, &mut annotated, &mut evidence)?;
     }
-    db.genetic_code_resolver()?
-        .resolve(owner.contig, genetic_code)
+    let resolver = db.genetic_code_resolver()?;
+    evidence.contig_policy = resolver.contigs.contains_key(owner.contig);
+    evidence.annotation_rows.sort_unstable();
+    evidence.annotation_rows.dedup();
+    Ok(ResolvedGeneticCode {
+        code: resolver.resolve(owner.contig, annotated.map(|(code, _)| code))?,
+        evidence,
+    })
 }
 
 impl CodingSequence {
@@ -1411,7 +1504,12 @@ impl CodingSequence {
 
     /// Inspect annotation exceptions independently of CDS sequence extraction.
     pub const fn exceptions(&self) -> &BTreeSet<CodingException> {
-        &self.exceptions
+        &self.exceptions.kinds
+    }
+
+    /// Annotation locations that prevent ordinary translation of this model.
+    pub const fn exception_evidence(&self) -> &BTreeSet<CodingExceptionEvidence> {
+        &self.exceptions.evidence
     }
 
     pub(crate) fn requires_terminal_stop(&self) -> bool {
@@ -1446,10 +1544,11 @@ impl CodingSequence {
             return Err(crate::BiologicalError::MixedCdsStopConvention
                 .error("CDS segments have conflicting source stop conventions"));
         }
-        if !self.exceptions.is_empty() {
+        if !self.exceptions.kinds.is_empty() {
             return Err(crate::BiologicalError::AnnotatedException.error(format!(
                 "annotated recoding exception requires a dedicated interpreter ({})",
                 self.exceptions
+                    .kinds
                     .iter()
                     .map(|kind| kind.label())
                     .collect::<Vec<_>>()
@@ -1547,6 +1646,8 @@ impl CodingSequence {
                 (None, Some(_)) => GeneticCodeSource::AnnotationOrReference,
                 _ => GeneticCodeSource::StandardDefault,
             },
+            genetic_code_evidence: self.code_evidence.clone(),
+            cds_ends: self.end_statuses(),
             partial: self.partial || !remainder.is_empty(),
             possible_internal_stops,
             unresolved_codons,

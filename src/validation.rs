@@ -2,9 +2,9 @@
 
 use crate::projection::TranscriptProjection;
 use crate::transcripts::{
-    CodingContext, CodingException, CodingModel, CodingSequence, StopConvention, TranscriptModel,
-    annotated_stop_boundary, associate_codons, coding_identifier, coding_sequence, contains,
-    group_cds, resolve_genetic_code, sequence_for_model, splice_spans,
+    CodingContext, CodingException, CodingModel, CodingSequence, ExceptionAnnotations,
+    StopConvention, TranscriptModel, annotated_stop_boundary, associate_codons, coding_identifier,
+    coding_sequence, contains, group_cds, resolve_genetic_code, sequence_for_model, splice_spans,
 };
 use crate::{Error, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand, invalid};
 use serde_json::{Value, json};
@@ -280,19 +280,29 @@ fn ncbi_adjustment(
 
 fn report_coding_exceptions(
     db: &ReferenceDb,
-    exceptions: &BTreeSet<CodingException>,
+    exceptions: &ExceptionAnnotations,
     id: FeatureId,
     report: &mut ValidationReport,
 ) {
-    if exceptions.is_empty() {
+    if exceptions.kinds.is_empty() {
         return;
     }
     report.checked("coding_models_with_exceptions");
-    for kind in exceptions {
+    for kind in &exceptions.kinds {
+        let feature_rows: Vec<_> = exceptions
+            .evidence
+            .iter()
+            .filter(|entry| entry.exception == *kind)
+            .map(|entry| entry.feature_row.to_string())
+            .collect();
         report.feature(
             db,
             "coding_exception",
-            format!("coding model requires interpretation for {}", kind.label()),
+            format!(
+                "coding model requires interpretation (evidence rows {}) for {}",
+                feature_rows.join(", "),
+                kind.label()
+            ),
             id,
             true,
         );
@@ -773,7 +783,7 @@ fn validate_coding_model(
                 "cds_phase_continuity",
                 error.to_string(),
                 id,
-                ncbi_adjustment(profile, CodingIssue::Phase, &exceptions),
+                ncbi_adjustment(profile, CodingIssue::Phase, &exceptions.kinds),
             );
         }
     }
@@ -783,7 +793,7 @@ fn validate_coding_model(
             "overlapping_cds",
             "overlapping CDS segments require interpretation before translation",
             id,
-            ncbi_adjustment(profile, CodingIssue::Overlap, &exceptions),
+            ncbi_adjustment(profile, CodingIssue::Overlap, &exceptions.kinds),
         );
     }
     let (membership, locus_message) = match model {
@@ -822,7 +832,7 @@ fn validate_coding_model(
                 "cds_internal_gap",
                 "CDS segments are discontinuous in transcript coordinates",
                 id,
-                ncbi_adjustment(profile, CodingIssue::Gap, &exceptions),
+                ncbi_adjustment(profile, CodingIssue::Gap, &exceptions.kinds),
             );
         }
     } else {

@@ -91,7 +91,17 @@ is known. An intervening genomic intron is normal. Unannotated bases between
 CDS rows inside the spliced sequence indicate a discontinuity. Such models
 require explicit biological reconciliation before extraction or translation.
 
-Translation classifies coding exceptions before emitting a protein. Use the
+Both direct and transcript-owned coding models reconcile translation tables
+on their CDS rows, compatible structural gene parents, transcript parts and
+reference contig policy. Conflicting declarations require review. A JSON
+translation reports the physical rows that supplied a table, whether a
+contig policy also supplied it, and the five-prime and three-prime statuses.
+
+Translation classifies coding exceptions before emitting a protein.
+Gene and transcript exceptions carry their source row in diagnostics.
+A codon-specific override applies only to the model containing its CDS row.
+An override on another feature type is reported as misplaced and requires
+review before ordinary translation. Use the
 retained annotation to interpret discrepancies, programmed rearrangements
 and recoded codons. `--allow-partial` permits partial CDS ends and does not
 apply to these exceptions.
