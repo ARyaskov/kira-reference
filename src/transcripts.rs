@@ -667,12 +667,26 @@ impl<'a> CodingContext<'a, '_> {
 }
 
 fn is_pseudogenic(row: FeatureRef<'_>) -> Result<bool, Error> {
-    if matches!(row.kind, "pseudogene" | "pseudogenic_transcript") {
+    if classify(row.kind) == FeatureClass::Pseudogene || row.kind == "pseudogenic_transcript" {
         return Ok(true);
     }
     for value in row.values("pseudo") {
         if value? == "true" {
             return Ok(true);
+        }
+    }
+    for value in row.values("pseudogene") {
+        let value = value?;
+        if !matches!(value, "" | "." | "false") {
+            return Ok(true);
+        }
+    }
+    for key in ["gene_type", "gene_biotype"] {
+        for value in row.values(key) {
+            let value = value?;
+            if value == "pseudogene" || value.ends_with("_pseudogene") {
+                return Ok(true);
+            }
         }
     }
     Ok(false)

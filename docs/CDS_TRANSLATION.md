@@ -78,6 +78,13 @@ retained annotation to interpret discrepancies, programmed rearrangements
 and recoded codons. `--allow-partial` permits partial CDS ends and does not
 apply to these exceptions.
 
+Pseudogenic status is recognized from the Sequence Ontology pseudogene type
+or accession, the pseudogenic transcript type, `pseudo=true`, and a
+`pseudogene` qualifier. For `gene_type` and `gene_biotype`, the values
+`pseudogene` and values ending in `_pseudogene` indicate a pseudogene.
+A transcript inherits the status from its gene. GTF export records
+`pseudo "true";` when normalizing a pseudogene type to a gene row.
+
 An ambiguous start is accepted only when every expansion is a supported
 initiator for the selected table. For example, ATN always initiates under
 table 2. [Terminal boundaries](CDS_BOUNDARIES.md) describe how a known

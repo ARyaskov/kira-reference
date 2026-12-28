@@ -757,3 +757,60 @@ fn transcript_partial_attribute_does_not_disable_complete_cds_initiation() {
     assert!(!partial.status.success());
     assert!(String::from_utf8_lossy(&partial.stderr).contains("partial CDS requires"));
 }
+
+#[test]
+fn pseudogene_status_survives_annotation_spellings_and_gtf_conversion() {
+    for (kind, attr) in [
+        ("pseudogene", ""),
+        ("SO:0000336", ""),
+        ("gene", ";pseudo=true"),
+        ("gene", ";pseudogene=processed"),
+        ("gene", ";gene_type=unprocessed_pseudogene"),
+        ("gene", ";gene_biotype=transcribed_processed_pseudogene"),
+        ("gene", ";gene_type=protein_coding"),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path();
+        fs::write(
+            path.join("models.gff3"),
+            format!(
+                "##gff-version 3\nc\ts\t{kind}\t1\t9\t.\t+\t.\tID=g{attr}\n\
+                 c\ts\tmRNA\t1\t9\t.\t+\t.\tID=t;Parent=g\n\
+                 c\ts\tCDS\t1\t9\t.\t+\t0\tParent=t\n",
+            ),
+        )
+        .unwrap();
+        fs::write(path.join("ref.fa"), ">c\nATGAAATAA\n").unwrap();
+        let build = |annotation, db| {
+            stdout(
+                path,
+                &[
+                    "build",
+                    "--annotation",
+                    annotation,
+                    "--fasta",
+                    "ref.fa",
+                    "--out",
+                    db,
+                ],
+            )
+        };
+        build("models.gff3", "gff.kref");
+        fs::write(
+            path.join("models.gtf"),
+            stdout(path, &["features", "gff.kref", "--format", "gtf"]),
+        )
+        .unwrap();
+        build("models.gtf", "gtf.kref");
+        for db in ["gff.kref", "gtf.kref"] {
+            let output = run(path, &["translate", db, "--id", "t"]);
+            if attr.ends_with("protein_coding") {
+                assert!(output.status.success());
+            } else {
+                assert!(!output.status.success(), "{kind}{attr} in {db}");
+                let message = String::from_utf8_lossy(&output.stderr);
+                assert!(message.contains("pseudogene"), "{message}");
+            }
+        }
+    }
+}

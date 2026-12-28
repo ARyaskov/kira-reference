@@ -566,6 +566,11 @@ pub fn write_gtf_from_reference(
                 !matches!(attr.key.as_str(), "Parent" | "gene_id" | "transcript_id")
             });
             if crate::is_gene(row.kind) {
+                if crate::classify(row.kind) == crate::FeatureClass::Pseudogene
+                    && !feature.values("pseudo").any(|value| value == "true")
+                {
+                    feature.attributes.push(single("pseudo", "true"));
+                }
                 feature.kind = "gene".into();
             }
             if (crate::is_gene(row.kind) || crate::is_transcript(row.kind))
