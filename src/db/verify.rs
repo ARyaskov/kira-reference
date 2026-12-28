@@ -1,4 +1,8 @@
 use super::*;
+use crate::{
+    build_graph::{Scratch, validate_acyclic},
+    staging::Sorter,
+};
 impl ReferenceDb {
     pub fn verify_checksums(&self) -> Result<(), Error> {
         if matches!(self.bytes, Bytes::Buffered { scope: Some(_), .. }) {
@@ -40,21 +44,41 @@ impl ReferenceDb {
     }
 
     pub fn verify_with_level(&self, level: VerificationLevel) -> Result<(), Error> {
+        self.verify_with_budget(level, 64 * 1024 * 1024, None)
+    }
+
+    /// Verify the reference with a staging budget for temporary index checks.
+    /// Larger work buffers spill to the selected scratch directory.
+    pub fn verify_with_budget(
+        &self,
+        level: VerificationLevel,
+        scratch_budget: usize,
+        temp_dir: Option<&Path>,
+    ) -> Result<(), Error> {
         // Snapshot bytes are private and already checked during open.
         if !matches!(self.bytes, Bytes::Owned(_)) {
             self.verify_checksums()?;
         }
         if level != VerificationLevel::Checksum {
-            self.verify_structure()?;
+            self.verify_structure(
+                level == VerificationLevel::Structural,
+                scratch_budget,
+                temp_dir,
+            )?;
         }
         if level == VerificationLevel::Semantic {
-            self.verify_semantics()?;
+            self.verify_semantics(scratch_budget, temp_dir)?;
         }
         Ok(())
     }
 
-    fn verify_structure(&self) -> Result<(), Error> {
-        self.verify_records()?;
+    fn verify_structure(
+        &self,
+        check_reverse: bool,
+        budget: usize,
+        temp_dir: Option<&Path>,
+    ) -> Result<(), Error> {
+        self.verify_records(budget, temp_dir)?;
         let mut last_lookup = None;
         for index in 0..self.lookup_count()? {
             let entry = self.lookup_sort_key(index)?;
@@ -69,13 +93,15 @@ impl ReferenceDb {
             if previous_edge.is_some_and(|last| last >= entry) {
                 return Err(invalid("unsorted KREF graph"));
             }
-            let reverse = [1 - entry[0], entry[2], entry[1]];
-            let neighbors = self.edge_range(reverse[0], FeatureId(reverse[1]))?;
-            let sibling = partition(neighbors.start, neighbors.end, |i| {
-                Ok(self.edge(i)? < reverse)
-            })?;
-            if sibling == neighbors.end || self.edge(sibling)? != reverse {
-                return Err(invalid("missing reverse KREF graph edge"));
+            if check_reverse {
+                let reverse = [1 - entry[0], entry[2], entry[1]];
+                let neighbors = self.edge_range(reverse[0], FeatureId(reverse[1]))?;
+                let sibling = partition(neighbors.start, neighbors.end, |i| {
+                    Ok(self.edge(i)? < reverse)
+                })?;
+                if sibling == neighbors.end || self.edge(sibling)? != reverse {
+                    return Err(invalid("missing reverse KREF graph edge"));
+                }
             }
             previous_edge = Some(entry);
         }
@@ -85,7 +111,7 @@ impl ReferenceDb {
         Ok(())
     }
 
-    fn verify_records(&self) -> Result<(), Error> {
+    fn verify_records(&self, budget: usize, temp_dir: Option<&Path>) -> Result<(), Error> {
         let mut last_contig = None;
         for contig in self.contigs() {
             let (name, _) = contig?;
@@ -99,16 +125,19 @@ impl ReferenceDb {
         let mut last_coordinate = None;
         let mut contig_length = None;
         let mut maximum = 0;
-        let mut seen = vec![false; count];
+        let mut seen = Scratch::new(count.div_ceil(64), budget, temp_dir)?;
         for index in 0..count {
             let (name, interval, id) = self.coordinate(index)?;
             maximum = maximum.max(interval.end());
             let key = (name, interval, id);
-            if last_coordinate.is_some_and(|last| last >= key)
-                || std::mem::replace(&mut seen[id.0 as usize], true)
-            {
+            let row = id.0 as usize;
+            let slot = row / 64;
+            let bit = 1 << (row % 64);
+            let seen_rows = seen.get(slot);
+            if last_coordinate.is_some_and(|last| last >= key) || seen_rows & bit != 0 {
                 return Err(invalid("invalid KREF coordinate order or row identity"));
             }
+            seen.set(slot, seen_rows | bit);
             let feature = self.feature(id)?;
             if feature.contig != name || feature.interval != interval {
                 return Err(invalid("KREF coordinate index disagrees with feature"));
@@ -160,7 +189,7 @@ impl ReferenceDb {
         Ok(())
     }
 
-    fn verify_semantics(&self) -> Result<(), Error> {
+    fn verify_semantics(&self, budget: usize, temp_dir: Option<&Path>) -> Result<(), Error> {
         let manifest = self.identity()?;
         if manifest["assembly"].as_str() != Some(self.assembly()?) || manifest["version"] != 1 {
             return Err(invalid("inconsistent reference manifest"));
@@ -180,103 +209,113 @@ impl ReferenceDb {
 
         self.verify_sequence_identities(&manifest)?;
 
-        let row_count = self.header.feature_count as usize;
-        let lookup_count = self.lookup_count()?;
-        let graph_count = table_len::<2>(self.section(GRAPH))?;
-        let mut posting_count = 0usize;
-        let mut relationship_count = 0usize;
-        let mut in_degree = if graph_count == 0 {
-            Vec::new()
-        } else {
-            Vec::with_capacity(row_count)
-        };
-        let mut expected_postings = Vec::new();
-        let mut parents = Vec::new();
-        for index in 0..row_count {
+        self.verify_postings(budget, temp_dir)?;
+        self.verify_graph(budget, temp_dir)
+    }
+
+    fn verify_postings(&self, budget: usize, temp_dir: Option<&Path>) -> Result<(), Error> {
+        let mut expected = Sorter::new(budget, temp_dir.map(Path::to_path_buf));
+        let lookup_key = |record: &[u64; 3]| self.decoded_lookup_key(*record).ok();
+        for index in 0..self.header.feature_count as usize {
             let id = FeatureId(index as u64);
             let feature = self.feature(id)?;
-            expected_postings.clear();
-            parents.clear();
-            expected_postings.push((1, feature.kind, ""));
+            let [_, _, _, _, kind, kind_len, ..] = row::<13>(self.section(FEATURES), index)?;
+            expected.push(
+                [
+                    (Category::Kind as u64) << 62 | id.0,
+                    pack([kind, kind_len])?,
+                    0,
+                ],
+                lookup_key,
+            )?;
             let mut has_id = false;
-            for attribute in feature.attribute_rows() {
-                let (_, key, value) = attribute?;
-                expected_postings.push((2, key, value));
-                match key {
+            for slot in 0..feature.attributes.len() / 24 {
+                let [key, value, _] = row::<3>(feature.attributes, slot)?;
+                expected.push(
+                    [(Category::Attribute as u64) << 62 | id.0, key, value],
+                    lookup_key,
+                )?;
+                let [start, len] = unpack(key);
+                match self.text(start, len)? {
                     "ID" => {
-                        if std::mem::replace(&mut has_id, true) || value.is_empty() {
+                        if std::mem::replace(&mut has_id, true) || unpack(value)[1] == 0 {
                             return Err(invalid("invalid KREF feature identifier"));
                         }
-                        expected_postings.push((0, value, ""));
+                        expected.push([id.0, value, 0], lookup_key)?;
                     }
-                    "Parent" => parents.push(value),
-                    key if crate::annotation::is_indexed_alias(key) => {
-                        expected_postings.push((3, value, ""));
+                    name if crate::annotation::is_indexed_alias(name) => {
+                        expected.push(
+                            [(Category::Alias as u64) << 62 | id.0, value, 0],
+                            lookup_key,
+                        )?;
                     }
                     _ => {}
                 }
             }
-
-            expected_postings.sort_unstable();
-            expected_postings.dedup();
-            posting_count = posting_count
-                .checked_add(expected_postings.len())
-                .filter(|&count| count <= lookup_count)
-                .ok_or_else(|| invalid("KREF lookup is missing expected postings"))?;
-            for &(category, key, value) in &expected_postings {
-                let expected = (category, key, value, id);
-                let row = partition(0, lookup_count, |index| {
-                    Ok(self.lookup_sort_key(index)? < expected)
-                })?;
-                if row == lookup_count || self.lookup_sort_key(row)? != expected {
-                    return Err(invalid(format!(
-                        "KREF lookup disagrees with feature row {}",
-                        id.0
-                    )));
-                }
+        }
+        let mut actual = 0;
+        let count = self.lookup_count()?;
+        let mut previous = None;
+        expected.consume_sorted(lookup_key, |raw| {
+            let key = self.decoded_lookup_key(raw)?;
+            // Equal strings may occupy different ranges in an otherwise valid database.
+            if previous == Some(key) {
+                return Ok(());
             }
-
-            parents.sort_unstable();
-            parents.dedup();
-            let edges = self.edge_range(0, id)?;
-            let mut expected_count = 0usize;
-            for &name in &parents {
-                let mut rows = self.lookup(Lookup::Id(name))?.peekable();
-                if rows.peek().is_none() {
-                    return Err(invalid(format!("KREF Parent has no feature: {name}")));
-                }
-                for parent in rows {
-                    let target = [0, id.0, parent?.0];
-                    let edge = partition(edges.start, edges.end, |index| {
-                        Ok(self.edge(index)? < target)
-                    })?;
-                    if edge == edges.end || self.edge(edge)? != target {
-                        return Err(invalid(format!(
-                            "KREF graph disagrees with Parent for feature row {}",
-                            id.0
-                        )));
-                    }
-                    expected_count += 1;
-                }
-            }
-            if expected_count != edges.len() {
+            if actual == count || self.lookup_sort_key(actual)? != key {
                 return Err(invalid(format!(
-                    "unexpected KREF graph edge for feature row {}",
-                    id.0
+                    "KREF lookup disagrees with feature row {}",
+                    key.3.0
                 )));
             }
-            if graph_count != 0 {
-                in_degree.push(expected_count);
-            }
-            relationship_count += expected_count;
-        }
-        if posting_count != lookup_count || relationship_count != graph_count / 2 {
-            return Err(invalid("unexpected KREF lookup posting or graph edge"));
-        }
-        if graph_count != 0 {
-            self.verify_acyclic(in_degree)?;
+            previous = Some(key);
+            actual += 1;
+            Ok(())
+        })?;
+        if actual != count {
+            return Err(invalid("unexpected KREF lookup posting"));
         }
         Ok(())
+    }
+
+    fn verify_graph(&self, budget: usize, temp_dir: Option<&Path>) -> Result<(), Error> {
+        let mut expected = Sorter::new(budget, temp_dir.map(Path::to_path_buf));
+        let key = |row: &[u64; 2]| *row;
+        for index in 0..self.header.feature_count {
+            let id = FeatureId(index);
+            let row = self.feature(id)?;
+            for name in row.values("Parent") {
+                let name = name?;
+                let mut parents = self.lookup(Lookup::Id(name))?.peekable();
+                if parents.peek().is_none() {
+                    return Err(invalid(format!("KREF Parent has no feature: {name}")));
+                }
+                for parent in parents {
+                    let parent = parent?.0;
+                    expected.push([index, parent], key)?;
+                    expected.push([crate::build_graph::CHILDREN_TAG | parent, index], key)?;
+                }
+            }
+        }
+        let graph = self.section(GRAPH);
+        let count = table_len::<2>(graph)?;
+        let mut actual = 0;
+        expected.consume_sorted(key, |[encoded, adjacent]| {
+            let expected = [
+                encoded >> 63,
+                encoded & !crate::build_graph::CHILDREN_TAG,
+                adjacent,
+            ];
+            if actual == count || self.edge(actual)? != expected {
+                return Err(invalid("KREF graph disagrees with Parent relationships"));
+            }
+            actual += 1;
+            Ok(())
+        })?;
+        if count != actual {
+            return Err(invalid("unexpected KREF graph edge"));
+        }
+        validate_acyclic(graph, self.header.feature_count as usize, budget, temp_dir)
     }
 
     fn verify_sequence_identities(&self, manifest: &serde_json::Value) -> Result<(), Error> {
@@ -330,33 +369,8 @@ impl ReferenceDb {
         }
         Ok(())
     }
-
-    fn verify_acyclic(&self, mut in_degree: Vec<usize>) -> Result<(), Error> {
-        let mut pending: Vec<_> = in_degree
-            .iter()
-            .enumerate()
-            .filter_map(|(row, &degree)| (degree == 0).then_some(FeatureId(row as u64)))
-            .collect();
-        let mut visited = 0;
-        while let Some(parent) = pending.pop() {
-            visited += 1;
-            for child in self.children(parent)? {
-                let child = child?;
-                let degree = &mut in_degree[child.0 as usize];
-                *degree = degree
-                    .checked_sub(1)
-                    .ok_or_else(|| invalid("inconsistent KREF graph"))?;
-                if *degree == 0 {
-                    pending.push(child);
-                }
-            }
-        }
-        if visited != in_degree.len() {
-            return Err(invalid("cycle in KREF Parent graph"));
-        }
-        Ok(())
-    }
 }
+
 struct DigestWriter<'a> {
     digest: &'a mut crate::identity::SequenceDigest,
     scratch: &'a mut [u8],

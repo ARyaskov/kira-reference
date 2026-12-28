@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const CHILDREN_TAG: u64 = 1 << 63;
+pub(crate) const CHILDREN_TAG: u64 = 1 << 63;
 
 pub(crate) struct GraphBuilder {
     rows: Sorter<2>,
@@ -46,9 +46,8 @@ impl GraphBuilder {
         // SAFETY: this is a private file, fully written and flushed. No handle
         // can modify it after this point, and the map retains the backing.
         let bytes = unsafe { MmapOptions::new().map(&file)? };
-        let graph = Graph(Some(bytes));
-        graph.validate(feature_count, resident_budget, directory)?;
-        Ok(graph)
+        validate_acyclic(&bytes, feature_count, resident_budget, directory)?;
+        Ok(Graph(Some(bytes)))
     }
 }
 
@@ -61,84 +60,89 @@ impl Graph {
         }
         Ok(())
     }
+}
 
-    fn validate(
-        &self,
-        feature_count: usize,
-        resident_budget: usize,
-        directory: Option<&Path>,
-    ) -> Result<(), Error> {
-        let bytes = self.0.as_ref().expect("empty graphs are already acyclic");
-        let rows = bytes.as_chunks::<16>().0;
-        let children_start = rows.partition_point(|row| row[7] & 0x80 == 0);
-        let children = &rows[children_start..];
-        let decode = |row: &[u8; 16]| {
-            let [owner, adjacent] = row.as_chunks::<8>().0 else {
-                unreachable!("graph row width is fixed");
-            };
-            (u64::from_le_bytes(*owner), u64::from_le_bytes(*adjacent))
+pub(crate) fn validate_acyclic(
+    bytes: &[u8],
+    feature_count: usize,
+    resident_budget: usize,
+    directory: Option<&Path>,
+) -> Result<(), Error> {
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    let rows = bytes.as_chunks::<16>().0;
+    let children_start = rows.partition_point(|row| row[7] & 0x80 == 0);
+    let children = &rows[children_start..];
+    let decode = |row: &[u8; 16]| {
+        let [owner, adjacent] = row.as_chunks::<8>().0 else {
+            unreachable!("graph row width is fixed");
         };
+        (u64::from_le_bytes(*owner), u64::from_le_bytes(*adjacent))
+    };
 
-        // The first half stores indegrees. The second half is the ready stack.
-        let mut scratch = Scratch::new(feature_count, resident_budget, directory)?;
-        for row in children {
-            let (_, child) = decode(row);
-            let child = child as usize;
-            scratch.set(child, scratch.get(child) + 1);
+    // The first half stores indegrees. The second half is the ready stack.
+    let words = feature_count
+        .checked_mul(2)
+        .ok_or_else(|| invalid("graph validation exceeds address space"))?;
+    let mut scratch = Scratch::new(words, resident_budget, directory)?;
+    for row in children {
+        let (_, child) = decode(row);
+        let child = child as usize;
+        scratch.set(child, scratch.get(child) + 1);
+    }
+    let mut ready = feature_count;
+    for id in 0..feature_count {
+        if scratch.get(id) == 0 {
+            scratch.set(ready, id as u64);
+            ready += 1;
         }
-        let mut ready = feature_count;
-        for id in 0..feature_count {
-            if scratch.get(id) == 0 {
-                scratch.set(ready, id as u64);
+    }
+
+    let mut visited = 0;
+    while ready > feature_count {
+        ready -= 1;
+        let owner = CHILDREN_TAG | scratch.get(ready);
+        visited += 1;
+        let start = children.partition_point(|row| decode(row).0 < owner);
+        for row in &children[start..] {
+            let (current, child) = decode(row);
+            if current != owner {
+                break;
+            }
+            let child = child as usize;
+            let degree = scratch.get(child) - 1;
+            scratch.set(child, degree);
+            if degree == 0 {
+                scratch.set(ready, child as u64);
                 ready += 1;
             }
         }
-
-        let mut visited = 0;
-        while ready > feature_count {
-            ready -= 1;
-            let owner = CHILDREN_TAG | scratch.get(ready);
-            visited += 1;
-            let start = children.partition_point(|row| decode(row).0 < owner);
-            for row in &children[start..] {
-                let (current, child) = decode(row);
-                if current != owner {
-                    break;
-                }
-                let child = child as usize;
-                let degree = scratch.get(child) - 1;
-                scratch.set(child, degree);
-                if degree == 0 {
-                    scratch.set(ready, child as u64);
-                    ready += 1;
-                }
-            }
-        }
-        if visited != feature_count {
-            return Err(invalid("cycle in structural Parent relationships"));
-        }
-        Ok(())
     }
+    if visited != feature_count {
+        return Err(invalid("cycle in structural Parent relationships"));
+    }
+    Ok(())
 }
 
 fn temporary(directory: Option<&Path>) -> io::Result<std::fs::File> {
     directory.map_or_else(tempfile::tempfile, tempfile::tempfile_in)
 }
 
-enum Scratch {
+pub(crate) enum Scratch {
     Resident(Vec<u8>),
     Paged(MmapMut),
 }
 
 impl Scratch {
-    fn new(
-        feature_count: usize,
+    pub(crate) fn new(
+        words: usize,
         resident_budget: usize,
         directory: Option<&Path>,
     ) -> Result<Self, Error> {
-        let bytes = feature_count
-            .checked_mul(16)
-            .ok_or_else(|| invalid("graph validation exceeds address space"))?;
+        let bytes = words
+            .checked_mul(8)
+            .ok_or_else(|| invalid("validation scratch exceeds address space"))?;
         if bytes <= resident_budget {
             return Ok(Self::Resident(vec![0; bytes]));
         }
@@ -152,7 +156,7 @@ impl Scratch {
         Ok(Self::Paged(mapping))
     }
 
-    fn get(&self, index: usize) -> u64 {
+    pub(crate) fn get(&self, index: usize) -> u64 {
         let bytes: &[u8] = match self {
             Self::Resident(bytes) => bytes,
             Self::Paged(bytes) => bytes,
@@ -160,7 +164,7 @@ impl Scratch {
         u64::from_le_bytes(bytes.as_chunks::<8>().0[index])
     }
 
-    fn set(&mut self, index: usize, value: u64) {
+    pub(crate) fn set(&mut self, index: usize, value: u64) {
         let bytes: &mut [u8] = match self {
             Self::Resident(bytes) => bytes,
             Self::Paged(bytes) => bytes,

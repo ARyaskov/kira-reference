@@ -521,7 +521,13 @@ impl ReferenceDb {
     }
 
     fn lookup_sort_key(&self, index: usize) -> Result<(u64, &str, &str, FeatureId), Error> {
-        let [tag, key, value] = row::<3>(self.section(LOOKUP), index)?;
+        self.decoded_lookup_key(row::<3>(self.section(LOOKUP), index)?)
+    }
+
+    fn decoded_lookup_key(
+        &self,
+        [tag, key, value]: [u64; 3],
+    ) -> Result<(u64, &str, &str, FeatureId), Error> {
         let category = tag >> 62;
         let id = tag & ((1 << 62) - 1);
         let [key, key_len] = unpack(key);

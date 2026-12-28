@@ -62,3 +62,109 @@ fn disk_backed_graph_rejects_cycles_without_publishing() {
     assert!(!path.exists());
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn semantic_verification_spills_without_changing_results() {
+    use std::{fmt::Write, process::Command};
+
+    let temp = tempfile::tempdir().unwrap();
+    let reference = temp.path().join("reference.kref");
+    let mut annotation = String::from("x\ts\tgene\t1\t1024\t.\t+\t.\tID=g\n");
+    for i in (1..1024).rev() {
+        writeln!(
+            annotation,
+            "x\ts\texon\t{i}\t{i}\t.\t+\t.\tParent=g,g;tag=a,a"
+        )
+        .unwrap();
+    }
+    let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    builder
+        .add_annotation(annotation.as_bytes(), Format::Gff3)
+        .unwrap();
+    builder.finish(&reference).unwrap();
+    let db = ReferenceDb::open(&reference).unwrap();
+    db.verify_with_budget(VerificationLevel::Semantic, 128, Some(temp.path()))
+        .unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_kira-reference"))
+        .args(["--memory-limit", "4096", "verify", "--level", "semantic"])
+        .arg("--tmp-dir")
+        .arg(temp.path())
+        .arg(&reference)
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{:?}", result.stderr);
+    assert_eq!(result.stdout, b"ok\n");
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn seekable_plain_gtf_and_gzip_produce_identical_generations() {
+    use std::{fs, io::Write, process::Command};
+
+    let temp = tempfile::tempdir().unwrap();
+    let input = "x\ts\texon\t1\t2\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\nx\ts\texon\t5\t7\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n";
+    let plain = temp.path().join("source.gtf");
+    let gzip = temp.path().join("source.gtf.gz");
+    fs::write(&plain, input).unwrap();
+    let mut encoder = flate2::write::GzEncoder::new(
+        fs::File::create(&gzip).unwrap(),
+        flate2::Compression::fast(),
+    );
+    encoder.write_all(input.as_bytes()).unwrap();
+    encoder.finish().unwrap();
+
+    let build = |source: &std::path::Path, name: &str| {
+        let output = temp.path().join(name);
+        let run = Command::new(env!("CARGO_BIN_EXE_kira-reference"))
+            .arg("build")
+            .arg("--annotation")
+            .arg(source)
+            .arg("--out")
+            .arg(&output)
+            .output()
+            .unwrap();
+        assert!(run.status.success(), "{:?}", run.stderr);
+        fs::read(output).unwrap()
+    };
+    assert_eq!(build(&plain, "plain.kref"), build(&gzip, "gzip.kref"));
+}
+
+#[test]
+fn seekable_gtf_rejects_changed_input_between_passes() {
+    use std::io::{self, BufRead, Cursor, Read, Seek, SeekFrom};
+
+    struct ChangingInput(Cursor<Vec<u8>>);
+    impl Read for ChangingInput {
+        fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+            self.0.read(output)
+        }
+    }
+    impl BufRead for ChangingInput {
+        fn fill_buf(&mut self) -> io::Result<&[u8]> {
+            self.0.fill_buf()
+        }
+        fn consume(&mut self, len: usize) {
+            self.0.consume(len);
+        }
+    }
+    impl Seek for ChangingInput {
+        fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
+            if position == SeekFrom::Start(0) {
+                let index = self.0.get_ref().iter().position(|&c| c == b's').unwrap();
+                self.0.get_mut()[index] = b'z';
+            }
+            self.0.seek(position)
+        }
+    }
+
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("never.kref");
+    let source = b"x\ts\ttranscript\t1\t2\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n";
+    let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    let error = builder
+        .add_seekable_gtf(ChangingInput(Cursor::new(source.to_vec())))
+        .unwrap_err();
+    assert!(error.to_string().contains("changed between"));
+    assert!(builder.finish(&path).is_err());
+    assert!(!path.exists());
+}

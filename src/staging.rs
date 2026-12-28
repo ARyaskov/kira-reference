@@ -201,6 +201,19 @@ impl<const N: usize> Sorter<N> {
         }
         Ok(())
     }
+    pub fn consume_sorted<K: Ord>(
+        mut self,
+        key: impl Fn(&[u64; N]) -> K,
+        emit: impl FnMut([u64; N]) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        self.prepare(&key)?;
+        if self.runs.is_empty() {
+            self.rows.into_iter().try_for_each(emit)
+        } else {
+            merge(self.runs, key, emit)
+        }
+    }
+
     pub fn write<K: Ord>(
         &mut self,
         out: &mut impl Write,

@@ -13,7 +13,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsStr,
     fs::File,
-    io::{self, BufRead, BufReader, BufWriter, Write},
+    io::{self, BufRead, BufReader, BufWriter, Read, Seek, Write},
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -58,6 +58,24 @@ fn annotation_input(
 ) -> Result<(Box<dyn BufRead>, Format), Error> {
     let format = format_for(path, format)?;
     Ok((input::open(path)?.0, format))
+}
+
+fn add_annotation_file(
+    builder: &mut ReferenceBuilder,
+    path: &Path,
+    format: Option<InputFormat>,
+) -> Result<(), Error> {
+    let format = format_for(path, format)?;
+    if format == Format::Gtf && path != Path::new("-") && path.metadata()?.is_file() {
+        let mut file = File::open(path)?;
+        let mut signature = Vec::with_capacity(2);
+        (&mut file).take(2).read_to_end(&mut signature)?;
+        if signature != [0x1f, 0x8b] {
+            file.rewind()?;
+            return builder.add_seekable_gtf(BufReader::with_capacity(64 * 1024, file));
+        }
+    }
+    builder.add_annotation(input::open(path)?.0, format)
 }
 
 fn parse_region(region: &str) -> Result<(&str, Interval), Error> {
@@ -131,8 +149,7 @@ fn build(command: &Build, memory_limit: usize) -> Result<(), Error> {
     set_contig_genetic_codes(&mut builder, &command.contig_genetic_code)?;
     builder.set_threads(command.threads as usize);
     for path in &command.annotation {
-        let result = annotation_input(path, command.input_format)
-            .and_then(|(reader, format)| builder.add_annotation(reader, format));
+        let result = add_annotation_file(&mut builder, path, command.input_format);
         result.map_err(|cause| error(format!("{}: {cause}", path.display())))?;
     }
     for path in &command.fasta {
@@ -234,14 +251,19 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             database,
             fasta,
             level,
+            tmp_dir,
         } => {
             let db = open(&database)?;
             use kira_reference::VerificationLevel;
-            db.verify_with_level(match level {
-                VerifyLevel::Checksum => VerificationLevel::Checksum,
-                VerifyLevel::Structural => VerificationLevel::Structural,
-                VerifyLevel::Semantic => VerificationLevel::Semantic,
-            })?;
+            db.verify_with_budget(
+                match level {
+                    VerifyLevel::Checksum => VerificationLevel::Checksum,
+                    VerifyLevel::Structural => VerificationLevel::Structural,
+                    VerifyLevel::Semantic => VerificationLevel::Semantic,
+                },
+                cli.memory_limit / 16,
+                tmp_dir.as_deref(),
+            )?;
             if let Some(path) = fasta {
                 db.verify_fasta(input::open(path)?.0)?;
             }

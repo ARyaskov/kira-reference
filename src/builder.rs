@@ -192,16 +192,28 @@ impl ReferenceBuilder {
         self.threads = threads.max(1);
     }
 
-    fn charge(&mut self, bytes: usize) -> Result<(), Error> {
-        self.annotation_cost = self.annotation_cost.saturating_add(bytes);
-        let metadata = self
-            .pool
+    fn estimated_metadata(&self) -> usize {
+        self.pool
             .bytes
             .len()
+            .saturating_add(self.metadata_pool.bytes.len())
             .saturating_mul(2)
             .saturating_add(self.pool.offsets.len().saturating_mul(64))
+            .saturating_add(self.metadata_pool.offsets.len().saturating_mul(64))
             .saturating_add(self.inferred.len().saturating_mul(224))
-            .saturating_add(self.names.len().saturating_mul(96));
+            .saturating_add(self.names.len().saturating_mul(96))
+            .saturating_add(self.previous_ids.len().saturating_mul(48))
+    }
+
+    fn locus_budget(&self) -> usize {
+        (self.options.memory_limit / 2)
+            .saturating_sub(self.estimated_metadata())
+            .saturating_sub(self.annotation_cost)
+    }
+
+    fn charge(&mut self, bytes: usize) -> Result<(), Error> {
+        self.annotation_cost = self.annotation_cost.saturating_add(bytes);
+        let metadata = self.estimated_metadata();
         if self.annotation_cost.saturating_add(metadata) > self.options.memory_limit / 2 {
             return Err(invalid(format!(
                 "annotation dictionaries and metadata exceed the resident half of the {}-byte staging budget ({} charged bytes plus {metadata} estimated metadata bytes)",
@@ -254,6 +266,32 @@ impl ReferenceBuilder {
         result
     }
 
+    /// Add a seekable, uncompressed GTF input without copying its bytes to disk.
+    /// The two passes must observe the same source bytes before the builder can finish.
+    pub fn add_seekable_gtf(&mut self, mut input: impl BufRead + Seek) -> Result<(), Error> {
+        if self.scope == IdScope::Shared {
+            return self.add_annotation(input, Format::Gtf);
+        }
+        let result = (|| {
+            let start = input.stream_position()?;
+            let mut probe = Source::reader(&mut input);
+            let loci = crate::loci::Loci::scan(&mut probe, self.locus_budget())?;
+            let original = probe.into_inner().finish("Gtf");
+            input.seek(SeekFrom::Start(start))?;
+            let mut reader = Source::reader(input);
+            self.record_loci(&loci);
+            self.read_annotation(&mut reader, Format::Gtf, Some(&loci))?;
+            let identity = reader.into_inner().finish("Gtf");
+            if original != identity {
+                return Err(invalid("GTF input changed between locus and record passes"));
+            }
+            self.sources.push(identity);
+            Ok(())
+        })();
+        self.failed |= result.is_err();
+        result
+    }
+
     fn read_gtf(&mut self, mut source: impl BufRead) -> Result<(), Error> {
         use std::io::BufReader;
         let mut snapshot = match &self.options.temp_dir {
@@ -262,13 +300,16 @@ impl ReferenceBuilder {
         };
         std::io::copy(&mut source, &mut snapshot)?;
         snapshot.rewind()?;
-        let loci =
-            crate::loci::Loci::scan(BufReader::new(&mut snapshot), self.options.memory_limit / 2)?;
+        let loci = crate::loci::Loci::scan(BufReader::new(&mut snapshot), self.locus_budget())?;
+        self.record_loci(&loci);
+        snapshot.rewind()?;
+        self.read_annotation(BufReader::new(snapshot), Format::Gtf, Some(&loci))
+    }
+
+    fn record_loci(&mut self, loci: &crate::loci::Loci) {
         let (labels, loci_count) = loci.split_counts();
         self.transformations.split_gene_labels += labels;
         self.transformations.split_loci += loci_count;
-        snapshot.rewind()?;
-        self.read_annotation(BufReader::new(snapshot), Format::Gtf, Some(&loci))
     }
 
     fn read_annotation(

@@ -49,6 +49,9 @@ pub(super) enum Command {
         database: Database,
         #[arg(long)]
         fasta: Option<PathBuf>,
+        /// Directory for temporary verification runs and graph scratch.
+        #[arg(long)]
+        tmp_dir: Option<PathBuf>,
     },
     /// Parse annotations and validate their structural relationships.
     Validate(Validate),
