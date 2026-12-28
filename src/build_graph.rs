@@ -142,8 +142,10 @@ impl Scratch {
         if bytes <= resident_budget {
             return Ok(Self::Resident(vec![0; bytes]));
         }
-        let file = temporary(directory)?;
-        file.set_len(bytes as u64)?;
+        let mut file = temporary(directory)?;
+        // Allocate backing blocks with ordinary writes so exhaustion becomes
+        // an I/O error here rather than a fault when updating the mapping.
+        allocate_scratch(&mut file, bytes)?;
         // SAFETY: this private file has no other writer or reader. The map
         // retains the backing after the private file handle is closed.
         let mapping = unsafe { MmapOptions::new().len(bytes).map_mut(&file)? };
@@ -164,5 +166,26 @@ impl Scratch {
             Self::Paged(bytes) => bytes,
         };
         bytes.as_chunks_mut::<8>().0[index] = value.to_le_bytes();
+    }
+}
+
+fn allocate_scratch(mut output: impl Write, mut bytes: usize) -> io::Result<()> {
+    let zeros = [0; 64 * 1024];
+    while bytes != 0 {
+        let chunk = bytes.min(zeros.len());
+        output.write_all(&zeros[..chunk])?;
+        bytes -= chunk;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn scratch_allocation_fails_before_mapping_on_short_storage() {
+        let mut storage = vec![1; 65537];
+        assert!(super::allocate_scratch(&mut storage[..], 65538).is_err());
+        assert!(storage.iter().all(|&byte| byte == 0));
+        super::allocate_scratch(&mut storage[..], 65537).unwrap();
     }
 }

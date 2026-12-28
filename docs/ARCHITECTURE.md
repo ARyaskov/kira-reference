@@ -3,8 +3,9 @@
 The parser emits records and annotations of source text. The builder interns
 strings and resolves structural references after all records are available.
 The builder spools sequence bytes, spills feature and attribute rows, and
-merges sorted coordinate and lookup runs under a staging budget. Dictionaries
-and graph resolution still need resident memory.
+merges sorted coordinate and lookup runs under a staging budget. GTF input uses
+a temporary snapshot for locus inference. Dictionaries
+and inferred identifiers still need resident memory.
 The publication step writes a new database in the destination directory and
 makes it visible after writing the checksummed directory.
 
@@ -36,5 +37,6 @@ The builder stages unresolved parent claims as fixed-width rows and resolves
 them against the identifier dictionary. It externally sorts and deduplicates
 both directions of the graph before checking for cycles. The cycle check
 can page its indegree and worklist arrays from a private temporary file.
+The builder writes the backing storage before mapping to detect short writes.
 The string pool, identifier lookup, GTF inference state and strict source
 identifier sets remain resident.
