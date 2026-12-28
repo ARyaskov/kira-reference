@@ -392,3 +392,49 @@ fn dictionary_modes_distinguish_subsets_order_aliases_and_m5() {
     );
     assert!(!check("sequence", &different).status.success());
 }
+
+#[test]
+fn gtf_roundtrip_preserves_each_shared_exon_parent() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    let gff = concat!(
+        "##gff-version 3\n",
+        "chr1\ts\tgene\t1\t10\t.\t+\t.\tID=g\n",
+        "chr1\ts\tmRNA\t1\t10\t.\t+\t.\tID=a;Parent=g;transcript_id=one\n",
+        "chr1\ts\tmRNA\t2\t10\t.\t+\t.\tID=b;Parent=g;transcript_id=two\n",
+        "chr1\ts\texon\t3\t6\t.\t+\t.\tParent=a,b;gene_id=g;transcript_id=one;tag=X;tag=Y\n",
+    );
+    fs::write(path.join("shared.gff3"), gff).unwrap();
+    stdout(path, &["create", "shared.gff3", "--out", "shared.kref"]);
+    let gtf = stdout(path, &["features", "shared.kref", "--format", "gtf"]);
+    fs::write(path.join("shared.gtf"), gtf).unwrap();
+    stdout(path, &["create", "shared.gtf", "--out", "roundtrip.kref"]);
+    for tx in ["one", "two"] {
+        let children = stdout(
+            path,
+            &["children", "roundtrip.kref", "--id", tx, "--format", "gtf"],
+        );
+        assert_eq!(
+            children,
+            format!(
+                "chr1\ts\texon\t3\t6\t.\t+\t.\tgene_id \"g\"; transcript_id \"{tx}\"; tag \"X\"; tag \"Y\";\n"
+            )
+        );
+    }
+    fs::write(
+        path.join("bad.gff3"),
+        gff.replace(
+            "gene_id=g;transcript_id=one",
+            "gene_id=g;transcript_id=wrong",
+        ),
+    )
+    .unwrap();
+    stdout(path, &["create", "bad.gff3", "--out", "bad.kref"]);
+    let result = run(
+        path,
+        &["features", "bad.kref", "--type", "exon", "--format", "gtf"],
+    );
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("disagree with its parent graph"));
+}

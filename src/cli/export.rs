@@ -42,7 +42,7 @@ fn write_feature(
     match format {
         OutputFormat::Gff3 => feature.to_owned()?.write_gff3(output)?,
         OutputFormat::Bed12 => formats::write_bed12(&feature.to_owned()?, output)?,
-        OutputFormat::Gtf => formats::write_gtf(&feature.to_owned()?, output)?,
+        OutputFormat::Gtf => unreachable!("GTF export is handled with the full parent graph"),
         OutputFormat::Bed => writeln!(
             output,
             "{}\t{}\t{}",
@@ -165,6 +165,9 @@ impl<'a> ExportRows<'a> {
     }
 
     fn write(&mut self, record: FeatureRef<'_>) -> Result<(), Error> {
+        if matches!(self.format, OutputFormat::Gtf) {
+            return formats::write_gtf_from_reference(self.db, record, &mut *self.output);
+        }
         let Some(emitted) = self.emitted.as_mut() else {
             return write_feature(self.output, record, self.format, &mut self.json_buffer);
         };

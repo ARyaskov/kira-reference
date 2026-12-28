@@ -388,8 +388,150 @@ pub fn write_bed12(feature: &Feature, mut output: impl Write) -> Result<(), Erro
     Ok(())
 }
 
+fn gtf_identifier<'a>(row: FeatureRef<'a>, key: &'a str) -> Result<Option<&'a str>, Error> {
+    let mut values = row.values(key);
+    let Some(first) = values.next().transpose()? else {
+        return Ok(None);
+    };
+    if first.is_empty() {
+        return Err(invalid(format!("empty {key} on feature {}", row.id.0)));
+    }
+    for other in values {
+        if other? != first {
+            return Err(invalid(format!(
+                "conflicting {key} on feature {}",
+                row.id.0
+            )));
+        }
+    }
+    Ok(Some(first))
+}
+
+fn gtf_owner_id<'a>(row: FeatureRef<'a>, key: &'a str) -> Result<&'a str, Error> {
+    gtf_identifier(row, key)?
+        .or(gtf_identifier(row, "ID")?)
+        .ok_or_else(|| invalid(format!("missing {key} and ID on feature {}", row.id.0)))
+}
+
+fn gtf_gene_for_transcript<'a>(
+    db: &'a ReferenceDb,
+    transcript: FeatureRef<'a>,
+) -> Result<&'a str, Error> {
+    let mut parents = db.parents(transcript.id)?;
+    let first = parents.next().transpose()?.ok_or_else(|| {
+        invalid(format!(
+            "transcript {} requires a gene parent for GTF export",
+            transcript.id.0
+        ))
+    })?;
+    let gene = db.feature(first)?;
+    if !crate::is_gene(gene.kind) || parents.next().transpose()?.is_some() {
+        return Err(invalid(format!(
+            "transcript {} requires exactly one gene parent for GTF export",
+            transcript.id.0
+        )));
+    }
+    let gene_id = gtf_owner_id(gene, "gene_id")?;
+    if gtf_identifier(transcript, "gene_id")?.is_some_and(|given| given != gene_id) {
+        return Err(invalid(format!(
+            "transcript {} gene_id disagrees with its gene parent",
+            transcript.id.0
+        )));
+    }
+    Ok(gene_id)
+}
+
+/// Project the structural parent graph to GTF groups.
+/// A feature shared by several transcripts yields one row per transcript.
+pub fn write_gtf_from_reference(
+    db: &ReferenceDb,
+    row: FeatureRef<'_>,
+    mut output: impl Write,
+) -> Result<(), Error> {
+    let mut pairs = BTreeSet::new();
+    if crate::is_gene(row.kind) {
+        if db.parents(row.id)?.next().transpose()?.is_some() {
+            return Err(invalid("GTF gene rows cannot represent structural parents"));
+        }
+        if gtf_identifier(row, "transcript_id")?.is_some() {
+            return Err(invalid("GTF gene row cannot carry a transcript_id"));
+        }
+        pairs.insert((gtf_owner_id(row, "gene_id")?, None));
+    } else if crate::is_transcript(row.kind) {
+        pairs.insert((
+            gtf_gene_for_transcript(db, row)?,
+            Some(gtf_owner_id(row, "transcript_id")?),
+        ));
+    } else {
+        let mut transcript_owners = BTreeMap::new();
+        for parent in db.parents(row.id)? {
+            let transcript = db.feature(parent?)?;
+            if !crate::is_transcript(transcript.kind) {
+                return Err(invalid(format!(
+                    "feature {} has a parent that cannot be represented as a GTF transcript",
+                    row.id.0
+                )));
+            }
+            let tx = gtf_owner_id(transcript, "transcript_id")?;
+            let gene = gtf_gene_for_transcript(db, transcript)?;
+            if transcript_owners.insert(tx, transcript.id).is_some() {
+                return Err(invalid(format!(
+                    "feature {} has multiple parent records with transcript_id {tx}",
+                    row.id.0
+                )));
+            }
+            pairs.insert((gene, Some(tx)));
+        }
+        if pairs.is_empty() {
+            return Err(invalid(format!(
+                "feature {} requires a transcript parent for GTF export",
+                row.id.0
+            )));
+        }
+        let given_gene = gtf_identifier(row, "gene_id")?;
+        let given_tx = gtf_identifier(row, "transcript_id")?;
+        if !pairs.iter().any(|&(gene, tx)| {
+            given_gene.is_none_or(|given| given == gene)
+                && given_tx.is_none_or(|given| Some(given) == tx)
+        }) {
+            return Err(invalid(format!(
+                "feature {} group attributes disagree with its parent graph",
+                row.id.0
+            )));
+        }
+    }
+
+    let mut feature = row.to_owned()?;
+    // Preserve non-group attributes and their ordering, including repeated values.
+    feature.attributes.retain(|attr| {
+        !matches!(
+            attr.key.as_str(),
+            "ID" | "Parent" | "gene_id" | "transcript_id"
+        )
+    });
+    if crate::is_gene(row.kind) {
+        feature.kind = "gene".into();
+    }
+    feature.attributes.insert(0, single("gene_id", ""));
+    let has_tx = pairs.iter().any(|(_, tx)| tx.is_some());
+    if has_tx {
+        feature.attributes.insert(1, single("transcript_id", ""));
+    }
+    for (gene, tx) in pairs {
+        feature.attributes[0].values[0] = gene.into();
+        if let Some(tx) = tx {
+            feature.attributes[1].values[0] = tx.into();
+        }
+        write_gtf(&feature, &mut output)?;
+    }
+    Ok(())
+}
+
 /// Write one GTF record with existing GTF identifiers and attributes.
 pub fn write_gtf(feature: &Feature, mut output: impl Write) -> Result<(), Error> {
+    if feature.values("Parent").nth(1).is_some() {
+        return Err(invalid("multiple GTF parents require graph-aware export"));
+    }
     if feature.interval.is_empty() || feature.strand == Strand::Unknown {
         return Err(invalid(
             "feature interval or strand cannot be represented in GTF",
