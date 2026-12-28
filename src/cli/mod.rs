@@ -296,6 +296,13 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         }
     };
     use kira_reference::ReferenceScope;
+    let open_view = |view: &View, scope| {
+        if matches!(view.format, OutputFormat::Gff3 | OutputFormat::Gtf) || view.with_parents {
+            open(&view.database)
+        } else {
+            open_subset(&view.database, scope)
+        }
+    };
     match cli.command {
         Command::Build(command) => build(&command, cli.memory_limit)?,
         Command::Create(command) => build(
@@ -364,7 +371,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             query,
             version_insensitive,
         } => {
-            let db = open(&query.view.database)?;
+            let db = open_view(&query.view, ReferenceScope::Identifier)?;
             if version_insensitive {
                 let ids = db.lookup_versionless(&query.id)?;
                 emit_view(output, &db, ids.into_iter().map(Ok), &query.view)?;
@@ -373,7 +380,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             }
         }
         Command::Aliases(command) => {
-            let db = open(&command.view.database)?;
+            let db = open_view(&command.view, ReferenceScope::Identifier)?;
             emit_view(
                 output,
                 &db,
@@ -382,7 +389,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             )?;
         }
         Command::Region(command) => {
-            let db = open(&command.view.database)?;
+            let db = open_view(&command.view, ReferenceScope::Interval)?;
             let (contig, interval, tail) = query_spans(&db, &command.region)?;
             let rows = db.region(contig, interval)?;
             if let Some(tail) = tail {
@@ -397,7 +404,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             }
         }
         Command::RegionBlocks(command) => {
-            let db = open(&command.view.database)?;
+            let db = open_view(&command.view, ReferenceScope::Interval)?;
             let (contig, interval, tail) = query_spans(&db, &command.region)?;
             let rows = db.region_blocks(contig, interval)?;
             if let Some(tail) = tail {
@@ -417,7 +424,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             distance,
             distance_policy,
         } => {
-            let db = open(&query.view.database)?;
+            let db = open_view(&query.view, ReferenceScope::Interval)?;
             let (contig, interval, tail) = if circular {
                 query_spans(&db, &query.region)?
             } else {
@@ -462,30 +469,34 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         }
         Command::Parents(command) => relationship(
             output,
-            &open(&command.view.database)?,
+            &open_view(&command.view, ReferenceScope::Graph)?,
             &command,
             true,
             false,
         )?,
         Command::Children(command) => relationship(
             output,
-            &open(&command.view.database)?,
+            &open_view(&command.view, ReferenceScope::Graph)?,
             &command,
             false,
             false,
         )?,
-        Command::Ancestors(command) => {
-            relationship(output, &open(&command.view.database)?, &command, true, true)?
-        }
+        Command::Ancestors(command) => relationship(
+            output,
+            &open_view(&command.view, ReferenceScope::Graph)?,
+            &command,
+            true,
+            true,
+        )?,
         Command::Descendants(command) => relationship(
             output,
-            &open(&command.view.database)?,
+            &open_view(&command.view, ReferenceScope::Graph)?,
             &command,
             false,
             true,
         )?,
         Command::Features(view) => {
-            let db = open(&view.database)?;
+            let db = open_view(&view, ReferenceScope::Identifier)?;
             if let Some(kind) = &view.kind {
                 emit_view(output, &db, db.lookup(Lookup::Type(kind))?, &view)?;
             } else {
@@ -493,7 +504,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             }
         }
         Command::Genes(view) => {
-            let db = open(&view.database)?;
+            let db = open_view(&view, ReferenceScope::Identifier)?;
             emit_view(
                 output,
                 &db,
@@ -502,7 +513,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             )?;
         }
         Command::Transcripts(view) => {
-            let db = open(&view.database)?;
+            let db = open_view(&view, ReferenceScope::Identifier)?;
             emit_view(
                 output,
                 &db,
@@ -788,20 +799,23 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             }
         }
         Command::TranscriptSequence(command) => {
-            let db = open(&command.database)?;
+            let db = open_subset(&command.database, ReferenceScope::Translation)?;
             let id = single_transcript_id(&db, &command.id)?;
             let sequence = transcripts::transcript_sequence(&db, id)?;
             write_transcript_fasta(output, &command.id, &sequence)?;
         }
         Command::Cds(command) => {
-            let db = open(&command.transcript.database)?;
+            let db = open_subset(&command.transcript.database, ReferenceScope::Translation)?;
             let id = single_transcript_id(&db, &command.transcript.id)?;
             let coding = transcripts::coding_sequence_for(&db, id, command.cds_id.as_deref())?;
             let label = command.cds_id.as_deref().unwrap_or(&command.transcript.id);
             write_transcript_fasta(output, label, &coding.bases)?;
         }
         Command::Translate(command) => {
-            let db = open(&command.coding.transcript.database)?;
+            let db = open_subset(
+                &command.coding.transcript.database,
+                ReferenceScope::Translation,
+            )?;
             let id = single_transcript_id(&db, &command.coding.transcript.id)?;
             let coding =
                 transcripts::coding_sequence_for(&db, id, command.coding.cds_id.as_deref())?;
@@ -878,7 +892,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             }
         }
         Command::Project(command) => {
-            let db = open(&command.database)?;
+            let db = open_subset(&command.database, ReferenceScope::Translation)?;
             let interval = Interval::new(command.start, command.end)?;
             let transcript = single_transcript_id(&db, &command.id)?;
             let projection = TranscriptProjection::from_reference(&db, transcript)?;

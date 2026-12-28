@@ -90,21 +90,35 @@ pub struct ReferenceHeader {
     pub contig_count: u64,
 }
 
-/// Select the tables required by a command that does not query annotations.
+/// Select the tables required by one operation. Other operations fail on unavailable tables.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReferenceScope {
     Identity,
     Dictionary,
     Sequence,
+    /// Feature rows and identifier, alias and type lookups.
+    Identifier,
+    /// Feature rows, interval queries and nearest neighbors.
+    Interval,
+    /// Identifier queries and parent/child traversal.
+    Graph,
+    /// Graph traversal with spliced sequence access.
+    Translation,
 }
 
 impl ReferenceScope {
     fn includes(self, index: usize, metadata_strings: bool) -> bool {
+        let lookup = matches!(self, Self::Identifier | Self::Graph | Self::Translation);
+        let annotation = lookup || self == Self::Interval;
         match index {
-            STRINGS => !metadata_strings,
+            STRINGS => annotation || !metadata_strings,
+            FEATURES | ATTRIBUTES => annotation,
+            LOOKUP => lookup,
+            COORDINATES | INTERVAL_MAXIMA => self == Self::Interval,
+            GRAPH => matches!(self, Self::Graph | Self::Translation),
             METADATA => true,
             CONTIGS => self != Self::Identity,
-            SEQUENCE_CHECKSUMS => self == Self::Sequence,
+            SEQUENCE_CHECKSUMS => matches!(self, Self::Sequence | Self::Translation),
             _ => false,
         }
     }
@@ -248,7 +262,7 @@ impl ReferenceDb {
 
     /// Open only the metadata and tables needed by the selected operation.
     /// Large tables are verified on disk and backed by a private snapshot.
-    /// Use a complete reader for annotation queries and full verification.
+    /// Use a complete reader for mixed queries and full verification.
     pub fn open_subset(
         path: impl AsRef<Path>,
         byte_limit: usize,
@@ -454,12 +468,19 @@ impl ReferenceDb {
         self.metadata_string(offset, len)
     }
 
-    fn require_annotation(&self) -> Result<(), Error> {
-        if matches!(self.bytes, Bytes::Buffered { scope: Some(_), .. }) {
-            return Err(invalid(
-                "annotation tables are unavailable in a subset reader",
-            ));
+    fn require_table(&self, index: usize) -> Result<(), Error> {
+        if let Bytes::Buffered { sections, .. } = &self.bytes
+            && matches!(sections[index], TableBytes::Skipped)
+        {
+            return Err(invalid(format!(
+                "KREF section {index} is unavailable in this subset reader"
+            )));
         }
+        Ok(())
+    }
+
+    fn require_annotation(&self) -> Result<(), Error> {
+        self.require_table(FEATURES)?;
         if !self.header.has_annotation {
             return Err(invalid("reference has no annotation section"));
         }
@@ -536,6 +557,7 @@ impl ReferenceDb {
     }
 
     fn lookup_count(&self) -> Result<usize, Error> {
+        self.require_table(LOOKUP)?;
         table_len::<3>(self.section(LOOKUP))
     }
 
@@ -658,6 +680,7 @@ impl ReferenceDb {
         contig: &str,
         interval: Interval,
     ) -> Result<std::ops::Range<usize>, Error> {
+        self.require_table(COORDINATES)?;
         self.require_annotation()?;
         if interval.is_empty() {
             return Ok(0..0);
@@ -826,6 +849,7 @@ impl ReferenceDb {
         let distance = |position: Interval, gap: u64| {
             gap + u64::from(policy == DistancePolicy::Bedtools && !position.overlaps(interval))
         };
+        self.require_table(COORDINATES)?;
         self.require_annotation()?;
         if interval.is_empty() {
             return Err(invalid("nearest query requires a nonempty interval"));
@@ -900,6 +924,7 @@ impl ReferenceDb {
         direction: u64,
         feature: FeatureId,
     ) -> Result<std::ops::Range<usize>, Error> {
+        self.require_table(GRAPH)?;
         self.require_annotation()?;
         if feature.0 >= self.header.feature_count {
             return Err(invalid("unknown feature row"));
@@ -1024,17 +1049,7 @@ impl ReferenceDb {
     }
 
     fn sequence_contig(&self, contig: &str) -> Result<(u64, u64), Error> {
-        if matches!(
-            self.bytes,
-            Bytes::Buffered {
-                scope: Some(ReferenceScope::Identity | ReferenceScope::Dictionary),
-                ..
-            }
-        ) {
-            return Err(invalid(
-                "sequence tables are unavailable in this subset reader",
-            ));
-        }
+        self.require_table(SEQUENCE_CHECKSUMS)?;
         if !self.header.has_sequence {
             return Err(invalid("reference has no sequence section"));
         }

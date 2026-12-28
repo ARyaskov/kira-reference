@@ -55,3 +55,13 @@ FASTA reads stream fragments independently of line length. FAI construction
 still requires consistent wrapping within each sequence and records its raw
 line width, including LF or CRLF. An unwrapped chromosome and a final line
 without a terminator are supported. FASTA header lengths remain bounded.
+
+### Scoped query verification
+
+Buffered single-operation readers verify the checksums of the sections they
+consume. Identifier queries skip coordinate and graph indexes. Interval
+queries skip identifier and graph indexes. Graph queries add relationships
+to identifier access, and translation also checks the sequence blocks read.
+A request for an unavailable index returns an error. Mixed queries and
+annotation conversions use complete readers. Run `verify --level semantic`
+to check the entire reference, including sections skipped by a single query.

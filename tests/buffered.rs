@@ -333,3 +333,56 @@ fn splicing_batches_masked_reverse_exons_across_blocks() {
         b"GTaAGcT"
     );
 }
+
+#[test]
+fn query_scopes_verify_required_tables_and_reject_unavailable_operations() {
+    use kira_reference::ReferenceScope::*;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("scope.kref");
+    let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    builder
+        .add_annotation(
+            Cursor::new(concat!(
+                "c\ts\tgene\t1\t4\t.\t+\t.\tID=g\n",
+                "c\ts\tmRNA\t1\t4\t.\t+\t.\tID=t;Parent=g\n",
+            )),
+            Format::Gff3,
+        )
+        .unwrap();
+    builder.add_fasta(Cursor::new(b">c\nACGT\n")).unwrap();
+    builder.finish(&path).unwrap();
+    let subset = |scope| ReferenceDb::open_subset(&path, 0, scope);
+    let span = kira_reference::Interval::new(0, 3).unwrap();
+    let db = subset(Identifier).unwrap();
+    let id = db.lookup(Lookup::Id("t")).unwrap().next().unwrap().unwrap();
+    assert!(db.parents(id).is_err());
+    assert!(db.region("c", span).is_err());
+    assert!(db.verify().is_err());
+    assert!(subset(Interval).unwrap().lookup(Lookup::Id("t")).is_err());
+    assert!(subset(Graph).unwrap().sequence_len("c").is_err());
+    assert_eq!(subset(Translation).unwrap().sequence_len("c").unwrap(), 4);
+
+    let original = fs::read(&path).unwrap();
+    for (section, required, skipped, command, args) in [
+        (3, Identifier, Interval, "region", ["--region", "c:1-3"]),
+        (4, Interval, Graph, "parents", ["--id", "t"]),
+        (5, Graph, Identifier, "get", ["--id", "t"]),
+    ] {
+        let mut bytes = original.clone();
+        let offset = 32 + section * 24;
+        let start = u64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap()) as usize;
+        bytes[start] ^= 1;
+        fs::write(&path, bytes).unwrap();
+        assert!(subset(required).is_err());
+        assert!(subset(skipped).is_ok());
+        assert!(ReferenceDb::open_auto(&path, 0).is_err());
+        let result = Command::new(env!("CARGO_BIN_EXE_kira-reference"))
+            .arg(command)
+            .arg(&path)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{:?}", result.stderr);
+        assert!(!result.stdout.is_empty());
+    }
+}
