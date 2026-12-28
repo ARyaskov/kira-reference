@@ -165,3 +165,42 @@ fn subset_commands_skip_annotation_and_complete_open_pages_large_tables() {
     assert!(check.status.success(), "{:?}", check.stderr);
     assert!(!run("verify", &[]).status.success());
 }
+
+#[test]
+fn cached_and_batched_reads_preserve_request_order_at_block_boundaries() {
+    use kira_reference::ReferenceScope;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("batch.kref");
+    let mut fasta = b">a\n".to_vec();
+    fasta.extend(std::iter::repeat_n(b'A', 65_535));
+    fasta.extend_from_slice(b"cG\n>b\nTa\n");
+    let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    builder.add_fasta(fasta.as_slice()).unwrap();
+    builder.finish(&path).unwrap();
+
+    let span = |start, end| Interval::new(start, end).unwrap();
+    let requests = [
+        ("b", span(0, 2)),
+        ("a", span(65_535, 65_537)),
+        ("a", span(0, 0)),
+        ("a", span(65_534, 65_536)),
+        ("b", span(1, 2)),
+    ];
+    let expected = b"TacGAca";
+    let buffered = ReferenceDb::open_subset(&path, 4096, ReferenceScope::Sequence).unwrap();
+    let cached = ReferenceDb::open_subset(&path, 4096, ReferenceScope::Sequence)
+        .unwrap()
+        .with_sequence_cache(65_536)
+        .unwrap();
+    let snapshot = ReferenceDb::open(&path).unwrap();
+    std::thread::scope(|threads| {
+        for db in [&buffered, &cached, &cached, &snapshot] {
+            threads.spawn(move || {
+                let mut result = Vec::new();
+                db.copy_sequences(&requests, &mut result).unwrap();
+                assert_eq!(result, expected);
+            });
+        }
+    });
+}

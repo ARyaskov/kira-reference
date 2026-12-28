@@ -11,10 +11,12 @@ use std::{
     fs::File,
     io::{Read, Seek, SeekFrom, Write},
     path::Path,
-    sync::Mutex,
 };
 
+mod sequence;
 mod verify;
+
+use sequence::SequenceFile;
 
 /// Distance for nonempty half-open intervals on one contig.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -123,7 +125,7 @@ enum Bytes {
     Owned(Vec<u8>),
     Mapped(Mmap),
     Buffered {
-        file: Mutex<File>,
+        file: SequenceFile,
         sections: Box<[TableBytes; SECTION_COUNT]>,
         scope: Option<ReferenceScope>,
     },
@@ -289,7 +291,7 @@ impl ReferenceDb {
         }
         let db = Self {
             bytes: Bytes::Buffered {
-                file: Mutex::new(file),
+                file: SequenceFile::new(file),
                 sections,
                 scope,
             },
@@ -941,49 +943,83 @@ impl ReferenceDb {
         range(self.section(SEQUENCES), start, interval.len())
     }
 
+    /// Retain up to `byte_limit` sequence payload bytes in a buffered reader.
+    ///
+    /// Enable this for immutable file generations. Cached blocks can remain
+    /// visible after edits to the original file. Without a cache, each call
+    /// checks its blocks directly against the opened reference's checksums.
+    /// A budget below one block (64 KiB) disables caching. Owned and mapped
+    /// readers already access their backing bytes directly.
+    pub fn with_sequence_cache(mut self, byte_limit: usize) -> Result<Self, Error> {
+        if let Bytes::Buffered { file, .. } = &mut self.bytes {
+            file.set_cache_limit(byte_limit)?;
+        }
+        Ok(self)
+    }
+
     /// Copy a contiguous, zero-based half-open reference span to a writer.
-    /// Buffered reads verify each intersecting block before exposing its bytes.
+    /// Buffered reads verify each block before its first use.
     pub fn copy_sequence(
         &self,
         contig: &str,
         interval: Interval,
+        output: impl Write,
+    ) -> Result<(), Error> {
+        self.copy_sequences(&[(contig, interval)], output)
+    }
+
+    /// Copy spans in request order, concatenating their bases without delimiters.
+    /// Buffered reads reuse the last block across successive requests in this call.
+    pub fn copy_sequences(
+        &self,
+        spans: &[(&str, Interval)],
         mut output: impl Write,
     ) -> Result<(), Error> {
-        let start = self.sequence_offset(contig, interval)?;
-        let end = start
-            .checked_add(interval.len())
-            .ok_or_else(|| invalid("KREF sequence range overflow"))?;
-        if start == end {
-            return Ok(());
-        }
-        if let Bytes::Buffered { file, .. } = &self.bytes {
-            let block_width = SEQUENCE_BLOCK_SIZE as u64;
-            let checksums = self.section(SEQUENCE_CHECKSUMS);
-            let descriptor = self.sections[SEQUENCES];
-            let mut buffer = vec![0; SEQUENCE_BLOCK_SIZE];
-            for index in start / block_width..=(end - 1) / block_width {
-                let block_start = index * block_width;
-                let size = (descriptor.length - block_start).min(block_width) as usize;
-                let bytes = &mut buffer[..size];
-                {
-                    let mut file = file
-                        .lock()
-                        .map_err(|_| invalid("KREF file is unavailable"))?;
-                    file.seek(SeekFrom::Start(descriptor.offset + block_start))?;
-                    file.read_exact(bytes)?;
-                }
-                let expected = range(checksums, index * 4, 4)?;
-                if crc32fast::hash(bytes).to_le_bytes().as_slice() != expected {
-                    return Err(invalid(format!(
-                        "KREF sequence block {index} checksum mismatch"
-                    )));
-                }
-                let left = start.saturating_sub(block_start) as usize;
-                let right = (end - block_start).min(size as u64) as usize;
-                output.write_all(&bytes[left..right])?;
+        let mut buffer = Vec::new();
+        let mut previous = None;
+        for &(contig, interval) in spans {
+            let start = self.sequence_offset(contig, interval)?;
+            let end = start
+                .checked_add(interval.len())
+                .ok_or_else(|| invalid("KREF sequence range overflow"))?;
+            if start == end {
+                continue;
             }
-        } else {
-            output.write_all(range(self.section(SEQUENCES), start, interval.len())?)?;
+            if let Bytes::Buffered { file, .. } = &self.bytes {
+                let block_width = SEQUENCE_BLOCK_SIZE as u64;
+                let checksums = self.section(SEQUENCE_CHECKSUMS);
+                let descriptor = self.sections[SEQUENCES];
+                for index in start / block_width..=(end - 1) / block_width {
+                    let block_start = index * block_width;
+                    let size = (descriptor.length - block_start).min(block_width) as usize;
+                    let load = |bytes: &mut [u8]| {
+                        file.read_exact_at(bytes, descriptor.offset + block_start)?;
+                        let expected = range(checksums, index * 4, 4)?;
+                        if crc32fast::hash(bytes).to_le_bytes().as_slice() != expected {
+                            return Err(invalid(format!(
+                                "KREF sequence block {index} checksum mismatch"
+                            )));
+                        }
+                        Ok(())
+                    };
+                    let cached = file.cached_block(index, size, load)?;
+                    let bytes = if let Some(bytes) = &cached {
+                        bytes.as_ref()
+                    } else {
+                        if previous != Some(index) {
+                            buffer.resize(size, 0);
+                            load(&mut buffer)?;
+                            previous = Some(index);
+                        }
+                        &buffer
+                    };
+                    let left = start.saturating_sub(block_start) as usize;
+                    let right = (end - block_start).min(size as u64) as usize;
+                    output.write_all(&bytes[left..right])?;
+                }
+            } else {
+                output.write_all(range(self.section(SEQUENCES), start, interval.len())?)?;
+            }
         }
         Ok(())
     }

@@ -6,16 +6,13 @@ impl ReferenceDb {
         }
         if let Bytes::Buffered { file, .. } = &self.bytes {
             let descriptor = self.sections[SEQUENCES];
-            let mut file = file
-                .lock()
-                .map_err(|_| invalid("KREF file is unavailable"))?;
-            file.seek(SeekFrom::Start(descriptor.offset))?;
             let mut hasher = crc32fast::Hasher::new();
             let mut buffer = vec![0; SEQUENCE_BLOCK_SIZE];
             let mut remaining = descriptor.length;
             for expected in self.section(SEQUENCE_CHECKSUMS).as_chunks::<4>().0 {
                 let size = remaining.min(SEQUENCE_BLOCK_SIZE as u64) as usize;
-                file.read_exact(&mut buffer[..size])?;
+                let offset = descriptor.offset + (descriptor.length - remaining);
+                file.read_exact_at(&mut buffer[..size], offset)?;
                 if crc32fast::hash(&buffer[..size]).to_le_bytes().as_slice() != expected {
                     return Err(invalid("KREF sequence block checksum mismatch"));
                 }

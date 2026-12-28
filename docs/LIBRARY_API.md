@@ -30,3 +30,13 @@ Use `input::open` for compressed sequential input,
 `fai::IndexedFasta::copy_span` for buffered plain FASTA spans, and
 `projection::TranscriptProjection` for coordinate mapping. Library errors
 are returned to the caller.
+
+## Buffered sequence reads
+
+Use `copy_sequences` to append reference spans to one writer in request
+order. A batch reuses its read buffer across overlapping blocks. For repeated
+reads of a file generation that will remain immutable, configure a bounded
+block cache with `ReferenceDb::with_sequence_cache`. Its budget covers the
+retained sequence payload. Concurrent reads can additionally retain active
+blocks and their working buffers. The default buffered reader checks the
+file blocks on each call. Full checksum verification always reads the file.
