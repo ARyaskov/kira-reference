@@ -7,7 +7,7 @@ use crate::{
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs::File,
-    io::{self, BufRead, BufWriter, Seek, SeekFrom, Write},
+    io::{BufRead, BufWriter, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
 
@@ -653,6 +653,7 @@ impl ReferenceBuilder {
             output.write_all(&[0; HEADER_SIZE])?;
             let mut offset = HEADER_SIZE as u64;
             let mut directory = Directory::default();
+            let mut sequence_checksums = Vec::new();
             for (index, section) in directory.iter_mut().enumerate() {
                 let padding = (8 - offset % 8) % 8;
                 output.write_all(&[0; 7][..padding as usize])?;
@@ -668,10 +669,21 @@ impl ReferenceBuilder {
                     CONTIGS => write_table(&mut buffer, &contigs)?,
                     SEQUENCES => {
                         self.sequence_file.seek(SeekFrom::Start(0))?;
-                        io::copy(self.sequence_file.get_mut(), &mut buffer)?;
+                        let mut block = vec![0; SEQUENCE_BLOCK_SIZE];
+                        let file = self.sequence_file.get_mut();
+                        let mut remaining = self.sequence_length;
+                        while remaining != 0 {
+                            let size = remaining.min(SEQUENCE_BLOCK_SIZE as u64) as usize;
+                            file.read_exact(&mut block[..size])?;
+                            buffer.write_all(&block[..size])?;
+                            sequence_checksums
+                                .extend_from_slice(&crc32fast::hash(&block[..size]).to_le_bytes());
+                            remaining -= size as u64;
+                        }
                     }
                     METADATA => write_table(&mut buffer, &[metadata])?,
                     COMMENTS => write_table(&mut buffer, &self.comments)?,
+                    SEQUENCE_CHECKSUMS => buffer.write_all(&sequence_checksums)?,
                     _ => unreachable!(),
                 }
                 *section = buffer.finish(offset);

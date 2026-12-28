@@ -3,7 +3,7 @@ use std::io::{self, Write};
 
 pub(crate) const MAGIC: &[u8; 8] = b"KREF\r\n\x1a\n";
 pub(crate) const VERSION: u16 = 1;
-pub(crate) const SECTION_COUNT: usize = 10;
+pub(crate) const SECTION_COUNT: usize = 11;
 pub(crate) const HEADER_SIZE: usize = 32 + 24 * SECTION_COUNT;
 pub(crate) const STRINGS: usize = 0;
 pub(crate) const FEATURES: usize = 1;
@@ -15,6 +15,8 @@ pub(crate) const CONTIGS: usize = 6;
 pub(crate) const SEQUENCES: usize = 7;
 pub(crate) const METADATA: usize = 8;
 pub(crate) const COMMENTS: usize = 9;
+pub(crate) const SEQUENCE_CHECKSUMS: usize = 10;
+pub(crate) const SEQUENCE_BLOCK_SIZE: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Section {

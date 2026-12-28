@@ -1,12 +1,12 @@
 # KREF format version 1
 
-The 272-byte header starts with `KREF\r\n\x1a\n`. The header contains the
+The 296-byte header starts with `KREF\r\n\x1a\n`. The header contains the
 little-endian version, a little-endian marker of 1, a width marker of 8, the
 section count, flags, a CRC-32, and the complete file length. Flag bit 0 means
 annotation input was present. Flag bit 1 means FASTA input was present.
 The header CRC is computed with its own four bytes set to zero.
 
-The directory has ten implicit, fixed-order section entries. Each entry
+The directory has eleven implicit, fixed-order section entries. Each entry
 contains a 64-bit absolute offset, a 64-bit byte length, a 32-bit CRC, and
 32 reserved zero bits. Sections begin on eight-byte boundaries, do not
 overlap, and lie inside the declared file length. All row words are unsigned
@@ -25,6 +25,7 @@ pairs into a UTF-8 string pool.
 | Sequences | Flat, case-preserved sequence bytes |
 | Metadata | Assembly label text pair |
 | Comments | Encounter-ordered text reference pairs |
+| Sequence checksums | One little-endian CRC-32 per 64 KiB sequence block, including the final partial block |
 
 Missing phase is encoded as 3. Missing scores and sequence length use
 `u64::MAX`. Lookup categories 0 to 3 represent exact ID, feature type,

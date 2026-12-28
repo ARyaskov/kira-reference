@@ -5,7 +5,14 @@ use crate::{
     storage::*,
 };
 use memmap2::{Mmap, MmapOptions};
-use std::{cmp::Ordering, collections::BTreeSet, fs::File, io::Read, path::Path};
+use std::{
+    cmp::Ordering,
+    collections::BTreeSet,
+    fs::File,
+    io::{Read, Seek, SeekFrom, Write},
+    path::Path,
+    sync::Mutex,
+};
 
 /// Physical feature row number, valid within a single immutable generation.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
@@ -43,13 +50,18 @@ pub struct ReferenceHeader {
 enum Bytes {
     Owned(Vec<u8>),
     Mapped(Mmap),
+    Buffered {
+        file: Mutex<File>,
+        sections: Box<[Vec<u8>; SECTION_COUNT]>,
+    },
 }
 
-impl AsRef<[u8]> for Bytes {
-    fn as_ref(&self) -> &[u8] {
+impl Bytes {
+    fn slice(&self) -> Option<&[u8]> {
         match self {
-            Self::Owned(bytes) => bytes,
-            Self::Mapped(bytes) => bytes,
+            Self::Owned(bytes) => Some(bytes),
+            Self::Mapped(bytes) => Some(bytes),
+            Self::Buffered { .. } => None,
         }
     }
 }
@@ -107,6 +119,68 @@ impl ReferenceDb {
         Ok(db)
     }
 
+    /// Use the snapshot backend for a small annotation and buffered access when the
+    /// file contains sequence or would exceed the allocation limit.
+    pub fn open_auto(path: impl AsRef<Path>, byte_limit: usize) -> Result<Self, Error> {
+        let path = path.as_ref();
+        let header = Self::inspect(path)?;
+        if !header.has_sequence && header.file_bytes <= byte_limit as u64 {
+            Self::open_with_limit(path, byte_limit)
+        } else {
+            Self::open_buffered(path, byte_limit)
+        }
+    }
+
+    /// Read and verify the annotation and index tables while leaving the
+    /// sequence payload on disk. Use [Self::copy_sequence] for sequence reads.
+    /// The budget covers retained section bytes. Reading a span uses at most
+    /// one additional fixed-size sequence block per invocation.
+    pub fn open_buffered(path: impl AsRef<Path>, byte_limit: usize) -> Result<Self, Error> {
+        Hardware::detect()?;
+        let mut file = File::open(path)?;
+        let length = file.metadata()?.len();
+        let mut header = [0; HEADER_SIZE];
+        file.read_exact(&mut header)?;
+        let (directory, flags) = decode_header(&header, length)?;
+        let header = Self::make_header(&directory, flags, length)?;
+        let mut sections = Box::new(std::array::from_fn(|_| Vec::new()));
+        let mut remaining = byte_limit as u64;
+        for (index, descriptor) in directory.iter().enumerate() {
+            if index == SEQUENCES {
+                continue;
+            }
+            remaining = remaining.checked_sub(descriptor.length).ok_or_else(|| {
+                invalid(format!(
+                    "KREF tables exceed the {byte_limit}-byte buffered limit"
+                ))
+            })?;
+            let size = usize::try_from(descriptor.length)
+                .map_err(|_| invalid("KREF section exceeds address space"))?;
+            let section: &mut Vec<u8> = &mut sections[index];
+            section
+                .try_reserve_exact(size)
+                .map_err(|_| invalid("cannot allocate KREF table"))?;
+            section.resize(size, 0);
+            if size != 0 {
+                file.seek(SeekFrom::Start(descriptor.offset))?;
+                file.read_exact(section)?;
+            }
+            if crc32fast::hash(section) != descriptor.crc {
+                return Err(invalid(format!("KREF section {index} checksum mismatch")));
+            }
+        }
+        let db = Self {
+            bytes: Bytes::Buffered {
+                file: Mutex::new(file),
+                sections,
+            },
+            sections: directory,
+            header,
+        };
+        db.assembly()?;
+        Ok(db)
+    }
+
     /// Map the reference and check the header and table boundaries. Call
     /// [Self::verify] for full checksum and structural checks.
     ///
@@ -125,7 +199,9 @@ impl ReferenceDb {
     }
 
     fn from_bytes(bytes: Bytes) -> Result<Self, Error> {
-        let data = bytes.as_ref();
+        let data = bytes
+            .slice()
+            .ok_or_else(|| invalid("expected a contiguous KREF backing"))?;
         let length = data.len() as u64;
         let (sections, flags) = decode_header(data, length)?;
         let header = Self::make_header(&sections, flags, length)?;
@@ -159,6 +235,10 @@ impl ReferenceDb {
         }
         let feature_count = directory[FEATURES].length / (13 * 8);
         if directory[METADATA].length != 16
+            || directory[SEQUENCE_CHECKSUMS].length
+                != 4 * directory[SEQUENCES]
+                    .length
+                    .div_ceil(SEQUENCE_BLOCK_SIZE as u64)
             || directory[COORDINATES].length / 48 != feature_count
             || (flags & 1 == 0
                 && [FEATURES, ATTRIBUTES, LOOKUP, GRAPH, COMMENTS]
@@ -179,9 +259,13 @@ impl ReferenceDb {
     }
 
     fn section(&self, section: usize) -> &[u8] {
+        if let Bytes::Buffered { sections, .. } = &self.bytes {
+            debug_assert_ne!(section, SEQUENCES);
+            return &sections[section];
+        }
         let Section { offset, length, .. } = self.sections[section];
         // Header validation established the section's bounds in this byte slice.
-        &self.bytes.as_ref()[offset as usize..(offset + length) as usize]
+        &self.bytes.slice().unwrap()[offset as usize..(offset + length) as usize]
     }
 
     fn text(&self, start: u64, length: u64) -> Result<&str, Error> {
@@ -519,8 +603,12 @@ impl ReferenceDb {
     fn contig(&self, index: usize) -> Result<(&str, u64, Option<u64>), Error> {
         let [name, len, offset, length] = row::<4>(self.section(CONTIGS), index)?;
         let length = (length != u64::MAX).then_some(length);
-        if let Some(length) = length {
-            range(self.section(SEQUENCES), offset, length)?;
+        if let Some(length) = length
+            && offset
+                .checked_add(length)
+                .is_none_or(|end| end > self.sections[SEQUENCES].length)
+        {
+            return Err(invalid("contig outside KREF sequence section"));
         }
         Ok((self.text(name, len)?, offset, length))
     }
@@ -538,8 +626,7 @@ impl ReferenceDb {
         })
     }
 
-    /// Access a contiguous, zero-based half-open reference span.
-    pub fn sequence(&self, contig: &str, interval: Interval) -> Result<&[u8], Error> {
+    fn sequence_contig(&self, contig: &str) -> Result<(u64, u64), Error> {
         if !self.header.has_sequence {
             return Err(invalid("reference has no sequence section"));
         }
@@ -553,18 +640,107 @@ impl ReferenceDb {
             return Err(invalid(format!("unknown contig {contig}")));
         }
         let length = length.ok_or_else(|| invalid(format!("no sequence for contig {contig}")))?;
+        Ok((offset, length))
+    }
+
+    /// Obtain the length of a contig with stored sequence.
+    pub fn sequence_len(&self, contig: &str) -> Result<u64, Error> {
+        self.sequence_contig(contig).map(|(_, length)| length)
+    }
+
+    fn sequence_offset(&self, contig: &str, interval: Interval) -> Result<u64, Error> {
+        let (offset, length) = self.sequence_contig(contig)?;
         if interval.end() > length {
             return Err(invalid(format!(
                 "sequence interval exceeds contig {contig} length {length}"
             )));
         }
-        let start = offset
+        offset
             .checked_add(interval.start())
-            .ok_or_else(|| invalid("KREF sequence offset overflow"))?;
+            .ok_or_else(|| invalid("KREF sequence offset overflow"))
+    }
+
+    /// Borrow a contiguous, zero-based half-open reference span from an owned
+    /// snapshot or mapped file. Buffered references expose [Self::copy_sequence].
+    pub fn sequence(&self, contig: &str, interval: Interval) -> Result<&[u8], Error> {
+        let start = self.sequence_offset(contig, interval)?;
+        if matches!(self.bytes, Bytes::Buffered { .. }) {
+            return Err(invalid("buffered references require copy_sequence"));
+        }
         range(self.section(SEQUENCES), start, interval.len())
     }
 
+    /// Copy a contiguous, zero-based half-open reference span to a writer.
+    /// Buffered reads verify each intersecting block before exposing its bytes.
+    pub fn copy_sequence(
+        &self,
+        contig: &str,
+        interval: Interval,
+        mut output: impl Write,
+    ) -> Result<(), Error> {
+        let start = self.sequence_offset(contig, interval)?;
+        let end = start
+            .checked_add(interval.len())
+            .ok_or_else(|| invalid("KREF sequence range overflow"))?;
+        if start == end {
+            return Ok(());
+        }
+        if let Bytes::Buffered { file, .. } = &self.bytes {
+            let block_width = SEQUENCE_BLOCK_SIZE as u64;
+            let checksums = self.section(SEQUENCE_CHECKSUMS);
+            let descriptor = self.sections[SEQUENCES];
+            let mut buffer = vec![0; SEQUENCE_BLOCK_SIZE];
+            for index in start / block_width..=(end - 1) / block_width {
+                let block_start = index * block_width;
+                let size = (descriptor.length - block_start).min(block_width) as usize;
+                let bytes = &mut buffer[..size];
+                {
+                    let mut file = file
+                        .lock()
+                        .map_err(|_| invalid("KREF file is unavailable"))?;
+                    file.seek(SeekFrom::Start(descriptor.offset + block_start))?;
+                    file.read_exact(bytes)?;
+                }
+                let expected = range(checksums, index * 4, 4)?;
+                if crc32fast::hash(bytes).to_le_bytes().as_slice() != expected {
+                    return Err(invalid(format!(
+                        "KREF sequence block {index} checksum mismatch"
+                    )));
+                }
+                let left = start.saturating_sub(block_start) as usize;
+                let right = (end - block_start).min(size as u64) as usize;
+                output.write_all(&bytes[left..right])?;
+            }
+        } else {
+            output.write_all(range(self.section(SEQUENCES), start, interval.len())?)?;
+        }
+        Ok(())
+    }
+
     pub fn verify_checksums(&self) -> Result<(), Error> {
+        if let Bytes::Buffered { file, .. } = &self.bytes {
+            let descriptor = self.sections[SEQUENCES];
+            let mut file = file
+                .lock()
+                .map_err(|_| invalid("KREF file is unavailable"))?;
+            file.seek(SeekFrom::Start(descriptor.offset))?;
+            let mut hasher = crc32fast::Hasher::new();
+            let mut buffer = vec![0; SEQUENCE_BLOCK_SIZE];
+            let mut remaining = descriptor.length;
+            for expected in self.section(SEQUENCE_CHECKSUMS).as_chunks::<4>().0 {
+                let size = remaining.min(SEQUENCE_BLOCK_SIZE as u64) as usize;
+                file.read_exact(&mut buffer[..size])?;
+                if crc32fast::hash(&buffer[..size]).to_le_bytes().as_slice() != expected {
+                    return Err(invalid("KREF sequence block checksum mismatch"));
+                }
+                hasher.update(&buffer[..size]);
+                remaining -= size as u64;
+            }
+            if hasher.finalize() != descriptor.crc {
+                return Err(invalid("KREF sequence section checksum mismatch"));
+            }
+            return Ok(());
+        }
         for (index, descriptor) in self.sections.iter().enumerate() {
             if crc32fast::hash(self.section(index)) != descriptor.crc {
                 return Err(invalid(format!(
@@ -577,7 +753,10 @@ impl ReferenceDb {
 
     /// Verify checksums, table entries and their ordering and references.
     pub fn verify(&self) -> Result<(), Error> {
-        self.verify_checksums()?;
+        // Snapshot bytes are private and already checked during open.
+        if !matches!(self.bytes, Bytes::Owned(_)) {
+            self.verify_checksums()?;
+        }
         self.verify_records()?;
         let mut last_lookup = None;
         for index in 0..table_len::<6>(self.section(LOOKUP))? {

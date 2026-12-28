@@ -562,7 +562,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             // SAFETY: the explicit option requires the operator to keep the file immutable.
             unsafe { ReferenceDb::open_mapped(database.path()) }
         } else {
-            ReferenceDb::open_with_limit(database.path(), cli.memory_limit)
+            ReferenceDb::open_auto(database.path(), cli.memory_limit)
         }
     };
     match cli.command {
@@ -752,7 +752,11 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         Command::Sequence(command) => {
             let db = open(&command.database)?;
             let (contig, interval) = parse_region(&command.region)?;
-            let sequence = db.sequence(contig, interval)?;
+            if interval.end() > db.sequence_len(contig)? {
+                return Err(error(format!(
+                    "sequence interval exceeds contig {contig} length"
+                )));
+            }
             if contig
                 .bytes()
                 .any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
@@ -767,8 +771,12 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 interval.start() + 1,
                 interval.end()
             )?;
-            for line in sequence.chunks(60) {
-                output.write_all(line)?;
+            let mut wrapped = FastaLines {
+                output: &mut *output,
+                column: 0,
+            };
+            db.copy_sequence(contig, interval, &mut wrapped)?;
+            if wrapped.column != 0 {
                 writeln!(output)?;
             }
         }
