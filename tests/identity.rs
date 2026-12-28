@@ -39,6 +39,7 @@ fn revisions_and_transformations_are_independent_of_execution_settings() {
     assert_eq!(a, build(2, IdScope::Strict));
     assert_eq!(a["version"], 1);
     assert_eq!(a["algorithms"]["classification"], CLASSIFICATION_VERSION);
+    assert_eq!(a["algorithms"]["coding"], "resolved-cds-boundaries-3");
     assert_eq!(
         a["transformations"],
         serde_json::json!({

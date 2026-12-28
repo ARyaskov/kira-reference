@@ -1,0 +1,382 @@
+{
+  "chr22": {
+    "after": {
+      "build": {
+        "bytes": 0,
+        "ms": 1412.202,
+        "peak_mib": 60.12,
+        "returncode": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "coding": "resolved-cds-boundaries-3",
+      "probe": {
+        "cached": {
+          "checksum": 8006574364392258515,
+          "count": 4023,
+          "p50_ns": 83,
+          "p95_ns": 10208,
+          "p99_ns": 13625,
+          "queries_per_s": 721533,
+          "workers": 1
+        },
+        "compound": [
+          {
+            "checksum": 10505516943178735302,
+            "count": 12069,
+            "p50_ns": 11333,
+            "p95_ns": 58125,
+            "p99_ns": 92750,
+            "queries_per_s": 55302,
+            "workers": 1
+          },
+          {
+            "checksum": 10505516943178735302,
+            "count": 12069,
+            "p50_ns": 11167,
+            "p95_ns": 59166,
+            "p99_ns": 94583,
+            "queries_per_s": 110091,
+            "workers": 2
+          },
+          {
+            "checksum": 10505516943178735302,
+            "count": 12069,
+            "p50_ns": 11583,
+            "p95_ns": 61583,
+            "p99_ns": 98208,
+            "queries_per_s": 209468,
+            "workers": 4
+          },
+          {
+            "checksum": 10505516943178735302,
+            "count": 12069,
+            "p50_ns": 15375,
+            "p95_ns": 75334,
+            "p99_ns": 121042,
+            "queries_per_s": 270505,
+            "workers": 8
+          }
+        ],
+        "id_index": {
+          "exact": {
+            "checksum": 10649379097375603166,
+            "count": 169504,
+            "p50_ns": 41,
+            "p95_ns": 42,
+            "p99_ns": 42,
+            "queries_per_s": 19091601,
+            "workers": 1
+          },
+          "exact_build_us": 728,
+          "group_us": 17052,
+          "hash": {
+            "checksum": 10649379097375603166,
+            "count": 169504,
+            "p50_ns": 42,
+            "p95_ns": 83,
+            "p99_ns": 84,
+            "queries_per_s": 14167343,
+            "workers": 1
+          },
+          "hash_build_us": 162,
+          "keys": 5297,
+          "mph": {
+            "checksum": 10649379097375603166,
+            "count": 169504,
+            "p50_ns": 41,
+            "p95_ns": 42,
+            "p99_ns": 42,
+            "queries_per_s": 20041659,
+            "workers": 1
+          },
+          "mph_build_us": 493,
+          "mph_serialized_bytes": 2333,
+          "native": {
+            "checksum": 10649379097375603166,
+            "count": 169504,
+            "p50_ns": 1042,
+            "p95_ns": 1250,
+            "p99_ns": 1333,
+            "queries_per_s": 914620,
+            "workers": 1
+          },
+          "slot_bytes": 169504
+        },
+        "open_us": 11589,
+        "seed_rows": 242132,
+        "seeds": {
+          "attribute posting index": 812,
+          "coordinate index": 3211
+        },
+        "subset_open_us": 95,
+        "uncached": {
+          "checksum": 8006574364392258515,
+          "count": 4023,
+          "p50_ns": 4125,
+          "p95_ns": 6666,
+          "p99_ns": 8250,
+          "queries_per_s": 221591,
+          "workers": 1
+        }
+      },
+      "sample_only_diagnostics": [
+        {
+          "code": "internal_stop",
+          "feature": 76393,
+          "message": "CDS contains an internal stop codon",
+          "severity": "warning"
+        }
+      ],
+      "verify": {
+        "bytes": 3,
+        "ms": 1286.476,
+        "peak_mib": 55.48,
+        "returncode": 0,
+        "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+      }
+    },
+    "before": {
+      "build": {
+        "bytes": 0,
+        "ms": 1382.833,
+        "peak_mib": 59.23,
+        "returncode": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "coding": "independent-cds-partial-boundaries-2",
+      "probe": {
+        "cached": {
+          "checksum": 8006574364392258515,
+          "count": 4023,
+          "p50_ns": 83,
+          "p95_ns": 8958,
+          "p99_ns": 14125,
+          "queries_per_s": 744689,
+          "workers": 1
+        },
+        "compound": [
+          {
+            "checksum": 10505516943178735302,
+            "count": 12069,
+            "p50_ns": 11375,
+            "p95_ns": 58208,
+            "p99_ns": 92792,
+            "queries_per_s": 55085,
+            "workers": 1
+          },
+          {
+            "checksum": 10505516943178735302,
+            "count": 12069,
+            "p50_ns": 11417,
+            "p95_ns": 59375,
+            "p99_ns": 94792,
+            "queries_per_s": 108330,
+            "workers": 2
+          },
+          {
+            "checksum": 10505516943178735302,
+            "count": 12069,
+            "p50_ns": 12542,
+            "p95_ns": 65041,
+            "p99_ns": 99459,
+            "queries_per_s": 192720,
+            "workers": 4
+          },
+          {
+            "checksum": 10505516943178735302,
+            "count": 12069,
+            "p50_ns": 15250,
+            "p95_ns": 71750,
+            "p99_ns": 120583,
+            "queries_per_s": 270202,
+            "workers": 8
+          }
+        ],
+        "id_index": {
+          "exact": {
+            "checksum": 10649379097375603166,
+            "count": 169504,
+            "p50_ns": 41,
+            "p95_ns": 42,
+            "p99_ns": 42,
+            "queries_per_s": 19600653,
+            "workers": 1
+          },
+          "exact_build_us": 731,
+          "group_us": 17272,
+          "hash": {
+            "checksum": 10649379097375603166,
+            "count": 169504,
+            "p50_ns": 42,
+            "p95_ns": 83,
+            "p99_ns": 84,
+            "queries_per_s": 14299409,
+            "workers": 1
+          },
+          "hash_build_us": 161,
+          "keys": 5297,
+          "mph": {
+            "checksum": 10649379097375603166,
+            "count": 169504,
+            "p50_ns": 41,
+            "p95_ns": 42,
+            "p99_ns": 42,
+            "queries_per_s": 20102168,
+            "workers": 1
+          },
+          "mph_build_us": 499,
+          "mph_serialized_bytes": 2333,
+          "native": {
+            "checksum": 10649379097375603166,
+            "count": 169504,
+            "p50_ns": 1083,
+            "p95_ns": 1250,
+            "p99_ns": 1334,
+            "queries_per_s": 901184,
+            "workers": 1
+          },
+          "slot_bytes": 169504
+        },
+        "open_us": 11988,
+        "seed_rows": 242132,
+        "seeds": {
+          "attribute posting index": 812,
+          "coordinate index": 3211
+        },
+        "subset_open_us": 107,
+        "uncached": {
+          "checksum": 8006574364392258515,
+          "count": 4023,
+          "p50_ns": 4167,
+          "p95_ns": 6667,
+          "p99_ns": 7834,
+          "queries_per_s": 218623,
+          "workers": 1
+        }
+      },
+      "sample_only_diagnostics": [
+        {
+          "code": "internal_stop",
+          "feature": 76723,
+          "message": "CDS contains an internal stop codon",
+          "severity": "warning"
+        }
+      ],
+      "verify": {
+        "bytes": 3,
+        "ms": 1285.949,
+        "peak_mib": 55.41,
+        "returncode": 0,
+        "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+      }
+    }
+  },
+  "chrM": {
+    "after": {
+      "build": {
+        "bytes": 0,
+        "ms": 11.199,
+        "peak_mib": 4.44,
+        "returncode": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "coding": "resolved-cds-boundaries-3",
+      "verify": {
+        "bytes": 3,
+        "ms": 5.081,
+        "peak_mib": 3.84,
+        "returncode": 0,
+        "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+      }
+    },
+    "before": {
+      "build": {
+        "bytes": 0,
+        "ms": 25.731,
+        "peak_mib": 4.39,
+        "returncode": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "coding": "independent-cds-partial-boundaries-2",
+      "verify": {
+        "bytes": 3,
+        "ms": 5.326,
+        "peak_mib": 3.88,
+        "returncode": 0,
+        "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+      }
+    }
+  },
+  "ensembl": {
+    "after": {
+      "build": {
+        "bytes": 0,
+        "ms": 783.412,
+        "peak_mib": 28.34,
+        "returncode": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "coding": "resolved-cds-boundaries-3",
+      "verify": {
+        "bytes": 3,
+        "ms": 761.212,
+        "peak_mib": 26.44,
+        "returncode": 0,
+        "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+      }
+    },
+    "before": {
+      "build": {
+        "bytes": 0,
+        "ms": 1767.429,
+        "peak_mib": 28.28,
+        "returncode": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "coding": "independent-cds-partial-boundaries-2",
+      "verify": {
+        "bytes": 3,
+        "ms": 754.943,
+        "peak_mib": 26.38,
+        "returncode": 0,
+        "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+      }
+    }
+  },
+  "gencode": {
+    "after": {
+      "build": {
+        "bytes": 0,
+        "ms": 840.721,
+        "peak_mib": 30.12,
+        "returncode": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "coding": "resolved-cds-boundaries-3",
+      "verify": {
+        "bytes": 3,
+        "ms": 770.222,
+        "peak_mib": 27.02,
+        "returncode": 0,
+        "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+      }
+    },
+    "before": {
+      "build": {
+        "bytes": 0,
+        "ms": 1155.951,
+        "peak_mib": 30.23,
+        "returncode": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "coding": "independent-cds-partial-boundaries-2",
+      "verify": {
+        "bytes": 3,
+        "ms": 782.172,
+        "peak_mib": 27.02,
+        "returncode": 0,
+        "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+      }
+    }
+  }
+}

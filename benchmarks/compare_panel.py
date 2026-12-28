@@ -6,6 +6,14 @@ from pathlib import Path
 from types import SimpleNamespace
 import subprocess
 import tempfile
+import struct
+import sys
+
+import refseq
+import rotated_mito
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
+from validate_real import fasta_records, read_genomes, read_gtf
 
 from validate_panel import panel_failed, run
 
@@ -13,6 +21,29 @@ from validate_panel import panel_failed, run
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def data_sections(path):
+    """Record the eleven non-metadata payloads of a verified KREF v1 file."""
+    hashes = {}
+    with path.open("rb") as db:
+        header = db.read(32 + 12 * 24)
+        if struct.unpack_from("<8sHBBI", header) != (b"KREF\r\n\x1a\n", 1, 1, 8, 12):
+            raise ValueError("expected KREF v1")
+        for section in range(12):
+            if section == 8:
+                continue
+            offset, size = struct.unpack_from("<QQ", header, 32 + section * 24)
+            db.seek(offset)
+            digest = hashlib.sha256()
+            while size:
+                chunk = db.read(min(size, 1 << 20))
+                if not chunk:
+                    raise ValueError("truncated KREF section")
+                digest.update(chunk)
+                size -= len(chunk)
+            hashes[str(section)] = digest.hexdigest()
+    return hashes
 
 
 def compare(args):
@@ -28,6 +59,10 @@ def compare(args):
             "ensembl.gtf", "22.fa.gz", "ensembl.pep.gz", "gencode.gtf", "gencode.pep.gz")},
         "datasets": {},
     }
+    if bool(args.refseq_links) != bool(args.refseq_proteins):
+        raise ValueError("both RefSeq inputs must be supplied together")
+    if args.refseq_links:
+        result["refseq_inputs"] = dict(links=digest(args.refseq_links), proteins=digest(args.refseq_proteins))
     for name in ("chr22", "gencode", "ensembl", "chrM"):
         pair = result["datasets"][name] = {}
         for side in ("after", "before"):
@@ -37,6 +72,14 @@ def compare(args):
                 row = run(SimpleNamespace(**tools, data=args.data, legacy=False), name, directory)
                 if panel_failed(name, row, False):
                     raise ValueError(f"{name}/{side}: {row}")
+                row["data_sections"] = data_sections(directory / (name + ".kref"))
+                if name == "chrM":
+                    row["rotated"] = rotated_mito.audit(
+                        tools["binary"], read_genomes(args.data / "chrM.fa.gz")["chrM"],
+                        read_gtf(args.data / "chrM.gtf"), list(fasta_records(args.data / "chrM.pep")))
+                if name == "chr22" and args.refseq_links:
+                    row["refseq"] = refseq.audit(tools["batch"], directory / "chr22.kref",
+                                                  args.refseq_links, args.refseq_proteins, fasta_records)
                 if name == "chr22":
                     proc = subprocess.run([tools["probe"], directory / "chr22.kref"],
                                           capture_output=True, check=True)
@@ -44,7 +87,14 @@ def compare(args):
                 pair[side] = row
                 print(name, side, row["audit"]["models"]["protein"], flush=True)
         before, after = pair["before"], pair["after"]
-        for key in ("models", "provider", "region_comparisons", "sha256"):
+        if before["data_sections"] != after["data_sections"]:
+            raise ValueError(f"{name}: KREF v1 payload changed outside metadata")
+        if before.get("refseq") != after.get("refseq"):
+            raise ValueError("unexpected change in RefSeq comparison")
+        for key in ("gtf", "fasta"):
+            if before["audit"]["sha256"][key] != after["audit"]["sha256"][key]:
+                raise ValueError(f"{name}: changed source {key}")
+        for key in ("models", "provider", "region_comparisons"):
             if before["audit"][key] != after["audit"][key]:
                 raise ValueError(f"{name}: unexpected change in {key}")
         if name == "chr22":
@@ -68,5 +118,7 @@ if __name__ == "__main__":
             parser.add_argument(f"{side}_{program}", type=Path)
     parser.add_argument("data", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--refseq-links", type=Path)
+    parser.add_argument("--refseq-proteins", type=Path)
     options = parser.parse_args()
     options.output.write_text(json.dumps(compare(options), indent=2, sort_keys=True) + "\n")

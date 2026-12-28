@@ -1,0 +1,54 @@
+{
+  "after": {
+    "IGLV4-3": {
+      "exit": 1,
+      "message": "kira-reference: CDS translation contains an internal stop codon",
+      "suffix": ""
+    },
+    "IGLV9-49": {
+      "exit": 1,
+      "message": "kira-reference: CDS translation contains an internal stop codon",
+      "suffix": ""
+    },
+    "diagnostics": {
+      "internal_stop": 2,
+      "trailing_partial_codon": 2
+    },
+    "shared": {
+      "labels": 7,
+      "rows": 308,
+      "sha256": "eb562ca2aaafe7077953cefc27815c3eacb2c93131a1d47a8779349b15c9f083"
+    },
+    "source": {
+      "labels": 14,
+      "rows": 308,
+      "sha256": "1239ebb5b1e118f6c4865fca5e4e1cc9a4f41a5af94603def8ea99848c6224f1"
+    }
+  },
+  "before": {
+    "IGLV4-3": {
+      "exit": 0,
+      "message": "",
+      "suffix": "QVG*"
+    },
+    "IGLV9-49": {
+      "exit": 0,
+      "message": "",
+      "suffix": "NFV*"
+    },
+    "diagnostics": {
+      "trailing_partial_codon": 2
+    },
+    "shared": {
+      "labels": 7,
+      "rows": 308,
+      "sha256": "eb562ca2aaafe7077953cefc27815c3eacb2c93131a1d47a8779349b15c9f083"
+    },
+    "source": {
+      "labels": 14,
+      "rows": 308,
+      "sha256": "1239ebb5b1e118f6c4865fca5e4e1cc9a4f41a5af94603def8ea99848c6224f1"
+    }
+  },
+  "source_sha256": "0839b50e066b34d7306e410cce3b77fb65185d05532d89923fb171b2e372fafb"
+}

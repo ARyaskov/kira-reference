@@ -1075,7 +1075,7 @@ impl ReferenceBuilder {
                 "classification": crate::CLASSIFICATION_VERSION,
                 "normalization": "gtf-source-identifiers-2",
                 "locus_grouping": "gtf-declared-transcript-components-2",
-                "coding": "independent-cds-partial-boundaries-2",
+                "coding": "resolved-cds-boundaries-3",
                 "coordinates": "zero-based-half-open",
                 "aliases": "explicit-only"
             },

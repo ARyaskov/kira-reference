@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace
 
-from validate_real import LEGACY, provider_id, rejected_as_expected
+from validate_real import LEGACY, Record, expected_model, group_loci, provider_id, rejected_as_expected
 
 
 class ValidationOracle(unittest.TestCase):
@@ -17,6 +17,20 @@ class ValidationOracle(unittest.TestCase):
         self.assertFalse(rejected_as_expected({"code": "cds_phase", "error": msg}, expected, legacy=True))
         self.assertFalse(rejected_as_expected({"code": expected, "error": msg, "sequence": "A"}, expected))
         self.assertTrue(rejected_as_expected({"code": expected, "error": msg}, expected))
+
+    def test_coding_evidence_is_scoped_to_its_locus(self):
+        def row(kind, *attrs, strand="+"):
+            return Record("22", "test", kind, 0, 9, strand, None, 0, "g",
+                          "" if kind == "gene" else "t", attrs)
+
+        def protein(*rows):
+            loci = group_loci([row("transcript", ("partial", "true")), row("exon"), *rows])
+            return expected_model(b"CTGAAATAA", next(iter(loci.values())))["protein"]
+
+        pseudo = ("gene_type", "processed_pseudogene")
+        self.assertEqual(protein(row("CDS"), row("gene", pseudo, strand="-")), (b"MK*", ""))
+        self.assertEqual(protein(row("CDS", ("partial", "true"))), (None, "partial_cds"))
+        self.assertEqual(protein(row("CDS"), row("gene", pseudo)), (None, "annotated_exception"))
 
     def test_ensembl_accessions_are_versioned(self):
         row = SimpleNamespace(attrs=(("protein_id", "ENSP123"), ("protein_version", "2")))

@@ -188,8 +188,11 @@ def coding_key(row):
 
 def group_loci(records):
     grouped = defaultdict(list)
+    genes = defaultdict(list)
     for row in records:
-        if row.transcript:
+        if row.gene and row.kind in {"gene", "pseudogene", "SO:0000336"}:
+            genes[row.gene, row.contig, row.strand].append(row)
+        elif row.transcript:
             grouped[row.transcript, row.contig, row.strand].append(row)
     result = {}
     for prefix, rows in grouped.items():
@@ -200,7 +203,10 @@ def group_loci(records):
             key = (*prefix, owner.begin, owner.end)
             if key in result:
                 raise ValueError(f"duplicate declaration for {key}")
-            result[key] = [owner]
+            result[key] = [owner] + [
+                gene for gene in genes[owner.gene, owner.contig, owner.strand]
+                if gene.begin <= owner.begin and owner.end <= gene.end
+            ]
         for row in rows:
             if row.kind in TRANSCRIPTS:
                 continue
@@ -268,11 +274,17 @@ def expected_model(genome, rows, genetic_code=None):
     tags = {value for row in [tx, *ordered] for key, value in row.attrs if key == "tag"}
     partial = any(
         key in {"start_range", "end_range"} or (key == "partial" and value == "true")
-        for row in [tx, *ordered] for key, value in row.attrs
+        for row in ordered for key, value in row.attrs
     ) or bool(tags & {"cds_start_NF", "cds_end_NF"})
     recoded = any(key in {"exception", "transl_except"} for row in [tx, *ordered] for key, _ in row.attrs)
-    recoded |= any(key == "pseudo" and value == "true"
-                   for row in [tx, *ordered] for key, value in row.attrs)
+    evidence = [tx, *ordered] + [row for row in rows if row.kind in {"gene", "pseudogene", "SO:0000336"}]
+    recoded |= any(row.kind in {"pseudogene", "SO:0000336"} for row in evidence)
+    recoded |= any(
+        (key == "pseudo" and value == "true")
+        or (key == "pseudogene" and value not in {"", ".", "false"})
+        or (key in {"gene_type", "gene_biotype"} and value.split("_")[-1] == "pseudogene")
+        for row in evidence for key, value in row.attrs
+    )
     recoded |= any(row.kind.lower() in {"selenocysteine", "so:0001455"} for row in rows)
     triplets = [trimmed[i:i + 3] for i in range(0, len(trimmed), 3)]
     if recoded:
