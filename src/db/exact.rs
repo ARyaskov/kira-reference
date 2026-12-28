@@ -43,6 +43,7 @@ impl ExactSearch<'_> {
     pub fn is_native(&self) -> bool {
         self.index.is_none()
     }
+    /// A lower bound when planning stopped early, otherwise the full estimate.
     pub fn estimated_build_bytes(&self) -> usize {
         self.estimate
     }
@@ -87,24 +88,14 @@ impl ReferenceDb {
         options: ExactIndexOptions,
     ) -> Result<ExactSearch<'a>, Error> {
         let range = self.exact_range(attribute)?;
-        let mut last = None;
-        let mut unique = 0usize;
-        for i in range.clone() {
-            let (_, field, value, _) = self.lookup_sort_key(i)?;
-            let text = if attribute.is_some() { value } else { field };
-            if last.replace(text) != Some(text) {
-                unique += 1;
-            }
-        }
-        // Allow for the builder's transient key arrays and slot slack. The engine
-        // owns its allocator, so this is a planning threshold, not an RSS limit.
-        let mut estimate = unique.saturating_mul(256);
-        if unique > 0 {
-            estimate = estimate.saturating_add(64 << 10);
-        }
-        if options.posting_storage == PostingStorage::Resident {
-            estimate = estimate.saturating_add(range.len().saturating_mul(size_of::<FeatureId>()));
-        }
+        let estimate = estimate_build(
+            range.len(),
+            options,
+            range.clone().map(|i| {
+                let (_, field, value, _) = self.lookup_sort_key(i)?;
+                Ok(if attribute.is_some() { value } else { field })
+            }),
+        )?;
         let index = if estimate <= options.memory_limit {
             Some(self.build_exact_index(attribute, range, options.posting_storage)?)
         } else if options.fallback == IndexFallback::Native {
@@ -211,5 +202,58 @@ impl ExactIndex<'_> {
                     .ok()
             })
             .map(|i| self.slots[i].1.clone())
+    }
+}
+
+// Every nonempty posting range has at least one key. Stop reading as
+// soon as the conservative lower bound rules out the requested plan.
+fn estimate_build<'a>(
+    count: usize,
+    options: ExactIndexOptions,
+    keys: impl Iterator<Item = Result<&'a str, Error>>,
+) -> Result<usize, Error> {
+    if count == 0 {
+        return Ok(0);
+    }
+    let mut bytes = 64usize << 10;
+    if options.posting_storage == PostingStorage::Resident {
+        bytes = bytes.saturating_add(count.saturating_mul(size_of::<FeatureId>()));
+    }
+    bytes = bytes.saturating_add(256);
+    if bytes > options.memory_limit {
+        return Ok(bytes);
+    }
+    let mut last = None;
+    for key in keys {
+        let key = key?;
+        if let Some(previous) = last.replace(key)
+            && previous != key
+        {
+            bytes = bytes.saturating_add(256);
+            if bytes > options.memory_limit {
+                break;
+            }
+        }
+    }
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn kv_planning_stops_reading_at_first_unaffordable_key() {
+        let mut options = ExactIndexOptions {
+            memory_limit: 0,
+            posting_storage: PostingStorage::Resident,
+            fallback: IndexFallback::Native,
+        };
+        let forbidden = || std::iter::once_with(|| panic!("unexpected posting read"));
+        let min = 65536 + 256 + 4 * size_of::<FeatureId>();
+        assert_eq!(estimate_build(4, options, forbidden()).unwrap(), min);
+        options.memory_limit = min;
+        let keys = [Ok("a"), Ok("a"), Ok("b")].into_iter().chain(forbidden());
+        assert_eq!(estimate_build(4, options, keys).unwrap(), min + 256);
+        assert_eq!(estimate_build(0, options, forbidden()).unwrap(), 0);
     }
 }
