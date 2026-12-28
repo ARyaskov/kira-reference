@@ -114,6 +114,7 @@ impl Interval {
 mod bgzf;
 mod build_graph;
 mod builder;
+pub mod circular;
 mod db;
 pub mod fai;
 mod fasta;

@@ -437,10 +437,19 @@ fn validate_unparented_cds(
     profile: ValidationProfile,
     report: &mut ValidationReport,
 ) -> Result<(), Error> {
+    use crate::circular::GROUP;
     let mut rows = vec![row];
-    if let Some(name) = row.values("ID").next().transpose()? {
+    let lookup = if let Some(name) = row.values("ID").next().transpose()? {
+        Some(crate::Lookup::Id(name))
+    } else {
+        row.values(GROUP)
+            .next()
+            .transpose()?
+            .map(|value| crate::Lookup::Attribute { key: GROUP, value })
+    };
+    if let Some(lookup) = lookup {
         rows.clear();
-        for peer in db.lookup(crate::Lookup::Id(name))? {
+        for peer in db.lookup(lookup)? {
             let peer = db.feature(peer?)?;
             if is_cds(peer.kind)
                 && peer.contig == row.contig
@@ -470,26 +479,53 @@ fn validate_direct_cds_models(
     // Discontinuous GFF3 features must identify their component rows.
     // Independent anonymous CDS under the same gene are separate products.
     let mut models = Vec::new();
+    let mut split_anonymous = std::collections::BTreeMap::<_, Vec<_>>::new();
     let mut identified = Vec::new();
     for &row in rows {
         match coding_identifier(row) {
             Ok(Some(_)) => identified.push(row),
-            Ok(None) => models.push(CodingModel {
-                id: None,
-                segments: vec![row],
-            }),
+            Ok(None) => {
+                if let Some(group) = row.values(crate::circular::GROUP).next().transpose()? {
+                    split_anonymous.entry(group).or_default().push(row);
+                } else {
+                    models.push(CodingModel {
+                        id: None,
+                        segments: vec![row],
+                    });
+                }
+            }
             Err(error) => {
                 report.feature("cds_model_identity", error.to_string(), row.id, false);
             }
         }
     }
-    match group_cds(&identified, Strand::Forward) {
+    models.extend(
+        split_anonymous
+            .into_values()
+            .map(|segments| CodingModel { id: None, segments }),
+    );
+    let origin = if parts.len() > 1 {
+        crate::circular::feature_origin(parts.iter().copied())?
+    } else {
+        None
+    };
+    match group_cds(&identified, Strand::Forward, None) {
         Ok(grouped) => models.extend(grouped),
         Err(error) => {
             report.feature("cds_model_identity", error.to_string(), first.id, false);
         }
     }
     for mut coding in models {
+        let origin = if origin.is_some() || coding.segments.len() < 2 {
+            origin
+        } else {
+            crate::circular::feature_origin(coding.segments.iter().copied())?
+        };
+        if origin.is_some() {
+            coding
+                .segments
+                .sort_unstable_by_key(|row| crate::circular::order_key(row.interval, origin));
+        }
         if coding.segments[0].strand == Strand::Reverse {
             coding.segments.reverse();
         }

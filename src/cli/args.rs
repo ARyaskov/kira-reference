@@ -378,7 +378,7 @@ pub(super) struct IdQuery {
 pub(super) struct RegionQuery {
     #[command(flatten)]
     pub(super) view: View,
-    /// One-based inclusive CONTIG:START-END.
+    /// One-based inclusive CONTIG:START-END. START > END wraps a declared circular contig.
     #[arg(long)]
     pub(super) region: String,
 }
@@ -389,7 +389,7 @@ pub(super) struct Query {
     pub(super) view: View,
     #[arg(long)]
     pub(super) id: Option<String>,
-    /// One-based inclusive CONTIG:START-END.
+    /// One-based inclusive CONTIG:START-END. START > END wraps a declared circular contig.
     #[arg(long)]
     pub(super) region: Option<String>,
     #[arg(long, value_name = "KEY=VALUE", value_parser = attribute_arg)]
@@ -402,7 +402,7 @@ pub(super) struct Query {
 pub(super) struct Sequence {
     #[command(flatten)]
     pub(super) database: Database,
-    /// One-based inclusive CONTIG:START-END.
+    /// One-based inclusive CONTIG:START-END. START > END wraps a declared circular contig.
     #[arg(long)]
     pub(super) region: String,
 }

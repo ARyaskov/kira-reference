@@ -1,0 +1,120 @@
+use crate::{Error, FeatureRef, Interval, ReferenceDb, annotation::Feature, invalid};
+
+const ORIGIN: &str = "kref_circular_origin";
+pub(crate) const GROUP: &str = "kref_circular_group";
+
+/// Read the length of a contig declared circular by a full GFF3 landmark.
+pub fn contig_length(db: &ReferenceDb, contig: &str) -> Result<Option<u64>, Error> {
+    let manifest = db.identity()?;
+    manifest
+        .get("circular_contigs")
+        .and_then(|contigs| contigs.get(contig))
+        .map(|length| {
+            length
+                .as_u64()
+                .filter(|&value| value > 0)
+                .ok_or_else(|| invalid("invalid circular contig length"))
+        })
+        .transpose()
+}
+
+/// Turn a one-based inclusive origin-spanning query into two physical spans.
+pub fn origin_spans(length: u64, start: u64, end: u64) -> Result<[Interval; 2], Error> {
+    if end == 0 || end >= start || start > length {
+        return Err(invalid("invalid origin-spanning circular interval"));
+    }
+    Ok([
+        Interval::from_inclusive(start, length)?,
+        Interval::from_inclusive(1, end)?,
+    ])
+}
+
+pub(crate) fn split_feature(
+    mut high: Feature,
+    length: u64,
+    original_row: usize,
+) -> Result<[Feature; 2], Error> {
+    let start = high.interval.start();
+    let end = high.interval.end() - length;
+    if start >= length || end > start {
+        return Err(invalid(
+            "feature traverses more than one circular revolution",
+        ));
+    }
+    if high.attributes.iter().any(|attribute| {
+        matches!(
+            attribute.key.as_str(),
+            "Gap" | "Target" | "kref_block_start" | "kref_block_end" | ORIGIN | GROUP
+        )
+    }) {
+        return Err(invalid(
+            "cannot split an origin-spanning feature with alignment, block, or circular fragment attributes",
+        ));
+    }
+    high.interval = Interval::new(start, length)?;
+    let mut low = high.clone();
+    low.interval = Interval::new(0, end)?;
+    high.attributes
+        .retain(|attribute| attribute.key != "end_range");
+    low.attributes
+        .retain(|attribute| attribute.key != "start_range");
+    for range in low
+        .attributes
+        .iter_mut()
+        .filter(|attr| attr.key == "end_range")
+    {
+        for value in &mut range.values {
+            if let Ok(position) = value.parse::<u64>()
+                && position > length
+            {
+                *value = (position - length).to_string();
+            }
+        }
+    }
+    let value = start.to_string();
+    let source_group = high.id().is_none().then(|| original_row.to_string());
+    for feature in [&mut high, &mut low] {
+        feature.attributes.push(crate::annotation::Attribute {
+            key: ORIGIN.into(),
+            values: vec![value.clone()],
+        });
+        if let Some(group) = &source_group {
+            feature.attributes.push(crate::annotation::Attribute {
+                key: GROUP.into(),
+                values: vec![group.clone()],
+            });
+        }
+    }
+    if crate::classify(&high.kind) == crate::FeatureClass::Cds {
+        let (first, later) = match high.strand {
+            crate::annotation::Strand::Forward => (&high, &mut low),
+            crate::annotation::Strand::Reverse => (&low, &mut high),
+            _ => return Err(invalid("origin-spanning CDS requires a known strand")),
+        };
+        later.phase = first
+            .phase
+            .map(|phase| ((u64::from(phase) + 3 - first.interval.len() % 3) % 3) as u8);
+    }
+    Ok([high, low])
+}
+
+pub(crate) fn feature_origin<'a>(
+    rows: impl IntoIterator<Item = FeatureRef<'a>>,
+) -> Result<Option<u64>, Error> {
+    let mut origin = None;
+    for row in rows {
+        for value in row.values(ORIGIN) {
+            let start = value?
+                .parse()
+                .map_err(|_| invalid("invalid circular feature origin"))?;
+            if origin.replace(start).is_some_and(|prior| prior != start) {
+                return Err(invalid("inconsistent origins within one circular feature"));
+            }
+        }
+    }
+    Ok(origin)
+}
+
+pub(crate) fn order_key(span: Interval, origin: Option<u64>) -> (bool, Interval) {
+    (origin.is_some_and(|start| span.start() < start), span)
+}

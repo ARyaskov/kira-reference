@@ -15,6 +15,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs::File,
     io::{BufRead, BufWriter, Read, Seek, SeekFrom, Write},
+    ops::Range,
     path::{Path, PathBuf},
 };
 
@@ -54,6 +55,7 @@ struct Contig {
     annotation_end: u64,
     annotation_start: Option<u64>,
     declared_region: Option<Interval>,
+    circular_length: Option<u64>,
 }
 
 #[derive(Default)]
@@ -132,6 +134,7 @@ pub struct ReferenceBuilder {
     strict_parents: BTreeSet<[u64; 2]>,
     inferred: BTreeMap<(String, bool), Inference>,
     comments: Vec<[u64; 2]>,
+    gff3_rows: Vec<Range<usize>>,
     sequence_file: BufWriter<File>,
     sequence_length: u64,
     flags: u32,
@@ -209,6 +212,7 @@ impl ReferenceBuilder {
             strict_parents: BTreeSet::new(),
             inferred: BTreeMap::new(),
             comments: Vec::new(),
+            gff3_rows: Vec::new(),
             sequence_file: BufWriter::with_capacity(128 * 1024, sequence_file),
             sequence_length: 0,
             flags: 0,
@@ -441,6 +445,7 @@ impl ReferenceBuilder {
             self.previous_ids.append(&mut self.strict_parents);
         }
         self.flags |= 1;
+        let start = self.records.len();
         let mut reader = Reader::new(input, format)?;
         while let Some(entry) = reader.next_entry()? {
             match entry {
@@ -483,6 +488,11 @@ impl ReferenceBuilder {
                         let gene = ids.gene.as_ref().map(|gene| gene.0.as_str());
                         self.record_gtf_inference(&feature, gene, ids.source_gene.as_deref())?;
                     }
+                    if format == Format::Gff3
+                        && feature.values("Is_circular").any(|flag| flag == "true")
+                    {
+                        self.record_circular_landmark(&feature)?;
+                    }
                     self.push_feature(&feature)?;
                 }
                 Entry::Comment(text) | Entry::Directive(text) => {
@@ -499,6 +509,10 @@ impl ReferenceBuilder {
                     }
                 }
             }
+        }
+        if format == Format::Gff3 && start < self.records.len() {
+            self.charge(std::mem::size_of::<Range<usize>>())?;
+            self.gff3_rows.push(start..self.records.len());
         }
         Ok(())
     }
@@ -533,6 +547,128 @@ impl ReferenceBuilder {
         }
         contig.declared_region = Some(region);
         Ok(())
+    }
+
+    fn record_circular_landmark(&mut self, feature: &Feature) -> Result<(), Error> {
+        if feature.interval.start() != 0 || feature.interval.is_empty() {
+            return Err(invalid("circular GFF3 landmark must start at position one"));
+        }
+        let length = feature.interval.end();
+        let contig = self.contig(&feature.contig);
+        if contig
+            .circular_length
+            .replace(length)
+            .is_some_and(|prior| prior != length)
+        {
+            return Err(invalid(format!(
+                "conflicting circular landmark lengths for {}",
+                feature.contig
+            )));
+        }
+        Ok(())
+    }
+
+    fn normalize_circular_rows(&mut self) -> Result<BTreeMap<String, u64>, Error> {
+        let mut circular = BTreeMap::new();
+        let mut needs_split = false;
+        for (name, contig) in &self.contigs {
+            let Some(length) = contig.circular_length else {
+                continue;
+            };
+            let span = Interval::new(0, length)?;
+            if contig
+                .sequence_len
+                .is_some_and(|observed| observed != length)
+                || contig
+                    .declared_region
+                    .is_some_and(|declared| declared != span)
+            {
+                return Err(invalid(format!(
+                    "circular landmark length disagrees with contig {name}"
+                )));
+            }
+            circular.insert(name.clone(), length);
+            needs_split |= contig.annotation_end > length;
+        }
+        if !needs_split {
+            return Ok(circular);
+        }
+
+        // Landmark declarations can follow their children. Replay staged records
+        // only when the final coordinates show an origin-spanning contig.
+        let memory = self.options.memory_limit;
+        let directory = self.options.temp_dir.clone();
+        let records = std::mem::replace(
+            &mut self.records,
+            Table::new(memory / 16, directory.clone()),
+        );
+        let mut attributes = std::mem::replace(
+            &mut self.attributes,
+            Table::new((memory / 8).min(8 << 20), directory.clone()),
+        );
+        self.coordinates = Sorter::new(memory / 16, directory.clone());
+        self.lookup = Sorter::new((memory / 8).min(8 << 20), directory.clone());
+        self.parent_names = Table::new(memory / 16, directory);
+        self.names.clear();
+        self.annotation_cost = self
+            .annotation_cost
+            .saturating_sub(records.len().saturating_mul(2));
+        for contig in self.contigs.values_mut() {
+            contig.annotation_start = None;
+            contig.annotation_end = 0;
+        }
+        let mut gff3_rows = std::mem::take(&mut self.gff3_rows).into_iter().peekable();
+        let mut index = 0;
+        records.consume(|row| {
+            let feature = self.staged_feature(row, &mut attributes)?;
+            while gff3_rows.peek().is_some_and(|range| range.end <= index) {
+                gff3_rows.next();
+            }
+            let is_gff = gff3_rows.peek().is_some_and(|range| range.contains(&index));
+            index += 1;
+            if is_gff
+                && let Some(&length) = circular.get(&feature.contig)
+                && feature.interval.end() > length
+            {
+                for part in crate::circular::split_feature(feature, length, index - 1)? {
+                    self.push_feature(&part)?;
+                }
+            } else {
+                self.push_feature(&feature)?;
+            }
+            Ok(())
+        })?;
+        Ok(circular)
+    }
+
+    fn staged_feature(&self, row: [u64; 13], attrs: &mut Table<3>) -> Result<Feature, Error> {
+        let mut attributes = Vec::<Attribute>::new();
+        let mut previous_group = None;
+        for index in row[11]..row[11] + row[12] {
+            let [key, value, group] = attrs.get(index as usize)?;
+            if previous_group != Some(group) {
+                previous_group = Some(group);
+                attributes.push(Attribute {
+                    key: self.pool.get(unpack(key)).into(),
+                    values: Vec::new(),
+                });
+            }
+            attributes
+                .last_mut()
+                .unwrap()
+                .values
+                .push(self.pool.get(unpack(value)).into());
+        }
+        Ok(Feature {
+            contig: self.metadata_pool.get([row[0], row[1]]).into(),
+            source: self.pool.get([row[2], row[3]]).into(),
+            kind: self.pool.get([row[4], row[5]]).into(),
+            interval: Interval::new(row[6], row[7])?,
+            strand: Strand::parse(&char::from(row[8] as u8).to_string())?,
+            phase: (row[9] < 3).then_some(row[9] as u8),
+            score: (row[10] != u64::MAX).then(|| f64::from_bits(row[10])),
+            attributes,
+        })
     }
 
     fn record_gtf_inference(
@@ -870,6 +1006,7 @@ impl ReferenceBuilder {
             ));
         }
         self.finish_gtf_inference()?;
+        let circular = self.normalize_circular_rows()?;
         let mut contigs = Vec::with_capacity(self.contigs.len());
         let metadata = self.metadata_pool.intern(&self.options.assembly);
         for name in self.contig_genetic_codes.keys() {
@@ -903,6 +1040,9 @@ impl ReferenceBuilder {
         if !self.contig_genetic_codes.is_empty() {
             manifest["contig_genetic_codes"] = json!(self.contig_genetic_codes);
         }
+        if !circular.is_empty() {
+            manifest["circular_contigs"] = json!(circular);
+        }
         let identity = self.metadata_pool.intern(&manifest.to_string());
         for (name, contig) in &self.contigs {
             let len = contig.sequence_len.unwrap_or(u64::MAX);
@@ -912,6 +1052,9 @@ impl ReferenceBuilder {
                 )));
             }
             if contig.annotation_end > len
+                || contig
+                    .circular_length
+                    .is_some_and(|length| contig.annotation_end > length)
                 || contig
                     .declared_region
                     .is_some_and(|region| region.end() > len)

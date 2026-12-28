@@ -98,6 +98,11 @@ fn stage_annotation(
 }
 
 fn parse_region(region: &str) -> Result<(&str, Interval), Error> {
+    let (contig, start, end) = parse_region_bounds(region)?;
+    Ok((contig, Interval::from_inclusive(start, end)?))
+}
+
+fn parse_region_bounds(region: &str) -> Result<(&str, u64, u64), Error> {
     let (contig, span) = region
         .rsplit_once(':')
         .ok_or_else(|| error("region must use CONTIG:START-END"))?;
@@ -113,7 +118,34 @@ fn parse_region(region: &str) -> Result<(&str, Interval), Error> {
     let end = end
         .parse()
         .map_err(|_| error("region end must be a positive integer"))?;
-    Ok((contig, Interval::from_inclusive(start, end)?))
+    Ok((contig, start, end))
+}
+
+fn query_spans<'a>(
+    db: &ReferenceDb,
+    region: &'a str,
+) -> Result<(&'a str, Interval, Option<Interval>), Error> {
+    let (contig, start, end) = parse_region_bounds(region)?;
+    if start <= end {
+        return Ok((contig, Interval::from_inclusive(start, end)?, None));
+    }
+    let length = kira_reference::circular::contig_length(db, contig)?.ok_or_else(|| {
+        error(format!(
+            "origin-spanning region requires a circular landmark for {contig}"
+        ))
+    })?;
+    let [high, low] = kira_reference::circular::origin_spans(length, start, end)?;
+    Ok((contig, high, Some(low)))
+}
+
+fn unique_rows(
+    ids: impl Iterator<Item = Result<FeatureId, Error>>,
+) -> impl Iterator<Item = Result<FeatureId, Error>> {
+    let mut seen = BTreeSet::new();
+    ids.filter(move |result| match result {
+        Ok(id) => seen.insert(*id),
+        Err(_) => true,
+    })
 }
 
 fn attribute_arg(text: &str) -> Result<(String, String), String> {
@@ -182,27 +214,57 @@ fn build(command: &Build, memory_limit: usize) -> Result<(), Error> {
 fn plan_query<'a>(
     db: &'a ReferenceDb,
     query: &'a Query,
-) -> Result<kira_reference::QueryPlan<'a>, Error> {
-    let keys = query
-        .id
-        .as_deref()
-        .map(Lookup::Id)
-        .into_iter()
-        .chain(query.view.kind.as_deref().map(Lookup::Type))
-        .chain(
-            query
-                .attribute
-                .iter()
-                .map(|(key, value)| Lookup::Attribute { key, value }),
-        );
-    db.plan(keys, query.region.as_deref().map(parse_region).transpose()?)
+) -> Result<
+    (
+        kira_reference::QueryPlan<'a>,
+        Option<kira_reference::QueryPlan<'a>>,
+    ),
+    Error,
+> {
+    let keys = || {
+        query
+            .id
+            .as_deref()
+            .map(Lookup::Id)
+            .into_iter()
+            .chain(query.view.kind.as_deref().map(Lookup::Type))
+            .chain(
+                query
+                    .attribute
+                    .iter()
+                    .map(|(key, value)| Lookup::Attribute { key, value }),
+            )
+    };
+    let Some(region) = query.region.as_deref() else {
+        return db.plan(keys(), None).map(|plan| (plan, None));
+    };
+    let (contig, span, tail) = query_spans(db, region)?;
+    let plan = db.plan(keys(), Some((contig, span)))?;
+    let tail = tail
+        .map(|span| db.plan(keys(), Some((contig, span))))
+        .transpose()?;
+    Ok((plan, tail))
 }
+
 fn run_query(output: &mut dyn Write, db: &ReferenceDb, query: Query) -> Result<(), Error> {
-    let plan = plan_query(db, &query)?;
+    let (plan, tail) = plan_query(db, &query)?;
     if query.explain {
         explain_cost(&plan)?;
+        if let Some(tail) = &tail {
+            explain_cost(tail)?;
+        }
     }
-    emit_view(output, db, plan.execute()?, &query.view)
+    let rows = plan.execute()?;
+    if let Some(tail) = tail {
+        emit_view(
+            output,
+            db,
+            unique_rows(rows.chain(tail.execute()?)),
+            &query.view,
+        )
+    } else {
+        emit_view(output, db, rows, &query.view)
+    }
 }
 
 fn explain_cost(plan: &kira_reference::QueryPlan<'_>) -> Result<(), Error> {
@@ -321,18 +383,33 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         }
         Command::Region(command) => {
             let db = open(&command.view.database)?;
-            let (contig, interval) = parse_region(&command.region)?;
-            emit_view(output, &db, db.region(contig, interval)?, &command.view)?;
+            let (contig, interval, tail) = query_spans(&db, &command.region)?;
+            let rows = db.region(contig, interval)?;
+            if let Some(tail) = tail {
+                emit_view(
+                    output,
+                    &db,
+                    unique_rows(rows.chain(db.region(contig, tail)?)),
+                    &command.view,
+                )?;
+            } else {
+                emit_view(output, &db, rows, &command.view)?;
+            }
         }
         Command::RegionBlocks(command) => {
             let db = open(&command.view.database)?;
-            let (contig, interval) = parse_region(&command.region)?;
-            emit_view(
-                output,
-                &db,
-                db.region_blocks(contig, interval)?,
-                &command.view,
-            )?;
+            let (contig, interval, tail) = query_spans(&db, &command.region)?;
+            let rows = db.region_blocks(contig, interval)?;
+            if let Some(tail) = tail {
+                emit_view(
+                    output,
+                    &db,
+                    unique_rows(rows.chain(db.region_blocks(contig, tail)?)),
+                    &command.view,
+                )?;
+            } else {
+                emit_view(output, &db, rows, &command.view)?;
+            }
         }
         Command::Nearest {
             query,
@@ -418,9 +495,13 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         Command::Query(query) => run_query(output, &open(&query.view.database)?, query)?,
         Command::Explain(query) => {
             let db = open(&query.view.database)?;
-            let plan = plan_query(&db, &query)?;
+            let (plan, tail) = plan_query(&db, &query)?;
             writeln!(output, "{}", plan.seed())?;
             explain_cost(&plan)?;
+            if let Some(tail) = tail {
+                writeln!(output, "{}", tail.seed())?;
+                explain_cost(&tail)?;
+            }
         }
         Command::ExportSaf {
             database,
@@ -518,7 +599,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         }
         Command::Sequence(command) => {
             let db = open_subset(&command.database, ReferenceScope::Sequence)?;
-            let (contig, interval) = parse_region(&command.region)?;
+            let (contig, interval, tail) = query_spans(&db, &command.region)?;
             if interval.end() > db.sequence_len(contig)? {
                 return Err(error(format!(
                     "sequence interval exceeds contig {contig} length"
@@ -536,13 +617,16 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 output,
                 ">{contig}:{}-{}",
                 interval.start() + 1,
-                interval.end()
+                tail.unwrap_or(interval).end()
             )?;
             let mut wrapped = FastaLines {
                 output: &mut *output,
                 column: 0,
             };
             db.copy_sequence(contig, interval, &mut wrapped)?;
+            if let Some(tail) = tail {
+                db.copy_sequence(contig, tail, &mut wrapped)?;
+            }
             if wrapped.column != 0 {
                 writeln!(output)?;
             }

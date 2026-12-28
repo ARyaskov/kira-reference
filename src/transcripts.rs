@@ -415,6 +415,7 @@ pub(crate) fn contains(parent: FeatureRef<'_>, child: FeatureRef<'_>) -> bool {
 pub(crate) struct TranscriptModel<'a> {
     pub(crate) row: FeatureRef<'a>,
     parts: Vec<FeatureRef<'a>>,
+    circular_origin: Option<u64>,
     pub(crate) exons: Vec<Interval>,
     pub(crate) codons: [Vec<FeatureRef<'a>>; 2],
     cds: Vec<FeatureRef<'a>>,
@@ -429,9 +430,15 @@ impl<'a> TranscriptModel<'a> {
             return Err(invalid("projection requires a transcript feature"));
         }
         let parts = crate::interop::logical_parts(db, row)?;
+        let circular_origin = if parts.len() > 1 {
+            crate::circular::feature_origin(parts.iter().copied())?
+        } else {
+            None
+        };
         let mut model = Self {
             row,
             parts,
+            circular_origin,
             exons: Vec::new(),
             codons: [Vec::new(), Vec::new()],
             cds: Vec::new(),
@@ -494,7 +501,7 @@ impl<'a> TranscriptModel<'a> {
         if self.overlapping_exons() {
             return Err(invalid("projection requires nonoverlapping exon intervals"));
         }
-        TranscriptProjection::from_exons(self.row, &self.exons).map(Some)
+        TranscriptProjection::from_exons(self.row, &self.exons, self.circular_origin).map(Some)
     }
 
     /// A CDS row spans at most one exon. Adjacent exons remain distinct annotations.
@@ -516,7 +523,7 @@ impl<'a> TranscriptModel<'a> {
     }
 
     pub(crate) fn coding_models(&self) -> Result<Vec<CodingModel<'a>>, Error> {
-        group_cds(&self.cds, self.row.strand)
+        group_cds(&self.cds, self.row.strand, self.circular_origin)
     }
 }
 
@@ -628,6 +635,7 @@ pub fn coding_models<'a>(
 pub(crate) fn group_cds<'a>(
     rows: &[FeatureRef<'a>],
     strand: Strand,
+    parent_origin: Option<u64>,
 ) -> Result<Vec<CodingModel<'a>>, Error> {
     let mut grouped = BTreeMap::<_, Vec<_>>::new();
     for &row in rows {
@@ -644,7 +652,9 @@ pub(crate) fn group_cds<'a>(
     Ok(grouped
         .into_iter()
         .map(|(id, mut segments)| {
-            segments.sort_unstable_by_key(|row| row.interval);
+            segments.sort_unstable_by_key(|row| {
+                crate::circular::order_key(row.interval, parent_origin)
+            });
             if strand == Strand::Reverse {
                 segments.reverse();
             }

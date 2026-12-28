@@ -196,6 +196,24 @@ impl ReferenceDb {
         if manifest["assembly"].as_str() != Some(self.assembly()?) || manifest["version"] != 1 {
             return Err(invalid("inconsistent reference manifest"));
         }
+        if let Some(circular) = manifest.get("circular_contigs") {
+            for (name, length) in circular
+                .as_object()
+                .ok_or_else(|| invalid("invalid circular contig manifest"))?
+            {
+                let length = length
+                    .as_u64()
+                    .filter(|&n| n > 0)
+                    .ok_or_else(|| invalid("invalid circular contig length"))?;
+                if self
+                    .contig_entry(name)?
+                    .1
+                    .is_some_and(|observed| observed != length)
+                {
+                    return Err(invalid("circular length disagrees with reference sequence"));
+                }
+            }
+        }
         for name in self.genetic_code_resolver()?.contig_names() {
             self.contig_entry(name).map_err(|_| {
                 invalid(format!(

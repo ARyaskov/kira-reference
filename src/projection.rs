@@ -13,6 +13,7 @@ pub struct TranscriptProjection<'a> {
     pub contig: &'a str,
     pub strand: Strand,
     genomic_order: Vec<ProjectedSegment>,
+    circular_order: Option<Vec<ProjectedSegment>>,
     length: u64,
 }
 
@@ -26,7 +27,11 @@ impl<'a> TranscriptProjection<'a> {
             .ok_or_else(|| invalid("projection requires annotated exon intervals"))
     }
 
-    pub(crate) fn from_exons(row: FeatureRef<'a>, exons: &[Interval]) -> Result<Self, Error> {
+    pub(crate) fn from_exons(
+        row: FeatureRef<'a>,
+        exons: &[Interval],
+        origin: Option<u64>,
+    ) -> Result<Self, Error> {
         if !matches!(row.strand, Strand::Forward | Strand::Reverse) {
             return Err(invalid("projection requires a known transcript strand"));
         }
@@ -37,7 +42,10 @@ impl<'a> TranscriptProjection<'a> {
         })?;
         let mut cursor = 0;
         let mut genomic_order = Vec::with_capacity(exons.len());
-        for &exon in exons {
+        let split = origin.map_or(0, |origin| {
+            exons.partition_point(|span| span.start() < origin)
+        });
+        for &exon in exons[split..].iter().chain(&exons[..split]) {
             let (start, end) = if row.strand == Strand::Forward {
                 (cursor, cursor + exon.len())
             } else {
@@ -49,10 +57,19 @@ impl<'a> TranscriptProjection<'a> {
                 transcript: Interval::new(start, end)?,
             });
         }
+        let circular_order = (split != 0 && split != exons.len()).then(|| {
+            let mut blocks = genomic_order.clone();
+            if row.strand == Strand::Reverse {
+                blocks.reverse();
+            }
+            genomic_order.rotate_right(split);
+            blocks
+        });
         Ok(Self {
             contig: row.contig,
             strand: row.strand,
             genomic_order,
+            circular_order,
             length,
         })
     }
@@ -97,7 +114,9 @@ impl<'a> TranscriptProjection<'a> {
                 )
             })
             .collect();
-        if self.strand == Strand::Reverse {
+        if self.circular_order.is_some() {
+            result.sort_unstable_by_key(|block| block.transcript);
+        } else if self.strand == Strand::Reverse {
             result.reverse();
         }
         result
@@ -111,15 +130,16 @@ impl<'a> TranscriptProjection<'a> {
         if interval.end() > self.length {
             return Err(invalid("projection interval exceeds transcript length"));
         }
-        let ascending = self.strand == Strand::Forward;
-        let start = self.genomic_order.partition_point(|block| {
+        let blocks = self.circular_order.as_ref().unwrap_or(&self.genomic_order);
+        let ascending = self.strand == Strand::Forward || self.circular_order.is_some();
+        let start = blocks.partition_point(|block| {
             if ascending {
                 block.transcript.end() <= interval.start()
             } else {
                 block.transcript.start() >= interval.end()
             }
         });
-        let mut result: Vec<_> = self.genomic_order[start..]
+        let mut result: Vec<_> = blocks[start..]
             .iter()
             .copied()
             .take_while(|block| {
