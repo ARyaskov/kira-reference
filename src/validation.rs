@@ -2,8 +2,9 @@
 
 use crate::projection::TranscriptProjection;
 use crate::transcripts::{
-    CodingException, CodingModel, CodingSequence, TranscriptModel, append_span,
-    cds_has_internal_gap, cds_phase, coding_sequence, contains, sequence_for_model,
+    CodingContext, CodingException, CodingModel, CodingSequence, TranscriptModel, append_span,
+    cds_has_internal_gap, cds_phase, coding_identifier, coding_sequence, contains, group_cds,
+    sequence_for_model,
 };
 use crate::{Error, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand, invalid};
 use serde_json::{Value, json};
@@ -353,6 +354,27 @@ pub fn validate_reference(
         }
         if transcript {
             validate_transcript(db, row, profile, report)?;
+        } else if crate::is_gene(row.kind) {
+            validate_direct_gene_cds(db, row, profile, report)?;
+        } else if is_cds(row.kind) {
+            let mut has_parent = false;
+            let mut supported = false;
+            for parent in db.parents(id)? {
+                let kind = db.feature(parent?)?.kind;
+                has_parent = true;
+                supported |= crate::is_gene(kind) || crate::is_transcript(kind);
+            }
+            if !has_parent {
+                validate_unparented_cds(db, row, profile, report)?;
+            } else if !supported {
+                report.skipped("cds_owner");
+                report.feature(
+                    "unsupported_cds_owner",
+                    "CDS has no supported gene or transcript parent",
+                    id,
+                    true,
+                );
+            }
         }
     }
     Ok(())
@@ -373,6 +395,114 @@ fn another_gene_part_contains(
         }
     }
     Ok(false)
+}
+
+fn validate_direct_gene_cds(
+    db: &ReferenceDb,
+    gene: FeatureRef<'_>,
+    profile: ValidationProfile,
+    report: &mut ValidationReport,
+) -> Result<(), Error> {
+    let mut segments = Vec::new();
+    for child in db.children(gene.id)? {
+        let row = db.feature(child?)?;
+        if is_cds(row.kind) {
+            segments.push(row);
+        }
+    }
+    if segments.is_empty() {
+        return Ok(());
+    }
+
+    // The graph connects children to every physical part of a structural ID.
+    let mut parts = vec![gene];
+    if let Some(name) = gene.values("ID").next().transpose()? {
+        parts.clear();
+        for id in db.lookup(crate::Lookup::Id(name))? {
+            let part = db.feature(id?)?;
+            if crate::is_gene(part.kind) && part.contig == gene.contig && part.strand == gene.strand
+            {
+                if part.id < gene.id {
+                    return Ok(());
+                }
+                parts.push(part);
+            }
+        }
+    }
+    validate_direct_cds_models(db, &parts, &segments, profile, report)
+}
+
+fn validate_unparented_cds(
+    db: &ReferenceDb,
+    row: FeatureRef<'_>,
+    profile: ValidationProfile,
+    report: &mut ValidationReport,
+) -> Result<(), Error> {
+    let mut rows = vec![row];
+    if let Some(name) = row.values("ID").next().transpose()? {
+        rows.clear();
+        for peer in db.lookup(crate::Lookup::Id(name))? {
+            let peer = db.feature(peer?)?;
+            if is_cds(peer.kind)
+                && peer.contig == row.contig
+                && peer.strand == row.strand
+                && db.parents(peer.id)?.next().transpose()?.is_none()
+            {
+                if peer.id < row.id {
+                    return Ok(());
+                }
+                rows.push(peer);
+            }
+        }
+    }
+    validate_direct_cds_models(db, &[], &rows, profile, report)
+}
+
+fn validate_direct_cds_models(
+    db: &ReferenceDb,
+    parts: &[FeatureRef<'_>],
+    rows: &[FeatureRef<'_>],
+    profile: ValidationProfile,
+    report: &mut ValidationReport,
+) -> Result<(), Error> {
+    let Some(first) = rows.first() else {
+        return Ok(());
+    };
+    // Discontinuous GFF3 features must identify their component rows.
+    // Independent anonymous CDS under the same gene are separate products.
+    let mut models = Vec::new();
+    let mut identified = Vec::new();
+    for &row in rows {
+        match coding_identifier(row) {
+            Ok(Some(_)) => identified.push(row),
+            Ok(None) => models.push(CodingModel {
+                id: None,
+                segments: vec![row],
+            }),
+            Err(error) => {
+                report.feature("cds_model_identity", error.to_string(), row.id, false);
+            }
+        }
+    }
+    match group_cds(&identified, Strand::Forward) {
+        Ok(grouped) => models.extend(grouped),
+        Err(error) => {
+            report.feature("cds_model_identity", error.to_string(), first.id, false);
+        }
+    }
+    for mut coding in models {
+        if coding.segments[0].strand == Strand::Reverse {
+            coding.segments.reverse();
+        }
+        let context = CodingContext::Direct {
+            anchor: coding.segments[0],
+            gene_parts: parts,
+        };
+        report.checked("coding_models");
+        report.checked("direct_cds_models");
+        validate_coding_model(db, &context, profile, coding, None, None, report)?;
+    }
+    Ok(())
 }
 
 fn validate_transcript(
@@ -445,7 +575,7 @@ fn validate_transcript(
                 report.checked("coding_models");
                 validate_coding_model(
                     db,
-                    &model,
+                    &CodingContext::Transcript(&model),
                     profile,
                     coding,
                     projection,
@@ -460,14 +590,14 @@ fn validate_transcript(
 
 fn validate_coding_model(
     db: &ReferenceDb,
-    model: &TranscriptModel<'_>,
+    model: &CodingContext<'_, '_>,
     profile: ValidationProfile,
     coding: CodingModel<'_>,
     projection: Option<&TranscriptProjection<'_>>,
     codons: Option<&[Vec<FeatureRef<'_>>; 2]>,
     report: &mut ValidationReport,
 ) -> Result<(), Error> {
-    let transcript = model.row;
+    let transcript = model.anchor();
     let id = transcript.id;
     let cds = &coding.segments;
     let exceptions = model.exceptions_for(cds)?;
@@ -507,17 +637,22 @@ fn validate_coding_model(
         );
     }
     let within_transcript = cds.iter().all(|&row| model.contains(row));
-    report.checked("cds_transcript_membership");
-    if !within_transcript {
-        report.feature(
-            "cds_locus",
+    let (membership, locus_message) = match model {
+        CodingContext::Transcript(_) => (
+            "cds_transcript_membership",
             "CDS segment falls outside the transcript locus or strand",
-            id,
-            false,
-        );
+        ),
+        CodingContext::Direct { .. } => (
+            "direct_cds_membership",
+            "CDS segment falls outside its coding locus or strand",
+        ),
+    };
+    report.checked(membership);
+    if !within_transcript {
+        report.feature("cds_locus", locus_message, id, false);
     }
     let within_exons = cds.iter().all(|&row| model.covers_cds(row));
-    if !model.exons.is_empty() {
+    if model.has_exons() {
         report.checked("cds_exon_membership");
     } else {
         report.skipped("cds_exon_membership");
@@ -554,7 +689,9 @@ fn validate_coding_model(
             report.not_applicable("annotated_codon_geometry");
             report.not_applicable("annotated_codon_sequence");
         }
-        validate_codon_geometry(model, cds, projection, codons, report);
+        if let CodingContext::Transcript(model) = model {
+            validate_codon_geometry(model, cds, projection, codons, report);
+        }
     }
 
     report_coding_exceptions(&exceptions, id, report);
@@ -567,7 +704,7 @@ fn validate_coding_model(
         || internal_gap
         || !within_transcript
         || !within_exons
-        || (!model.exons.is_empty() && projection.is_none());
+        || (model.has_exons() && projection.is_none());
     if invalid_geometry {
         report.checked("coding_models_with_invalid_geometry");
     }

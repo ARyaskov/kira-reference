@@ -320,7 +320,7 @@ pub struct CodingModel<'a> {
     pub segments: Vec<FeatureRef<'a>>,
 }
 
-fn coding_identifier(row: FeatureRef<'_>) -> Result<Option<&str>, Error> {
+pub(crate) fn coding_identifier(row: FeatureRef<'_>) -> Result<Option<&str>, Error> {
     let identifier = |attribute: &'static str| -> Result<Option<&str>, Error> {
         let mut ids = row.values(attribute);
         let first = ids.next().transpose()?;
@@ -459,46 +459,111 @@ impl<'a> TranscriptModel<'a> {
         &self,
         segments: &[FeatureRef<'_>],
     ) -> Result<BTreeSet<CodingException>, Error> {
-        use CodingException::*;
-        let mut exceptions = BTreeSet::new();
-        if self.has_selenocysteine {
-            exceptions.insert(Selenocysteine);
-        }
-        for row in std::iter::once(self.row).chain(segments.iter().copied()) {
-            for value in row.values("exception") {
-                let value = value?;
-                if value.is_empty() || value == "false" {
-                    continue;
-                }
-                exceptions.insert(match value {
-                    "ribosomal slippage" => RibosomalSlippage,
-                    "rearrangement required for product" => Rearrangement,
-                    "unclassified transcription discrepancy" => TranscriptionDiscrepancy,
-                    "unclassified translation discrepancy" => TranslationDiscrepancy,
-                    "annotated by transcript or proteomic data" => ProductEvidence,
-                    _ => Unknown,
-                });
-            }
-            for value in row.values("pseudo") {
-                if value? == "true" {
-                    exceptions.insert(Pseudogene);
-                }
-            }
-            for value in row.values("transl_except") {
-                if !value?.is_empty() {
-                    exceptions.insert(CodonOverride);
-                }
-            }
-            if row.kind == "pseudogenic_transcript" {
-                exceptions.insert(Pseudogene);
-            }
-        }
-        Ok(exceptions)
+        coding_exceptions(
+            std::iter::once(self.row).chain(segments.iter().copied()),
+            self.has_selenocysteine,
+        )
     }
 
     pub(crate) fn coding_models(&self) -> Result<Vec<CodingModel<'a>>, Error> {
         group_cds(&self.cds, self.row.strand)
     }
+}
+
+/// Geometry and annotation context of a coding model.
+pub(crate) enum CodingContext<'a, 'model> {
+    Transcript(&'model TranscriptModel<'a>),
+    Direct {
+        anchor: FeatureRef<'a>,
+        gene_parts: &'model [FeatureRef<'a>],
+    },
+}
+
+impl<'a> CodingContext<'a, '_> {
+    pub(crate) fn anchor(&self) -> FeatureRef<'a> {
+        match self {
+            Self::Transcript(model) => model.row,
+            Self::Direct { anchor, .. } => *anchor,
+        }
+    }
+
+    pub(crate) fn contains(&self, row: FeatureRef<'_>) -> bool {
+        match self {
+            Self::Transcript(model) => model.contains(row),
+            Self::Direct { anchor, gene_parts } => {
+                row.contig == anchor.contig
+                    && row.strand == anchor.strand
+                    && matches!(row.strand, Strand::Forward | Strand::Reverse)
+                    && !row.interval.is_empty()
+                    && (gene_parts.is_empty() || gene_parts.iter().any(|part| contains(*part, row)))
+            }
+        }
+    }
+
+    pub(crate) fn has_exons(&self) -> bool {
+        matches!(self, Self::Transcript(model) if !model.exons.is_empty())
+    }
+
+    pub(crate) fn covers_cds(&self, row: FeatureRef<'_>) -> bool {
+        match self {
+            Self::Transcript(model) => model.covers_cds(row),
+            Self::Direct { .. } => true,
+        }
+    }
+
+    pub(crate) fn exceptions_for(
+        &self,
+        segments: &[FeatureRef<'_>],
+    ) -> Result<BTreeSet<CodingException>, Error> {
+        match self {
+            Self::Transcript(model) => model.exceptions_for(segments),
+            Self::Direct { gene_parts, .. } => coding_exceptions(
+                gene_parts.iter().copied().chain(segments.iter().copied()),
+                false,
+            ),
+        }
+    }
+}
+
+fn coding_exceptions<'a>(
+    rows: impl Iterator<Item = FeatureRef<'a>>,
+    selenocysteine: bool,
+) -> Result<BTreeSet<CodingException>, Error> {
+    use CodingException::*;
+    let mut exceptions = BTreeSet::new();
+    if selenocysteine {
+        exceptions.insert(Selenocysteine);
+    }
+    for row in rows {
+        for value in row.values("exception") {
+            let value = value?;
+            if value.is_empty() || value == "false" {
+                continue;
+            }
+            exceptions.insert(match value {
+                "ribosomal slippage" => RibosomalSlippage,
+                "rearrangement required for product" => Rearrangement,
+                "unclassified transcription discrepancy" => TranscriptionDiscrepancy,
+                "unclassified translation discrepancy" => TranslationDiscrepancy,
+                "annotated by transcript or proteomic data" => ProductEvidence,
+                _ => Unknown,
+            });
+        }
+        for value in row.values("pseudo") {
+            if value? == "true" {
+                exceptions.insert(Pseudogene);
+            }
+        }
+        for value in row.values("transl_except") {
+            if !value?.is_empty() {
+                exceptions.insert(CodonOverride);
+            }
+        }
+        if row.kind == "pseudogenic_transcript" {
+            exceptions.insert(Pseudogene);
+        }
+    }
+    Ok(exceptions)
 }
 
 /// Resolve direct CDS children into independent models.
@@ -510,7 +575,10 @@ pub fn coding_models<'a>(
     TranscriptModel::load(db, transcript.id)?.coding_models()
 }
 
-fn group_cds<'a>(rows: &[FeatureRef<'a>], strand: Strand) -> Result<Vec<CodingModel<'a>>, Error> {
+pub(crate) fn group_cds<'a>(
+    rows: &[FeatureRef<'a>],
+    strand: Strand,
+) -> Result<Vec<CodingModel<'a>>, Error> {
     let mut grouped = BTreeMap::<_, Vec<_>>::new();
     for &row in rows {
         grouped
@@ -626,17 +694,23 @@ pub fn coding_sequence_for(
     let coding = select_model(models, model_id)?;
     let projection = model.projection()?;
     let exceptions = model.exceptions_for(&coding.segments)?;
-    sequence_for_model(db, &model, coding, projection.as_ref(), exceptions)
+    sequence_for_model(
+        db,
+        &CodingContext::Transcript(&model),
+        coding,
+        projection.as_ref(),
+        exceptions,
+    )
 }
 
 pub(crate) fn sequence_for_model(
     db: &ReferenceDb,
-    model: &TranscriptModel<'_>,
+    model: &CodingContext<'_, '_>,
     coding: CodingModel<'_>,
     projection: Option<&TranscriptProjection<'_>>,
     exceptions: BTreeSet<CodingException>,
 ) -> Result<CodingSequence, Error> {
-    let transcript = model.row;
+    let transcript = model.anchor();
     let rows = coding.segments;
     if projection.is_some_and(|projection| cds_has_internal_gap(projection, &rows)) {
         return Err(invalid(

@@ -264,3 +264,60 @@ fn ncbi_downgrades_phase_only_for_relevant_typed_exceptions() {
         }
     }
 }
+
+#[test]
+fn biological_validation_checks_direct_cds_models_on_both_strands() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    // Forward and reverse models both encode ATG AAA TAA across two segments.
+    let annotation = concat!(
+        "##gff-version 3\n",
+        "chr1\ttest\tgene\t1\t12\t.\t+\t.\tID=g\n",
+        "chr1\ttest\tCDS\t1\t4\t.\t+\t0\tID=c;Parent=g\n",
+        "chr1\ttest\tCDS\t8\t12\t.\t+\t2\tID=c;Parent=g\n",
+        "chr2\ttest\tCDS\t1\t5\t.\t-\t2\tID=r\n",
+        "chr2\ttest\tCDS\t9\t12\t.\t-\t0\tID=r\n",
+    );
+    fs::write(path.join("direct.gff3"), annotation).unwrap();
+    fs::write(
+        path.join("test.fa"),
+        ">chr1\nATGANNN AATAA\n>chr2\nTTATTNNNTCAT\n".replace(' ', ""),
+    )
+    .unwrap();
+    let args = [
+        "direct.gff3",
+        "--profile",
+        "biological",
+        "--fasta",
+        "test.fa",
+        "--report",
+        "-",
+    ];
+    let ok = run(path, &args);
+    assert!(
+        ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ok.stdout)
+    );
+    let result = json(&ok);
+    assert_eq!(result["checks"]["direct_cds_models"], 2);
+    assert_eq!(result["checks"]["coding_models_with_sequence"], 2);
+    assert_eq!(result["warnings"], 0);
+    assert_eq!(result["rule_coverage"]["cds_exon_membership"]["skipped"], 2);
+
+    fs::write(
+        path.join("direct.gff3"),
+        annotation.replace("\t2\tID=", "\t1\tID="),
+    )
+    .unwrap();
+    let wrong_phase = run(path, &args);
+    assert!(!wrong_phase.status.success());
+    assert_eq!(json(&wrong_phase)["errors"], 2);
+    assert!(
+        json(&wrong_phase)["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["code"] == "cds_phase_continuity")
+    );
+}
