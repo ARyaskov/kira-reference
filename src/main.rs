@@ -96,6 +96,17 @@ enum Command {
     Query(Query),
     /// Explain which index a query will use.
     Explain(Query),
+    /// Export feature intervals and their groups as SAF for kira-count.
+    ExportSaf {
+        #[command(flatten)]
+        database: Database,
+        #[arg(long = "type", default_value = "exon")]
+        feature_type: String,
+        #[arg(long, default_value = "gene_id")]
+        group_by: String,
+        #[arg(long, visible_alias = "out")]
+        output: Option<PathBuf>,
+    },
     /// Count feature records by type.
     Stats(Database),
     /// Emit transcript and gene biological IDs as two tab-separated columns.
@@ -988,6 +999,22 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         Command::Explain(query) => {
             let db = open(&query.view.database)?;
             writeln!(output, "{}", plan_query(&db, &query)?.seed())?;
+        }
+        Command::ExportSaf {
+            database,
+            feature_type,
+            group_by,
+            output: destination,
+        } => {
+            let db = open(&database)?;
+            let emit = |writer: &mut dyn Write| {
+                kira_reference::interop::write_saf(&db, &feature_type, &group_by, writer)
+            };
+            if let Some(path) = destination.filter(|path| path != Path::new("-")) {
+                write_new_file(&path, emit)?;
+            } else {
+                emit(output)?;
+            }
         }
         Command::Stats(database) => {
             let db = open(&database)?;

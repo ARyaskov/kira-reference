@@ -115,6 +115,7 @@ mod db;
 pub mod fai;
 pub mod formats;
 pub mod input;
+pub mod interop;
 mod storage;
 
 pub use builder::{BuildOptions, IdScope, ReferenceBuilder};
