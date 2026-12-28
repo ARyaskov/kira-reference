@@ -243,6 +243,23 @@ impl IndexedFasta {
         })
     }
 
+    /// Rebuild FAI geometry and check every GZI entry in one BGZF pass.
+    pub fn open_bgzf_checked(
+        path: impl AsRef<Path>,
+        index: FastaIndex,
+        gzi: impl AsRef<Path>,
+    ) -> Result<Self, Error> {
+        let mut file = crate::bgzf::IndexedBgzf::open(path, gzi)?;
+        let actual = FastaIndex::build(BufReader::with_capacity(64 * 1024, file.checked_stream()))?;
+        if actual != index {
+            return Err(invalid("FAI names or geometry disagree with FASTA"));
+        }
+        Ok(Self {
+            file: Source::Bgzf(file),
+            records: index.records.into_iter().collect(),
+        })
+    }
+
     pub fn len(&self, name: &str) -> Option<u64> {
         self.records.get(name).map(|record| record.length)
     }

@@ -44,3 +44,9 @@ Assembly report output preserves GenBank and RefSeq accession fields separately,
 including their stated relationship. It does not apply implicit chromosome aliases.
 
 [UCSC formats](https://genome.ucsc.edu/FAQ/FAQformat.html) | [SAM specification](https://samtools.github.io/hts-specs/SAMv1.pdf) | [BGZF and GZI](https://www.htslib.org/doc/bgzip.html) | [Tabix](https://www.htslib.org/doc/tabix.html)
+
+For an indexed `faidx --check-fai` request with BGZF and GZI, one streaming
+pass verifies the FAI geometry and every compressed and uncompressed
+offset in the GZI. Verification consumes the full BGZF stream before
+emitting the requested sequence. The default path checks the offsets
+encountered when seeking to the requested span.

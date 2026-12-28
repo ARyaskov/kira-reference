@@ -179,7 +179,7 @@ pub(super) enum Command {
         /// GZI index for a BGZF-compressed FASTA.
         #[arg(long)]
         gzi: Option<PathBuf>,
-        /// Rebuild geometry and compare every named record before reading.
+        /// Check FASTA line geometry and all BGZF block offsets when GZI is supplied.
         #[arg(long)]
         check_fai: bool,
         /// One-based inclusive CONTIG:START-END.

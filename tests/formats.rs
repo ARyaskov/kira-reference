@@ -501,3 +501,65 @@ fn gtf_roundtrip_preserves_cds_models_and_protein_accessions() {
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("CDS ID disagrees"));
 }
+
+#[test]
+fn checked_faidx_rejects_late_shifted_and_missing_gzi_entries() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    let fasta = b">x\nACGTACGTACGT\n";
+    let offsets = [0usize, 5, 8, 12, fasta.len()];
+    let mut compressed = Vec::new();
+    let mut gzi = 3u64.to_le_bytes().to_vec();
+    for pair in offsets.windows(2) {
+        let [start, end] = [pair[0], pair[1]];
+        if start != 0 {
+            gzi.extend_from_slice(&(compressed.len() as u64).to_le_bytes());
+            gzi.extend_from_slice(&(start as u64).to_le_bytes());
+        }
+        compressed.extend_from_slice(&bgzf_block(&fasta[start..end]));
+    }
+    compressed.extend_from_slice(&bgzf_block(b""));
+    fs::write(path.join("ref.fa.gz"), compressed).unwrap();
+    fs::write(path.join("ref.gzi"), &gzi).unwrap();
+    let mut index = Vec::new();
+    FastaIndex::build(Cursor::new(fasta))
+        .unwrap()
+        .write(&mut index)
+        .unwrap();
+    fs::write(path.join("ref.fai"), index).unwrap();
+
+    let run_faidx = |index, check| {
+        let mut args = vec![
+            "faidx",
+            "--fasta",
+            "ref.fa.gz",
+            "--fai",
+            "ref.fai",
+            "--gzi",
+            index,
+            "--region",
+            "x:8-8",
+        ];
+        if check {
+            args.push("--check-fai");
+        }
+        run(path, &args)
+    };
+    let valid = run_faidx("ref.gzi", true);
+    assert!(valid.status.success(), "{valid:?}");
+    assert_eq!(valid.stdout, b">x:8-8\nT\n");
+
+    let mut truncated = gzi[..gzi.len() - 16].to_vec();
+    truncated[..8].copy_from_slice(&2u64.to_le_bytes());
+    fs::write(path.join("missing.gzi"), truncated).unwrap();
+    gzi[32..40].copy_from_slice(&9u64.to_le_bytes());
+    gzi[48..56].copy_from_slice(&13u64.to_le_bytes());
+    fs::write(path.join("shifted.gzi"), gzi).unwrap();
+
+    for corrupted in ["shifted.gzi", "missing.gzi"] {
+        let rejected = run_faidx(corrupted, true);
+        assert!(!rejected.status.success(), "{rejected:?}");
+        assert!(rejected.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&rejected.stderr).contains("GZI offsets disagree"));
+    }
+}

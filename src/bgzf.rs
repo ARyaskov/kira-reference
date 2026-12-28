@@ -79,6 +79,19 @@ impl IndexedBgzf {
         Ok(reader)
     }
 
+    /// Stream from offset zero while checking every indexed data block.
+    /// The caller must read to EOF to validate the entire directory.
+    pub(crate) fn checked_stream(&mut self) -> impl Read + '_ {
+        self.next_offset = 0;
+        self.position = 0;
+        self.block.clear();
+        CheckedStream {
+            bgzf: self,
+            uncompressed: 0,
+            next_entry: 0,
+        }
+    }
+
     pub(crate) fn seek_to(&mut self, offset: u64) -> io::Result<()> {
         let index = self
             .entries
@@ -154,6 +167,51 @@ impl IndexedBgzf {
         self.next_offset += size as u64;
         Ok(())
     }
+
+    fn copy_available(&mut self, output: &mut [u8]) -> usize {
+        let count = (self.block.len() - self.position).min(output.len());
+        output[..count].copy_from_slice(&self.block[self.position..self.position + count]);
+        self.position += count;
+        count
+    }
+}
+
+struct CheckedStream<'a> {
+    bgzf: &'a mut IndexedBgzf,
+    uncompressed: u64,
+    next_entry: usize,
+}
+
+impl Read for CheckedStream<'_> {
+    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+        if output.is_empty() {
+            return Ok(0);
+        }
+        while self.bgzf.position == self.bgzf.block.len() {
+            let compressed = self.bgzf.next_offset;
+            if compressed == self.bgzf.file_len {
+                if self.next_entry != self.bgzf.entries.len() {
+                    return Err(invalid_block("GZI lists offsets without BGZF data blocks"));
+                }
+                return Ok(0);
+            }
+
+            self.bgzf.load_block()?;
+            if self.bgzf.block.is_empty() {
+                // Empty BGZF members contain no addressable uncompressed bytes.
+                continue;
+            }
+            if self.bgzf.entries.get(self.next_entry) != Some(&(self.uncompressed, compressed)) {
+                return Err(invalid_block("GZI offsets disagree with the BGZF stream"));
+            }
+            self.next_entry += 1;
+            self.uncompressed = self
+                .uncompressed
+                .checked_add(self.bgzf.block.len() as u64)
+                .ok_or_else(|| invalid_block("BGZF uncompressed length overflow"))?;
+        }
+        Ok(self.bgzf.copy_available(output))
+    }
 }
 
 impl Read for IndexedBgzf {
@@ -164,10 +222,6 @@ impl Read for IndexedBgzf {
         while self.position == self.block.len() && self.next_offset < self.file_len {
             self.load_block()?;
         }
-        let available = self.block.len() - self.position;
-        let count = available.min(output.len());
-        output[..count].copy_from_slice(&self.block[self.position..self.position + count]);
-        self.position += count;
-        Ok(count)
+        Ok(self.copy_available(output))
     }
 }

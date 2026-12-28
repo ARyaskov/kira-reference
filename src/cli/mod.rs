@@ -600,13 +600,15 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         } => {
             let (contig, interval) = parse_region(&region)?;
             let index = FastaIndex::read(BufReader::new(File::open(fai)?))?;
-            if check_fai && FastaIndex::build(input::open(&fasta)?.0)? != index {
-                return Err(error("FAI names or geometry disagree with FASTA"));
-            }
-            let mut reader = if let Some(gzi) = gzi {
-                IndexedFasta::open_bgzf(fasta, index, gzi)?
-            } else {
-                IndexedFasta::open(fasta, index)?
+            let mut reader = match gzi {
+                Some(gzi) if check_fai => IndexedFasta::open_bgzf_checked(fasta, index, gzi)?,
+                Some(gzi) => IndexedFasta::open_bgzf(fasta, index, gzi)?,
+                None => {
+                    if check_fai && FastaIndex::build(input::open(&fasta)?.0)? != index {
+                        return Err(error("FAI names or geometry disagree with FASTA"));
+                    }
+                    IndexedFasta::open(fasta, index)?
+                }
             };
             if reader
                 .len(contig)
