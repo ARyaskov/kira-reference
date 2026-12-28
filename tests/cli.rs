@@ -368,3 +368,49 @@ fn nearest_distinguishes_intervening_bases_from_closest_base_distance() {
         .success()
     );
 }
+
+#[test]
+fn default_gene_map_preserves_equal_refseq_labels() {
+    let tmp = tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(
+        dir.join("labels.gtf"),
+        "x\ts\ttranscript\t1\t10\t.\t+\t.\tgene_id \"g\"; transcript_id \"g\";\n",
+    )
+    .unwrap();
+    stdout(dir, &["create", "labels.gtf", "--out", "db"]);
+    assert_eq!(stdout(dir, &["gene-map", "db"]), "g\tg\n");
+    assert_eq!(
+        stdout(dir, &["gene-map", "db", "--mode", "structural"]),
+        "transcript:g\tg\n"
+    );
+    assert_eq!(
+        stdout(
+            dir,
+            &[
+                "gene-map",
+                "db",
+                "--mode",
+                "explicit",
+                "--transcript-key",
+                "transcript_id"
+            ]
+        ),
+        "g\tg\n"
+    );
+    assert!(
+        !run(
+            dir,
+            &[
+                "gene-map",
+                "db",
+                "--mode",
+                "source",
+                "--transcript-key",
+                "ID"
+            ]
+        )
+        .status
+        .success()
+    );
+}

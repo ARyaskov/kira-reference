@@ -379,6 +379,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             )?;
         }
         Command::GeneMap {
+            mode,
             transcript_key,
             gene_key,
             allow_incomplete,
@@ -387,7 +388,28 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             output: destination,
         } => {
             let db = open(&database)?;
-            let map = db.gene_map(&transcript_key, &gene_key)?;
+            let keys = transcript_key.is_some() || gene_key.is_some();
+            let map = match mode.unwrap_or(if keys {
+                IdentifierMode::Explicit
+            } else {
+                IdentifierMode::Source
+            }) {
+                IdentifierMode::Source if !keys => db.source_gene_map()?,
+                IdentifierMode::Structural if !keys => db.gene_map("ID", "ID")?,
+                IdentifierMode::Explicit if keys => db.gene_map(
+                    transcript_key.as_deref().unwrap_or("ID"),
+                    gene_key.as_deref().unwrap_or("ID"),
+                )?,
+                _ => {
+                    return Err(error(
+                        "attribute keys require explicit mode, which needs at least one key",
+                    ));
+                }
+            };
+            eprintln!(
+                "transcripts_with_distinct_structural_id={}",
+                map.renamed_transcripts
+            );
             eprintln!(
                 "transcript_rows={} mapped={} missing={} ambiguous_ids={} excluded_types={:?}",
                 map.transcripts, map.mapped, map.missing, map.ambiguous, map.excluded_types

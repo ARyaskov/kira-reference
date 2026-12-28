@@ -17,3 +17,7 @@ rejects collisions and links between files. Select `shared` for shards of one
 annotation or `namespaced` to prefix identifiers with the one-based input number.
 UCSC GTF rows with identical gene and transcript labels use a structural
 `transcript:` prefix on the transcript while retaining the input attributes.
+
+The default gene-map source mode prefers transcript_id and gene_id with
+an ID fallback. Structural mode returns graph IDs. Supplying attribute keys
+selects explicit mode, with ID used for an unspecified column.

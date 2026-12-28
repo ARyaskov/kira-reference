@@ -56,6 +56,7 @@ pub struct GeneMap<'a> {
     pub pairs: BTreeSet<(&'a str, &'a str)>,
     pub transcripts: usize,
     pub mapped: usize,
+    pub renamed_transcripts: usize,
     pub missing: usize,
     pub ambiguous: usize,
     pub unknown_rna_types: BTreeSet<&'a str>,
@@ -83,6 +84,29 @@ impl ReferenceDb {
         transcript_key: &'a str,
         gene_key: &'a str,
     ) -> Result<GeneMap<'a>, Error> {
+        self.build_map(Some(transcript_key), Some(gene_key))
+    }
+
+    /// Prefer source keys and fall back to structural IDs when absent.
+    pub fn source_gene_map(&self) -> Result<GeneMap<'_>, Error> {
+        self.build_map(None, None)
+    }
+
+    fn build_map<'a>(
+        &'a self,
+        transcript_key: Option<&'a str>,
+        gene_key: Option<&'a str>,
+    ) -> Result<GeneMap<'a>, Error> {
+        let select = |row: FeatureRef<'a>, key: Option<&'a str>, default: &'static str| {
+            if let Some(key) = key {
+                return identifier(row, key);
+            }
+            if row.values(default).next().transpose()?.is_some() {
+                identifier(row, default)
+            } else {
+                identifier(row, "ID")
+            }
+        };
         let mut map = GeneMap::default();
         for (kind, _) in self.type_ranges()? {
             if !is_transcript(kind) {
@@ -97,12 +121,20 @@ impl ReferenceDb {
         for row in self.classified(is_transcript)? {
             let feature = self.feature(row)?;
             map.transcripts += 1;
-            let id = identifier(feature, transcript_key)?;
+            let id = select(feature, transcript_key, "transcript_id")?;
+            if feature
+                .values("ID")
+                .next()
+                .transpose()?
+                .is_some_and(|structural| structural != id)
+            {
+                map.renamed_transcripts += 1;
+            }
             let mut genes = BTreeSet::new();
             for parent in self.parents(row)? {
                 let parent = self.feature(parent?)?;
                 if is_gene(parent.kind) {
-                    genes.insert(identifier(parent, gene_key)?);
+                    genes.insert(select(parent, gene_key, "gene_id")?);
                 }
             }
             if genes.is_empty() {

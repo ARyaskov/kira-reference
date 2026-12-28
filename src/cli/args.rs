@@ -24,6 +24,13 @@ pub(super) enum Distance {
     Bedtools,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+pub(super) enum IdentifierMode {
+    Source,
+    Structural,
+    Explicit,
+}
+
 #[derive(Subcommand)]
 pub(super) enum Command {
     /// Build a new indexed reference from annotations, FASTA, or both.
@@ -107,10 +114,13 @@ pub(super) enum Command {
     Stats(Database),
     /// Emit transcript and gene biological IDs as two tab-separated columns.
     GeneMap {
-        #[arg(long, default_value = "ID")]
-        transcript_key: String,
-        #[arg(long, default_value = "ID")]
-        gene_key: String,
+        /// Prefer original labels unless explicit attribute keys are supplied.
+        #[arg(long, value_enum)]
+        mode: Option<IdentifierMode>,
+        #[arg(long)]
+        transcript_key: Option<String>,
+        #[arg(long)]
+        gene_key: Option<String>,
         #[arg(long)]
         allow_incomplete: bool,
         #[arg(long)]
