@@ -580,7 +580,7 @@ fn validate_transcript(
                     report.not_applicable("cds_phase");
                     report.not_applicable("cds_exon_membership");
                     report.not_applicable("cds_continuity");
-                    report_coding_exceptions(&model.exceptions_for(&[])?, id, report);
+                    report_coding_exceptions(&model.exceptions_for(db, None)?, id, report);
                     report.checked("cds_genetic_code");
                     if let Err(error) = resolve_genetic_code(db, transcript, &[]) {
                         report.feature("cds_genetic_code", error.to_string(), id, false);
@@ -604,15 +604,23 @@ fn validate_transcript(
             }
         }
         Ok(models) => {
-            let unique_model = models.len() == 1;
-            if !unique_model {
-                for _ in model.codons.iter().filter(|rows| !rows.is_empty()) {
-                    report.skipped("annotated_codon_geometry");
-                    report.skipped("annotated_codon_sequence");
+            let projection = projection.as_ref().ok().and_then(Option::as_ref);
+            let annotations = associate_codons(db, &model, &models, projection, report)?;
+            for &row in &model.selenocysteine {
+                let mut count = 0;
+                for coding in &models {
+                    count += usize::from(model.selenocysteine_matches(db, row, coding)?);
+                }
+                if count != 1 {
+                    report.feature(
+                        "uncertain_selenocysteine_model",
+                        format!("selenocysteine annotation matches {count} coding models"),
+                        row.id,
+                        true,
+                    );
                 }
             }
-            let projection = projection.as_ref().ok().and_then(Option::as_ref);
-            for coding in models {
+            for (coding, codons) in models.into_iter().zip(&annotations) {
                 report.checked("coding_models");
                 validate_coding_model(
                     db,
@@ -620,13 +628,112 @@ fn validate_transcript(
                     profile,
                     coding,
                     projection,
-                    unique_model.then_some(&model.codons),
+                    Some(codons),
                     report,
                 )?;
             }
         }
     }
     Ok(())
+}
+
+fn associate_codons<'a>(
+    db: &'a ReferenceDb,
+    model: &TranscriptModel<'a>,
+    models: &[CodingModel<'a>],
+    projection: Option<&TranscriptProjection<'_>>,
+    report: &mut ValidationReport,
+) -> Result<Vec<[Vec<FeatureRef<'a>>; 2]>, Error> {
+    let mut associated = vec![[Vec::new(), Vec::new()]; models.len()];
+    let mut ambiguous = vec![[false; 2]; models.len()];
+    let convention = db.genetic_code_resolver()?.stop_convention;
+    for (index, rows) in model.codon_rows(db)?.into_iter().enumerate() {
+        for row in rows {
+            let mut candidates = Vec::new();
+            for (ordinal, coding) in models.iter().enumerate() {
+                let matches = if let Some(explicit) = coding.annotation_identity(db, row)? {
+                    explicit
+                } else {
+                    models.len() == 1
+                        || codon_fits_model(row, coding, index, projection, convention)
+                };
+                if matches {
+                    candidates.push(ordinal);
+                }
+            }
+            if let [ordinal] = candidates.as_slice() {
+                associated[*ordinal][index].push(row);
+            } else {
+                report.feature(
+                    "uncertain_annotated_codon_model",
+                    format!(
+                        "annotated codon segment matches {} coding models",
+                        candidates.len()
+                    ),
+                    row.id,
+                    true,
+                );
+                report.skipped("annotated_codon_geometry");
+                report.skipped("annotated_codon_sequence");
+                for ordinal in candidates {
+                    ambiguous[ordinal][index] = true;
+                }
+            }
+        }
+    }
+    for (ordinal, flags) in ambiguous.into_iter().enumerate() {
+        for (index, skip) in flags.into_iter().enumerate() {
+            if skip {
+                associated[ordinal][index].clear();
+            }
+        }
+    }
+    Ok(associated)
+}
+
+fn codon_fits_model(
+    row: FeatureRef<'_>,
+    coding: &CodingModel<'_>,
+    kind: usize,
+    projection: Option<&TranscriptProjection<'_>>,
+    convention: StopConvention,
+) -> bool {
+    let Some(projection) = projection else {
+        return false;
+    };
+    if row.contig != projection.contig || row.strand != projection.strand {
+        return false;
+    }
+    let Some(span) = projection.project_exon_span(row.interval) else {
+        return false;
+    };
+    let contains = |start: u64, end: u64| start <= span.start() && span.end() <= end;
+    if kind == 0 {
+        return coding
+            .segments
+            .first()
+            .and_then(|row| projection.project_exon_span(row.interval))
+            .is_some_and(|first| {
+                first
+                    .start()
+                    .checked_add(3)
+                    .is_some_and(|end| contains(first.start(), end))
+            });
+    }
+    coding
+        .segments
+        .last()
+        .and_then(|row| projection.project_exon_span(row.interval))
+        .is_some_and(|last| {
+            last.end()
+                .checked_sub(3)
+                .is_some_and(|start| contains(start, last.end()))
+                || (convention != StopConvention::Included
+                    && last
+                        .end()
+                        .checked_add(3)
+                        .is_some_and(|end| contains(last.end(), end)))
+        })
 }
 
 fn validate_coding_model(
@@ -641,7 +748,7 @@ fn validate_coding_model(
     let transcript = model.anchor();
     let id = transcript.id;
     let cds = &coding.segments;
-    let exceptions = model.exceptions_for(cds)?;
+    let exceptions = model.exceptions_for(db, &coding)?;
     report.checked("cds_phase");
     let phase_ok = match cds_phase(cds) {
         Ok(Some(phase)) => {
@@ -772,7 +879,7 @@ fn validate_coding_model(
     match sequence_for_model(db, model, coding, projection, exceptions, genetic_code) {
         Ok(coding) => {
             if let Some(codons) = codons {
-                validate_codon_bases(db, transcript, &coding, codons, report)?;
+                validate_codon_bases(db, model, &coding, codons, report)?;
             }
             validate_coding_bases(&coding, id, report);
         }
@@ -863,11 +970,12 @@ fn validate_codon_geometry(
 
 fn validate_codon_bases(
     db: &ReferenceDb,
-    transcript: FeatureRef<'_>,
+    model: &CodingContext<'_, '_>,
     coding: &CodingSequence,
     codons: &[Vec<FeatureRef<'_>>; 2],
     report: &mut ValidationReport,
 ) -> Result<(), Error> {
+    let transcript = model.anchor();
     let code = coding.genetic_code.unwrap_or_default();
     for (index, rows) in codons
         .iter()
@@ -875,9 +983,7 @@ fn validate_codon_bases(
         .filter(|(_, rows)| !rows.is_empty())
     {
         if !coding.exceptions().is_empty()
-            || rows
-                .iter()
-                .any(|row| !contains(transcript, *row) || row.strand != transcript.strand)
+            || rows.iter().any(|row| !model.contains(*row))
             || rows
                 .iter()
                 .try_fold(0u64, |length, row| length.checked_add(row.interval.len()))
@@ -887,7 +993,11 @@ fn validate_codon_bases(
             continue;
         }
         let mut rows = rows.clone();
-        rows.sort_unstable_by_key(|row| row.interval);
+        let origin = match model {
+            CodingContext::Transcript(tx) => tx.circular_origin,
+            CodingContext::Direct { .. } => None,
+        };
+        rows.sort_unstable_by_key(|row| crate::circular::order_key(row.interval, origin));
         if transcript.strand == Strand::Reverse {
             rows.reverse();
         }

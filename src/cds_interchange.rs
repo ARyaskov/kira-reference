@@ -54,7 +54,7 @@ pub(crate) fn converted_cds(
     {
         return original();
     }
-    if !completeness.complete_end() || !model.exceptions_for(&coding.segments)?.is_empty() {
+    if !completeness.complete_end() || !model.exceptions_for(db, Some(&coding))?.is_empty() {
         return original();
     }
     if target == StopConvention::Included {
@@ -93,16 +93,12 @@ fn add_stop(
         return Ok(None);
     };
     let mut stops = Vec::new();
-    for &stop in &model.codons[1] {
+    let codons = model.codon_rows(db)?;
+    for &stop in &codons[1] {
         if !model.contains(stop) {
             continue;
         }
-        let declared = stop
-            .values(CODON_MODEL)
-            .next()
-            .transpose()?
-            .or(stop.values("protein_id").next().transpose()?);
-        if declared.is_some() && declared != coding.id {
+        if coding.annotation_identity(db, stop)? == Some(false) {
             continue;
         }
         if let Some(span) = axis(stop.interval) {

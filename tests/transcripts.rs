@@ -633,3 +633,86 @@ fn missing_complete_gff3_stop_is_rejected_while_partial_end_is_allowed() {
     assert_eq!(report["warnings"], 1);
     assert_eq!(report["diagnostics"][0]["code"], "missing_terminal_stop");
 }
+
+#[test]
+fn coding_exceptions_are_scoped_to_their_model_and_gene() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let annotation = concat!(
+        "##gff-version 3\n",
+        "chr1\ttest\tgene\t1\t21\t.\t+\t.\tID=g\n",
+        "chr1\ttest\tmRNA\t1\t21\t.\t+\t.\tID=t;Parent=g\n",
+        "chr1\ttest\texon\t1\t21\t.\t+\t.\tParent=t\n",
+        "chr1\ttest\tCDS\t1\t9\t.\t+\t0\tID=recoded;Parent=t\n",
+        "chr1\ttest\tCDS\t13\t21\t.\t+\t0\tID=regular;Parent=t\n",
+        "chr1\ttest\tSelenocysteine\t4\t6\t.\t+\t.\tParent=t\n",
+        "chr1\ttest\tstart_codon\t1\t3\t.\t+\t.\tParent=t\n",
+        "chr1\ttest\tstart_codon\t13\t15\t.\t+\t.\tParent=regular\n",
+        "chr1\ttest\tstop_codon\t7\t9\t.\t+\t.\tParent=t\n",
+        "chr1\ttest\tstop_codon\t19\t21\t.\t+\t.\tParent=t\n",
+        "chr2\ttest\tgene\t1\t9\t.\t+\t.\tID=pg;pseudo=true\n",
+        "chr2\ttest\tmRNA\t1\t9\t.\t+\t.\tID=pt;Parent=pg\n",
+        "chr2\ttest\tCDS\t1\t9\t.\t+\t0\tParent=pt\n",
+        "##FASTA\n>chr1\nATGTGATAANNNATGCCCTAA\n>chr2\nATGAAATAA\n",
+    );
+    fs::write(path.join("models.gff3"), annotation).unwrap();
+    stdout(path, &["create", "models.gff3", "--out", "models.kref"]);
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "translate",
+                "models.kref",
+                "--id",
+                "t",
+                "--cds-id",
+                "regular"
+            ]
+        ),
+        ">regular\nMP*\n"
+    );
+    for (id, cds, exception) in [("t", "recoded", "selenocysteine"), ("pt", "", "pseudogene")] {
+        let mut args = vec!["translate", "models.kref", "--id", id];
+        if !cds.is_empty() {
+            args.extend(["--cds-id", cds]);
+        }
+        let result = run(path, &args);
+        assert!(!result.status.success());
+        assert!(String::from_utf8_lossy(&result.stderr).contains(exception));
+    }
+
+    let args = [
+        "validate",
+        "models.gff3",
+        "--profile",
+        "biological",
+        "--report",
+        "-",
+    ];
+    let report: serde_json::Value = serde_json::from_str(&stdout(path, &args)).unwrap();
+    assert_eq!(report["checks"]["annotated_codon_geometry"], 4);
+    assert_eq!(report["checks"]["annotated_codon_sequence"], 2);
+
+    // Explicit CDS ancestry keeps the malformed start assigned to its model,
+    // even though a different model covers these coordinates.
+    fs::write(
+        path.join("models.gff3"),
+        annotation.replace(
+            "13\t15\t.\t+\t.\tParent=regular",
+            "1\t3\t.\t+\t.\tParent=regular",
+        ),
+    )
+    .unwrap();
+    let invalid = run(path, &args);
+    assert!(!invalid.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&invalid.stdout).unwrap();
+    assert!(
+        report["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| {
+                item["code"] == "annotated_codon_geometry" && item["severity"] == "error"
+            })
+    );
+}

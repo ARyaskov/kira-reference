@@ -415,11 +415,11 @@ pub(crate) fn contains(parent: FeatureRef<'_>, child: FeatureRef<'_>) -> bool {
 pub(crate) struct TranscriptModel<'a> {
     pub(crate) row: FeatureRef<'a>,
     parts: Vec<FeatureRef<'a>>,
-    circular_origin: Option<u64>,
+    pub(crate) circular_origin: Option<u64>,
     pub(crate) exons: Vec<Interval>,
     pub(crate) codons: [Vec<FeatureRef<'a>>; 2],
     cds: Vec<FeatureRef<'a>>,
-    has_selenocysteine: bool,
+    pub(crate) selenocysteine: Vec<FeatureRef<'a>>,
     pub(crate) invalid_exon: bool,
 }
 
@@ -442,7 +442,7 @@ impl<'a> TranscriptModel<'a> {
             exons: Vec::new(),
             codons: [Vec::new(), Vec::new()],
             cds: Vec::new(),
-            has_selenocysteine: false,
+            selenocysteine: Vec::new(),
             invalid_exon: false,
         };
         let mut seen = BTreeSet::new();
@@ -474,7 +474,7 @@ impl<'a> TranscriptModel<'a> {
             FeatureClass::Cds => self.cds.push(feature),
             FeatureClass::StartCodon => self.codons[0].push(feature),
             FeatureClass::StopCodon => self.codons[1].push(feature),
-            FeatureClass::Selenocysteine => self.has_selenocysteine = true,
+            FeatureClass::Selenocysteine => self.selenocysteine.push(feature),
             _ => {}
         }
     }
@@ -514,12 +514,78 @@ impl<'a> TranscriptModel<'a> {
 
     pub(crate) fn exceptions_for(
         &self,
-        segments: &[FeatureRef<'_>],
+        db: &ReferenceDb,
+        coding: Option<&CodingModel<'_>>,
     ) -> Result<BTreeSet<CodingException>, Error> {
-        coding_exceptions(
+        let mut inherited_pseudo = false;
+        for part in &self.parts {
+            for parent in db.parents(part.id)? {
+                let row = db.feature(parent?)?;
+                inherited_pseudo |= crate::is_gene(row.kind) && is_pseudogenic(row)?;
+            }
+        }
+        let mut selenocysteine = false;
+        let segments = coding.map_or(&[][..], |coding| coding.segments.as_slice());
+        if let Some(coding) = coding {
+            for &row in &self.selenocysteine {
+                selenocysteine |= self.selenocysteine_matches(db, row, coding)?;
+            }
+            for segment in segments {
+                for child in db.children(segment.id)? {
+                    selenocysteine |=
+                        classify(db.feature(child?)?.kind) == FeatureClass::Selenocysteine;
+                }
+            }
+        } else {
+            selenocysteine = !self.selenocysteine.is_empty();
+        }
+        let mut exceptions = coding_exceptions(
             self.parts.iter().copied().chain(segments.iter().copied()),
-            self.has_selenocysteine,
-        )
+            selenocysteine,
+        )?;
+        if inherited_pseudo {
+            exceptions.insert(CodingException::Pseudogene);
+        }
+        Ok(exceptions)
+    }
+
+    pub(crate) fn selenocysteine_matches(
+        &self,
+        db: &ReferenceDb,
+        row: FeatureRef<'_>,
+        coding: &CodingModel<'_>,
+    ) -> Result<bool, Error> {
+        if let Some(matches) = coding.annotation_identity(db, row)? {
+            return Ok(matches);
+        }
+        Ok(self.contains(row)
+            && coding.segments.iter().any(|segment| {
+                segment.contig == row.contig
+                    && segment.strand == row.strand
+                    && segment.interval.overlaps(row.interval)
+            }))
+    }
+
+    pub(crate) fn codon_rows(
+        &self,
+        db: &'a ReferenceDb,
+    ) -> Result<[Vec<FeatureRef<'a>>; 2], Error> {
+        let mut codons = self.codons.clone();
+        for cds in &self.cds {
+            for child in db.children(cds.id)? {
+                let row = db.feature(child?)?;
+                match classify(row.kind) {
+                    FeatureClass::StartCodon => codons[0].push(row),
+                    FeatureClass::StopCodon => codons[1].push(row),
+                    _ => {}
+                }
+            }
+        }
+        for rows in &mut codons {
+            rows.sort_unstable_by_key(|row| row.id);
+            rows.dedup_by_key(|row| row.id);
+        }
+        Ok(codons)
     }
 
     pub(crate) fn coding_models(&self) -> Result<Vec<CodingModel<'a>>, Error> {
@@ -570,15 +636,81 @@ impl<'a> CodingContext<'a, '_> {
 
     pub(crate) fn exceptions_for(
         &self,
-        segments: &[FeatureRef<'_>],
+        db: &ReferenceDb,
+        coding: &CodingModel<'_>,
     ) -> Result<BTreeSet<CodingException>, Error> {
         match self {
-            Self::Transcript(model) => model.exceptions_for(segments),
-            Self::Direct { gene_parts, .. } => coding_exceptions(
-                gene_parts.iter().copied().chain(segments.iter().copied()),
-                false,
-            ),
+            Self::Transcript(model) => model.exceptions_for(db, Some(coding)),
+            Self::Direct { gene_parts, .. } => {
+                let mut selenocysteine = false;
+                for segment in &coding.segments {
+                    for child in db.children(segment.id)? {
+                        selenocysteine |=
+                            classify(db.feature(child?)?.kind) == FeatureClass::Selenocysteine;
+                    }
+                }
+                coding_exceptions(
+                    gene_parts
+                        .iter()
+                        .copied()
+                        .chain(coding.segments.iter().copied()),
+                    selenocysteine,
+                )
+            }
         }
+    }
+}
+
+fn is_pseudogenic(row: FeatureRef<'_>) -> Result<bool, Error> {
+    if matches!(row.kind, "pseudogene" | "pseudogenic_transcript") {
+        return Ok(true);
+    }
+    for value in row.values("pseudo") {
+        if value? == "true" {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+impl CodingModel<'_> {
+    /// Explicit CDS ancestry is sufficient to identify an annotation's model.
+    /// A model or protein identifier is used when the parent is a transcript.
+    pub(crate) fn annotation_identity(
+        &self,
+        db: &ReferenceDb,
+        row: FeatureRef<'_>,
+    ) -> Result<Option<bool>, Error> {
+        let mut has_cds_parent = false;
+        let mut belongs = false;
+        for parent in db.parents(row.id)? {
+            let parent = parent?;
+            if classify(db.feature(parent)?.kind) == FeatureClass::Cds {
+                has_cds_parent = true;
+                belongs |= self.segments.iter().any(|segment| segment.id == parent);
+            }
+        }
+        if has_cds_parent {
+            return Ok(Some(belongs));
+        }
+        if let Some(id) = row
+            .values(crate::cds_interchange::CODON_MODEL)
+            .next()
+            .transpose()?
+        {
+            return Ok(Some(self.id == Some(id)));
+        }
+        if let Some(protein) = row.values("protein_id").next().transpose()? {
+            for segment in &self.segments {
+                for value in segment.values("protein_id") {
+                    if value? == protein {
+                        return Ok(Some(true));
+                    }
+                }
+            }
+            return Ok(Some(self.id == Some(protein)));
+        }
+        Ok(None)
     }
 }
 
@@ -606,18 +738,13 @@ fn coding_exceptions<'a>(
                 _ => Unknown,
             });
         }
-        for value in row.values("pseudo") {
-            if value? == "true" {
-                exceptions.insert(Pseudogene);
-            }
+        if is_pseudogenic(row)? {
+            exceptions.insert(Pseudogene);
         }
         for value in row.values("transl_except") {
             if !value?.is_empty() {
                 exceptions.insert(CodonOverride);
             }
-        }
-        if row.kind == "pseudogenic_transcript" {
-            exceptions.insert(Pseudogene);
         }
     }
     Ok(exceptions)
@@ -742,12 +869,12 @@ pub fn coding_sequence_for(
             partial: completeness.is_partial(),
             completeness,
             stop_convention: StopConvention::Unknown,
-            exceptions: model.exceptions_for(&[])?,
+            exceptions: model.exceptions_for(db, None)?,
         });
     }
     let coding = select_model(models, model_id)?;
     let projection = model.projection()?;
-    let exceptions = model.exceptions_for(&coding.segments)?;
+    let exceptions = model.exceptions_for(db, Some(&coding))?;
     let genetic_code = resolve_genetic_code(db, transcript, &coding.segments)?;
     sequence_for_model(
         db,
