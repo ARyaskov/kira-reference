@@ -10,6 +10,25 @@ import tempfile
 from compare_chr22 import measure
 
 
+MITO_IDS = frozenset(f"YP_{number:09d}.1" for number in range(3024026, 3024039))
+
+
+def check_mito_panel(records):
+    names = [name for name, _ in records]
+    if len(names) != len(MITO_IDS) or set(names) != MITO_IDS:
+        raise ValueError(f"Expected 13 unique versioned chrM accessions, got {names}")
+
+
+def panel_failed(name, row, legacy):
+    if row["audit"]["exit"] or row["validation"]["exit"]:
+        return True
+    if name != "chrM":
+        return False
+    # The historical binary did not persist the reference genetic code.
+    return any(row[mode]["matched"] != len(MITO_IDS)
+               for mode in (("explicit",) if legacy else ("partial", "explicit")))
+
+
 def run(args, name, directory):
     root = args.data
     fasta = root / ({"ensembl": "22", "chrM": "chrM"}.get(name, "chr22") + ".fa.gz")
@@ -49,18 +68,24 @@ def run(args, name, directory):
         # Isolate the effect of the saved table from explicit translation overrides.
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
         from validate_real import fasta_records
+        records = list(fasta_records(root / "chrM.pep"))
+        check_mito_panel(records)
         for mode, flags in (("partial", ["--allow-partial"]),
                             ("explicit", ["--allow-partial", "--genetic-code", "2"])):
             tally = {"matched": 0, "different": 0, "rejected": 0}
-            for accession, expected in fasta_records(root / "chrM.pep"):
+            failures = []
+            for accession, expected in records:
                 cli = subprocess.run([args.binary, "translate", db, "--id", accession, *flags],
                                      capture_output=True, text=True)
                 if cli.returncode:
                     tally["rejected"] += 1
+                    failures.append(accession)
                 else:
                     got = "".join(cli.stdout.splitlines()[1:]).removesuffix("*")
                     tally["matched" if got == expected else "different"] += 1
-            result[mode] = tally
+                    if got != expected:
+                        failures.append(accession)
+            result[mode] = tally | {"failed_ids": failures}
     return result
 
 
@@ -78,7 +103,9 @@ def main():
             row = run(args, name, Path(directory))
         (args.results / f"{name}.json").write_text(json.dumps(row, indent=2, sort_keys=True) + "\n")
         print(name, row["audit"]["models"]["protein"], row["audit"]["provider"], flush=True)
-        if row["audit"]["exit"] or row["validation"]["exit"]:
+        if panel_failed(name, row, args.legacy):
+            if name == "chrM":
+                print(row["partial"], row["explicit"], file=sys.stderr)
             failures.append(name)
     if failures:
         raise SystemExit(f"Review diagnostics for {failures}")
