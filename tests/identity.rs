@@ -175,3 +175,31 @@ fn selected_contig_verification_checks_only_requested_identities() {
     );
     assert!(db.verify_sequence_identities_for(&[]).is_err());
 }
+
+#[test]
+fn spooled_catalog_preserves_v1_bytes_and_escaped_names_across_sources() {
+    let directory = tempfile::tempdir().unwrap();
+    let fasta = (0..180)
+        .map(|i| format!(">ctg{i}\nAcGT\n"))
+        .collect::<String>();
+    let build = |memory_limit| {
+        let path = directory.path().join(format!("ref-{memory_limit}"));
+        let mut builder = ReferenceBuilder::new(BuildOptions {
+            assembly: r#"escaped "sequences":[] assembly"#.into(),
+            memory_limit,
+            temp_dir: Some(directory.path().to_owned()),
+        })
+        .unwrap();
+        builder.add_fasta(b">a\"b\nACT\n".as_slice()).unwrap();
+        builder.add_fasta(fasta.as_bytes()).unwrap();
+        builder.finish(&path).unwrap();
+        let db = ReferenceDb::open(&path).unwrap();
+        let identity = db.identity().unwrap();
+        assert_eq!(identity["sequences"][0]["name"], "a\"b");
+        assert_eq!(identity["sequences"][180]["name"], "ctg179");
+        assert_eq!(db.header().format_version, 1);
+        db.verify().unwrap();
+        std::fs::read(path).unwrap()
+    };
+    assert_eq!(build(256 * 1024), build(16 * 1024 * 1024));
+}

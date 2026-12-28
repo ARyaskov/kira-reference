@@ -57,6 +57,94 @@ struct Contig {
     circular_length: Option<u64>,
 }
 
+// Spool JSON values in FASTA order, independently of the sorted contig table.
+// Keep the manifest out of both the string interner and its duplicate key map.
+struct SequenceCatalog {
+    file: BufWriter<tempfile::SpooledTempFile>,
+    nonempty: bool,
+}
+
+impl SequenceCatalog {
+    fn new(options: &BuildOptions) -> Self {
+        let capacity = (options.memory_limit / 64).min(64 * 1024);
+        let directory = options.temp_dir.clone().unwrap_or_else(std::env::temp_dir);
+        Self {
+            file: BufWriter::new(tempfile::spooled_tempfile_in(capacity, directory)),
+            nonempty: false,
+        }
+    }
+
+    fn push(&mut self, digest: SequenceDigest, name: &str, len: u64) -> Result<(), Error> {
+        if self.nonempty {
+            self.file.write_all(b",")?;
+        }
+        serde_json::to_writer(&mut self.file, &digest.record(name, len))
+            .map_err(std::io::Error::other)?;
+        self.nonempty = true;
+        Ok(())
+    }
+
+    fn finish(self, manifest: Value) -> Result<Manifest, Error> {
+        let mut records = self.file.into_inner().map_err(|err| err.into_error())?;
+        let length = records.stream_position()?;
+        records.rewind()?;
+        let mut prefix = vec![b'{'];
+        let mut suffix = Vec::new();
+        let mut part = &mut prefix;
+        for (i, (key, value)) in manifest
+            .as_object()
+            .ok_or_else(|| invalid("invalid manifest"))?
+            .iter()
+            .enumerate()
+        {
+            if i > 0 {
+                part.push(b',');
+            }
+            serde_json::to_writer(&mut *part, key).map_err(std::io::Error::other)?;
+            part.push(b':');
+            if key == "sequences" {
+                part.push(b'[');
+                part = &mut suffix;
+                part.push(b']');
+            } else {
+                serde_json::to_writer(&mut *part, value).map_err(std::io::Error::other)?;
+            }
+        }
+        if suffix.is_empty() {
+            return Err(invalid("missing sequence catalog"));
+        }
+        suffix.push(b'}');
+        Ok(Manifest {
+            prefix,
+            records,
+            length,
+            suffix,
+        })
+    }
+}
+
+struct Manifest {
+    prefix: Vec<u8>,
+    records: tempfile::SpooledTempFile,
+    length: u64,
+    suffix: Vec<u8>,
+}
+
+impl Manifest {
+    fn len(&self) -> u64 {
+        self.prefix.len() as u64 + self.length + self.suffix.len() as u64
+    }
+
+    fn write(&mut self, out: &mut impl Write) -> Result<(), Error> {
+        out.write_all(&self.prefix)?;
+        if std::io::copy(&mut self.records, out)? != self.length {
+            return Err(invalid("truncated sequence catalog"));
+        }
+        out.write_all(&self.suffix)?;
+        Ok(())
+    }
+}
+
 #[derive(Default)]
 struct Pool {
     bytes: Vec<u8>,
@@ -148,7 +236,7 @@ pub struct ReferenceBuilder {
     strict_gtf_labels: BTreeSet<[u64; 2]>,
     source: usize,
     sources: Vec<Value>,
-    sequences: Vec<Value>,
+    sequences: SequenceCatalog,
     accession: Option<String>,
     release: Option<String>,
     previous_ids: BTreeSet<[u64; 2]>,
@@ -204,6 +292,7 @@ impl ReferenceBuilder {
                 options.temp_dir.clone(),
             ),
             parent_names: Table::new(options.memory_limit / 16, options.temp_dir.clone()),
+            sequences: SequenceCatalog::new(&options),
             options,
             hardware,
             pool: Pool::default(),
@@ -224,7 +313,6 @@ impl ReferenceBuilder {
             threads: 1,
             source: 0,
             sources: Vec::new(),
-            sequences: Vec::new(),
             accession: None,
             release: None,
             scope: IdScope::Strict,
@@ -1008,9 +1096,10 @@ impl ReferenceBuilder {
                 Event::Header { text, .. } => {
                     if let Some(previous) = &name {
                         self.sequences.push(
-                            std::mem::take(&mut hash)
-                                .finish(previous, self.sequence_length - start),
-                        );
+                            std::mem::take(&mut hash),
+                            previous,
+                            self.sequence_length - start,
+                        )?;
                         self.contigs.get_mut(previous).unwrap().sequence_len =
                             Some(self.sequence_length - start);
                     }
@@ -1044,7 +1133,7 @@ impl ReferenceBuilder {
         })?;
         let name = name.ok_or_else(|| invalid("FASTA input contains no records"))?;
         self.sequences
-            .push(hash.finish(&name, self.sequence_length - start));
+            .push(hash, &name, self.sequence_length - start)?;
         self.contigs.get_mut(&name).unwrap().sequence_len = Some(self.sequence_length - start);
         Ok(())
     }
@@ -1118,7 +1207,7 @@ impl ReferenceBuilder {
             "release": self.release,
             "sources": self.sources,
             "annotation_rows": self.annotation_rows,
-            "sequences": self.sequences,
+            "sequences": [],
             "id_scope": format!("{:?}",self.scope),
             "gtf_locus_policy": self.locus_policy.name(),
             "sequence_policy": "case-preserved",
@@ -1142,7 +1231,6 @@ impl ReferenceBuilder {
         if !circular.is_empty() {
             manifest["circular_contigs"] = json!(circular);
         }
-        let identity = self.metadata_pool.intern(&manifest.to_string());
         for (name, contig) in &self.contigs {
             let len = contig.sequence_len.unwrap_or(u64::MAX);
             if self.flags == 3 && contig.annotation_start.is_some() && contig.sequence_len.is_none()
@@ -1176,13 +1264,16 @@ impl ReferenceBuilder {
             }
         }
         let graph = self.graph()?;
+        let mut manifest = self.sequences.finish(manifest)?;
+        let identity = [self.metadata_pool.bytes.len() as u64, manifest.len()];
         drop(self.names);
         drop(self.pool.offsets);
         let pool = Pool {
             bytes: self.pool.bytes,
             offsets: HashMap::new(),
         };
-        let metadata_pool = self.metadata_pool;
+        let mut metadata_pool = self.metadata_pool;
+        drop(std::mem::take(&mut metadata_pool.offsets));
         let coordinate = |row: &[u64; 5]| metadata_pool.coordinate(row);
         let posting = |row: &[u64; 3]| pool.posting(row);
         if self.threads > 1 {
@@ -1247,6 +1338,7 @@ impl ReferenceBuilder {
                     METADATA => {
                         write_table(&mut buffer, &[metadata, identity])?;
                         buffer.write_all(&metadata_pool.bytes)?;
+                        manifest.write(&mut buffer)?;
                     }
                     COMMENTS => write_table(&mut buffer, &self.comments)?,
                     INTERVAL_MAXIMA => buffer.write_all(interval_maxima.finish())?,

@@ -33,6 +33,17 @@ pub(crate) struct SequenceDigest {
     canonical: Sha512,
     m5: Md5,
 }
+// Keep the canonical JSON field order used by the v1 identity manifest.
+#[derive(serde::Serialize)]
+pub(crate) struct SequenceIdentity<'a> {
+    #[serde(rename = "M5")]
+    m5: String,
+    length: u64,
+    name: &'a str,
+    sha256: String,
+    sha512t24u: String,
+}
+
 impl SequenceDigest {
     pub fn update(&mut self, line: &mut [u8]) {
         self.sha.update(&*line);
@@ -46,8 +57,18 @@ impl SequenceDigest {
         self.update(scratch);
     }
 
+    pub(crate) fn record(self, name: &str, length: u64) -> SequenceIdentity<'_> {
+        SequenceIdentity {
+            m5: hex(&self.m5.finalize()),
+            length,
+            name,
+            sha256: hex(&self.sha.finalize()),
+            sha512t24u: URL_SAFE_NO_PAD.encode(&self.canonical.finalize()[..24]),
+        }
+    }
+
     pub fn finish(self, name: &str, length: u64) -> Value {
-        json!({"name":name,"length":length,"sha256":hex(&self.sha.finalize()),"M5":hex(&self.m5.finalize()),"sha512t24u":URL_SAFE_NO_PAD.encode(&self.canonical.finalize()[..24])})
+        json!(self.record(name, length))
     }
 }
 
