@@ -5,7 +5,7 @@ use crate::{
     annotation::{Attribute, Feature, Strand},
     transcripts::{
         CodingModel, StopConvention, TranscriptModel, cds_completeness, cds_phase,
-        terminal_cds_code,
+        resolve_genetic_code,
     },
 };
 
@@ -239,7 +239,7 @@ fn remove_stop(
         })
     });
     if has_sequence {
-        let code = terminal_cds_code(db, model.row, &coding.segments)?.unwrap_or_default();
+        let code = resolve_genetic_code(db, model.row, &coding.segments)?.unwrap_or_default();
         let bases = crate::transcripts::splice_spans(
             db,
             row.contig,

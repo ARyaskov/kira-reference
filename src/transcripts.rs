@@ -193,6 +193,10 @@ impl GeneticCodeResolver {
         })
     }
 
+    pub(crate) fn contig_names(&self) -> impl Iterator<Item = &str> {
+        self.contigs.keys().map(String::as_str)
+    }
+
     /// Resolve an explicit annotation or a contig default. Conflicting
     /// declarations require review.
     pub fn resolve(
@@ -718,11 +722,7 @@ pub fn coding_sequence_for(
             return Err(invalid("genePred/refFlat transcript is noncoding"));
         }
         let bases = splice_spans(db, transcript.contig, transcript.strand, spans)?;
-        let mut genetic_code = None;
-        annotated_code(transcript, &mut genetic_code)?;
-        let genetic_code = db
-            .genetic_code_resolver()?
-            .resolve(transcript.contig, genetic_code)?;
+        let genetic_code = resolve_genetic_code(db, transcript, &[])?;
         let mut completeness = CdsCompleteness::default();
         completeness.add_tags(transcript)?;
         return Ok(CodingSequence {
@@ -738,12 +738,14 @@ pub fn coding_sequence_for(
     let coding = select_model(models, model_id)?;
     let projection = model.projection()?;
     let exceptions = model.exceptions_for(&coding.segments)?;
+    let genetic_code = resolve_genetic_code(db, transcript, &coding.segments)?;
     sequence_for_model(
         db,
         &CodingContext::Transcript(&model),
         coding,
         projection.as_ref(),
         exceptions,
+        genetic_code,
     )
 }
 
@@ -753,6 +755,7 @@ pub(crate) fn sequence_for_model(
     coding: CodingModel<'_>,
     projection: Option<&TranscriptProjection<'_>>,
     exceptions: BTreeSet<CodingException>,
+    genetic_code: Option<GeneticCode>,
 ) -> Result<CodingSequence, Error> {
     let transcript = model.anchor();
     let rows = coding.segments;
@@ -762,11 +765,9 @@ pub(crate) fn sequence_for_model(
         ));
     }
     let phase = cds_phase(&rows)?.ok_or_else(|| invalid("coding model has no segments"))?;
-    let mut genetic_code = None;
     let mut completeness = cds_completeness(transcript, &rows, phase)?;
     if let CodingContext::Transcript(tx) = model {
         for &part in &tx.parts {
-            annotated_code(part, &mut genetic_code)?;
             if part.id != transcript.id {
                 completeness.add_tags(part)?;
             }
@@ -794,8 +795,6 @@ pub(crate) fn sequence_for_model(
                 "CDS segment includes bases outside its transcript exons",
             ));
         }
-        annotated_code(row, &mut genetic_code)?;
-
         previous = Some(row.interval);
     }
     let sequence = splice_spans(
@@ -805,7 +804,7 @@ pub(crate) fn sequence_for_model(
         rows.iter().map(|r| r.interval),
     )?;
     let policy = db.genetic_code_resolver()?;
-    let genetic_code = policy.resolve(transcript.contig, genetic_code)?;
+
     Ok(CodingSequence {
         bases: sequence,
         phase,
@@ -844,13 +843,24 @@ pub(crate) fn cds_completeness(
     Ok(completeness)
 }
 
-pub(crate) fn terminal_cds_code(
+pub(crate) fn resolve_genetic_code(
     db: &ReferenceDb,
     owner: FeatureRef<'_>,
     rows: &[FeatureRef<'_>],
 ) -> Result<Option<GeneticCode>, Error> {
     let mut genetic_code = None;
-    annotated_code(owner, &mut genetic_code)?;
+    if crate::is_transcript(owner.kind) {
+        for part in crate::interop::logical_parts(db, owner)? {
+            annotated_code(part, &mut genetic_code)?;
+        }
+    } else {
+        for parent in db.parents(owner.id)? {
+            let parent = db.feature(parent?)?;
+            if crate::is_gene(parent.kind) {
+                annotated_code(parent, &mut genetic_code)?;
+            }
+        }
+    }
     for &row in rows {
         annotated_code(row, &mut genetic_code)?;
     }

@@ -196,6 +196,13 @@ impl ReferenceDb {
         if manifest["assembly"].as_str() != Some(self.assembly()?) || manifest["version"] != 1 {
             return Err(invalid("inconsistent reference manifest"));
         }
+        for name in self.genetic_code_resolver()?.contig_names() {
+            self.contig_entry(name).map_err(|_| {
+                invalid(format!(
+                    "genetic code policy refers to an unknown contig {name}"
+                ))
+            })?;
+        }
 
         if !matches!(self.bytes, Bytes::Buffered { .. }) {
             for (bytes, expected) in self

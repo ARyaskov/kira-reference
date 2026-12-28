@@ -52,3 +52,68 @@ fn revisions_and_transformations_are_independent_of_execution_settings() {
     assert_eq!(namespaced["sources"], a["sources"]);
     assert_eq!(namespaced["transformations"]["namespaced_values"], 2);
 }
+
+#[test]
+fn semantic_verification_rejects_checksummed_policy_for_unknown_contig() {
+    use kira_reference::{VerificationLevel, transcripts::GeneticCode};
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("with-policy.kref");
+    let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    builder
+        .set_contig_genetic_code("chrM".into(), GeneticCode::VertebrateMitochondrial)
+        .unwrap();
+    builder.add_fasta(&b">chrM\nATATGAAGG\n"[..]).unwrap();
+    builder.finish(&path).unwrap();
+    ReferenceDb::open(&path)
+        .unwrap()
+        .verify_with_level(VerificationLevel::Semantic)
+        .unwrap();
+
+    let mut bytes = std::fs::read(&path).unwrap();
+    let metadata = 32 + 24 * 8;
+    let offset = u64::from_le_bytes(bytes[metadata..metadata + 8].try_into().unwrap()) as usize;
+    let length =
+        u64::from_le_bytes(bytes[metadata + 8..metadata + 16].try_into().unwrap()) as usize;
+    let data = &mut bytes[offset..offset + length];
+    let key = b"\"contig_genetic_codes\":{\"";
+    let contig = data
+        .windows(key.len())
+        .position(|window| window == key)
+        .unwrap()
+        + key.len();
+    assert_eq!(&data[contig..contig + 4], b"chrM");
+    data[contig..contig + 4].copy_from_slice(b"chrZ");
+    let section_crc = crc32fast::hash(data);
+    bytes[metadata + 16..metadata + 20].copy_from_slice(&section_crc.to_le_bytes());
+    bytes[20..24].fill(0);
+    let header_crc = crc32fast::hash(&bytes[..32 + 24 * 12]);
+    bytes[20..24].copy_from_slice(&header_crc.to_le_bytes());
+    std::fs::write(&path, bytes).unwrap();
+
+    let db = ReferenceDb::open(&path).unwrap();
+    db.verify_with_level(VerificationLevel::Checksum).unwrap();
+    let error = db
+        .verify_with_level(VerificationLevel::Semantic)
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "genetic code policy refers to an unknown contig chrZ"
+    );
+
+    let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    builder.add_fasta(&b">chrM\nATATGAAGG\n"[..]).unwrap();
+    let previous = directory.path().join("without-policy.kref");
+    builder.finish(&previous).unwrap();
+    let old_manifest = ReferenceDb::open(&previous).unwrap();
+    assert_eq!(old_manifest.header().format_version, 1);
+    assert!(
+        old_manifest
+            .identity()
+            .unwrap()
+            .get("contig_genetic_codes")
+            .is_none()
+    );
+    old_manifest
+        .verify_with_level(VerificationLevel::Semantic)
+        .unwrap();
+}

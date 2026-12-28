@@ -321,3 +321,49 @@ fn biological_validation_checks_direct_cds_models_on_both_strands() {
             .all(|item| item["code"] == "cds_phase_continuity")
     );
 }
+
+#[test]
+fn biological_validation_resolves_genetic_code_without_fasta() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let gtf = concat!(
+        "chrM\ttest\ttranscript\t1\t9\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\"; transl_table \"1\";\n",
+        "chrM\ttest\tCDS\t1\t9\t.\t+\t0\tgene_id \"g\"; transcript_id \"t\"; transl_table \"2\";\n",
+    );
+    fs::write(path.join("models.gtf"), gtf).unwrap();
+    let args = ["models.gtf", "--profile", "biological", "--report", "-"];
+    let conflict = run(path, &args);
+    assert!(!conflict.status.success());
+    assert_eq!(
+        json(&conflict)["diagnostics"][0]["code"],
+        "cds_genetic_code"
+    );
+    assert!(
+        json(&conflict)["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("conflicting transl_table")
+    );
+
+    fs::write(path.join("models.gtf"), gtf.replace("\"1\"", "\"2\"")).unwrap();
+    let valid = run(path, &args);
+    assert!(valid.status.success());
+    assert_eq!(json(&valid)["checks"]["cds_genetic_code"], 1);
+    assert_eq!(json(&valid)["checks"]["coding_models_without_sequence"], 1);
+
+    let policy_conflict = run(
+        path,
+        &[&args[..], &["--contig-genetic-code", "chrM=1"]].concat(),
+    );
+    assert!(!policy_conflict.status.success());
+    assert_eq!(
+        json(&policy_conflict)["diagnostics"][0]["code"],
+        "cds_genetic_code"
+    );
+    assert!(
+        json(&policy_conflict)["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("disagrees with the configured genetic code")
+    );
+}

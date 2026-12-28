@@ -4,7 +4,7 @@ use crate::projection::TranscriptProjection;
 use crate::transcripts::{
     CodingContext, CodingException, CodingModel, CodingSequence, StopConvention, TranscriptModel,
     cds_has_internal_gap, cds_phase, coding_identifier, coding_sequence, contains, group_cds,
-    sequence_for_model, splice_spans,
+    resolve_genetic_code, sequence_for_model, splice_spans,
 };
 use crate::{Error, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand, invalid};
 use serde_json::{Value, json};
@@ -545,6 +545,12 @@ fn validate_transcript(
                     report.not_applicable("cds_exon_membership");
                     report.not_applicable("cds_continuity");
                     report_coding_exceptions(&model.exceptions_for(&[])?, id, report);
+                    report.checked("cds_genetic_code");
+                    if let Err(error) = resolve_genetic_code(db, transcript, &[]) {
+                        report.feature("cds_genetic_code", error.to_string(), id, false);
+                        report.skipped("coding_models_with_sequence");
+                        return Ok(());
+                    }
                     if db.sequence_len(transcript.contig).is_ok() {
                         match coding_sequence(db, id) {
                             Ok(coding) => validate_coding_bases(&coding, id, report),
@@ -701,6 +707,15 @@ fn validate_coding_model(
     }
 
     report_coding_exceptions(&exceptions, id, report);
+    report.checked("cds_genetic_code");
+    let genetic_code = match resolve_genetic_code(db, transcript, cds) {
+        Ok(code) => code,
+        Err(error) => {
+            report.feature("cds_genetic_code", error.to_string(), id, false);
+            skip_coding_bases(report, codons);
+            return Ok(());
+        }
+    };
     let has_sequence = db.sequence_len(transcript.contig).is_ok();
     if !has_sequence {
         report.checked("coding_models_without_sequence");
@@ -718,7 +733,7 @@ fn validate_coding_model(
         skip_coding_bases(report, codons);
         return Ok(());
     }
-    match sequence_for_model(db, model, coding, projection, exceptions) {
+    match sequence_for_model(db, model, coding, projection, exceptions, genetic_code) {
         Ok(coding) => {
             if let Some(codons) = codons {
                 validate_codon_bases(db, transcript, &coding, codons, report)?;
