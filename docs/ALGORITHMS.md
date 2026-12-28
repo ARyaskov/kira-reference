@@ -17,9 +17,9 @@
 - Graph construction resolves forward references, emits both edge directions,
   sorts and deduplicates edges, and rejects cycles via a topological walk.
   Each repeated parent ID produces an edge to each physical segment.
-- The CLI planner chooses the first available seed in identifier, coordinate,
-  type, attribute, and full-scan order. Remaining predicates are evaluated on
-  the candidates. There are no cardinality estimates.
+- The shared planner seeds non-regional queries with the shortest exact
+  posting list and uses binary membership checks for the remaining filters.
+  Regional queries retain coordinate ordering and use the same membership checks.
 - Projection sorts disjoint exons in genomic order and computes cumulative
   transcript offsets. The reverse-strand transform reverses both the interval
   orientation and the order of emitted blocks.

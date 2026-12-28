@@ -397,6 +397,16 @@ impl ReferenceDb {
         &'a self,
         query: Lookup<'a>,
     ) -> Result<impl Iterator<Item = Result<FeatureId, Error>> + 'a, Error> {
+        Ok(self
+            .posting_range(query)?
+            .map(move |index| self.posting_id(index)))
+    }
+
+    pub(crate) fn posting_id(&self, index: usize) -> Result<FeatureId, Error> {
+        self.lookup_sort_key(index).map(|entry| entry.3)
+    }
+
+    pub(crate) fn posting_range(&self, query: Lookup<'_>) -> Result<std::ops::Range<usize>, Error> {
         self.require_annotation()?;
         let count = self.lookup_count()?;
         let key = query.key();
@@ -408,7 +418,7 @@ impl ReferenceDb {
         let end = partition(start, count, |index| {
             Ok(compare(index)? != Ordering::Greater)
         })?;
-        Ok((start..end).map(move |index| self.lookup_sort_key(index).map(|entry| entry.3)))
+        Ok(start..end)
     }
 
     /// Resolve an exact identifier stem, ignoring a trailing decimal version.

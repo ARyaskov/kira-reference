@@ -705,65 +705,34 @@ fn emit_view(
     })
 }
 
-fn query_seeds(query: &Query) -> &'static str {
-    if query.id.is_some() {
-        "identifier index"
-    } else if query.region.is_some() {
-        "coordinate index"
-    } else if query.view.kind.is_some() {
-        "feature-type index"
-    } else if !query.attribute.is_empty() {
-        "attribute posting index"
-    } else {
-        "physical row enumeration"
-    }
+fn plan_query<'a>(
+    db: &'a ReferenceDb,
+    query: &'a Query,
+) -> Result<kira_reference::QueryPlan<'a>, Error> {
+    let keys = query
+        .id
+        .as_deref()
+        .map(Lookup::Id)
+        .into_iter()
+        .chain(query.view.kind.as_deref().map(Lookup::Type))
+        .chain(
+            query
+                .attribute
+                .iter()
+                .map(|(key, value)| Lookup::Attribute { key, value }),
+        );
+    db.plan(keys, query.region.as_deref().map(parse_region).transpose()?)
 }
-
 fn run_query(output: &mut dyn Write, db: &ReferenceDb, query: Query) -> Result<(), Error> {
+    let plan = plan_query(db, &query)?;
     if query.explain {
-        eprintln!("seed: {}", query_seeds(&query));
+        eprintln!(
+            "seed: {} postings: {:?}",
+            plan.seed(),
+            plan.posting_sizes().collect::<Vec<_>>()
+        );
     }
-    let region = query.region.as_deref().map(parse_region).transpose()?;
-    let ids: Box<dyn Iterator<Item = Result<FeatureId, Error>> + '_> = if let Some(id) = &query.id {
-        Box::new(db.lookup(Lookup::Id(id))?)
-    } else if let Some((contig, interval)) = region {
-        Box::new(db.region(contig, interval)?)
-    } else if let Some(kind) = &query.view.kind {
-        Box::new(db.lookup(Lookup::Type(kind))?)
-    } else if let Some((key, value)) = query.attribute.first() {
-        Box::new(db.lookup(Lookup::Attribute { key, value })?)
-    } else {
-        Box::new(db.features()?.map(Ok))
-    };
-    let mut rows = ExportRows::new(output, db, query.view.format, query.view.with_parents)?;
-    'records: for id in ids {
-        let record = db.feature(id?)?;
-        if query
-            .view
-            .kind
-            .as_deref()
-            .is_some_and(|kind| record.kind != kind)
-            || region.is_some_and(|(contig, interval)| {
-                contig != record.contig || !interval.overlaps(record.interval)
-            })
-        {
-            continue;
-        }
-        for (key, value) in &query.attribute {
-            let mut found = false;
-            for item in record.values(key) {
-                if item? == value {
-                    found = true;
-                    break;
-                }
-            }
-            if !found {
-                continue 'records;
-            }
-        }
-        rows.write(record)?;
-    }
-    Ok(())
+    emit_view(output, db, plan.execute()?, &query.view)
 }
 
 fn run_validation(
@@ -1017,11 +986,8 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         }
         Command::Query(query) => run_query(output, &open(&query.view.database)?, query)?,
         Command::Explain(query) => {
-            if let Some(region) = &query.region {
-                parse_region(region)?;
-            }
-            open(&query.view.database)?;
-            writeln!(output, "{}", query_seeds(&query))?;
+            let db = open(&query.view.database)?;
+            writeln!(output, "{}", plan_query(&db, &query)?.seed())?;
         }
         Command::Stats(database) => {
             let db = open(&database)?;

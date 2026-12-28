@@ -129,3 +129,5 @@ pub use model::{FeatureClass, GeneMap, classify, is_gene, is_transcript};
 mod identity;
 mod interval_index;
 pub use db::VerificationLevel;
+mod planner;
+pub use planner::QueryPlan;
