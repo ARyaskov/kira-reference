@@ -20,3 +20,8 @@ sequence or existing codon features. Both exports preserve exon splits
 and strand order. Exported stop rows may carry `kref_codon_cds_id` to
 identify the coding model when a transcript has multiple products.
 Incomplete and exception-marked models are not repaired by export.
+
+Reconstruction, validation, and export share the geometry and completeness
+rules. Export preserves the existing CDS coordinates when the model fails
+those checks. An annotated codon with unresolved coding model ownership
+cannot establish an export boundary.

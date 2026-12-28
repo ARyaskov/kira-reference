@@ -666,6 +666,99 @@ impl<'a> CodingContext<'a, '_> {
     }
 }
 
+/// Geometry facts are shared by validation, reconstruction, and interchange.
+pub(crate) struct CodingGeometry {
+    pub(crate) phase: Result<Option<u8>, Error>,
+    pub(crate) within_locus: bool,
+    pub(crate) within_exons: bool,
+    pub(crate) overlapping: bool,
+    pub(crate) internal_gap: Option<bool>,
+    pub(crate) missing_projection: bool,
+}
+
+impl CodingGeometry {
+    pub(crate) fn require_phase(self) -> Result<u8, Error> {
+        if self.internal_gap == Some(true) {
+            return Err(crate::BiologicalError::CdsInternalGap
+                .error("CDS segments are discontinuous in transcript coordinates"));
+        }
+        let phase = self
+            .phase?
+            .ok_or_else(|| invalid("coding model has no segments"))?;
+        if !self.within_locus {
+            return Err(crate::BiologicalError::CdsGeometry
+                .error("CDS segment falls outside the transcript locus or strand"));
+        }
+        if self.overlapping {
+            return Err(crate::BiologicalError::CdsGeometry
+                .error("overlapping CDS segments require biological reconciliation"));
+        }
+        if !self.within_exons {
+            return Err(crate::BiologicalError::CdsGeometry
+                .error("CDS segment includes bases outside its transcript exons"));
+        }
+        if self.missing_projection {
+            return Err(crate::BiologicalError::ExonGeometryOrBases
+                .error("CDS exon projection is unavailable"));
+        }
+        Ok(phase)
+    }
+}
+
+impl CodingContext<'_, '_> {
+    pub(crate) fn geometry(
+        &self,
+        coding: &CodingModel<'_>,
+        projection: Option<&TranscriptProjection<'_>>,
+    ) -> CodingGeometry {
+        let rows = &coding.segments;
+        let within_locus = rows.iter().all(|&row| self.contains(row));
+        let within_exons = rows.iter().all(|&row| self.covers_cds(row));
+        let overlapping = rows
+            .windows(2)
+            .any(|pair| pair[0].interval.overlaps(pair[1].interval));
+        let internal_gap = projection
+            .filter(|_| within_locus && within_exons && !overlapping)
+            .map(|projection| cds_has_internal_gap(projection, rows));
+        CodingGeometry {
+            phase: cds_phase(rows),
+            within_locus,
+            within_exons,
+            overlapping,
+            internal_gap,
+            missing_projection: self.has_exons() && projection.is_none(),
+        }
+    }
+
+    pub(crate) fn completeness(
+        &self,
+        coding: &CodingModel<'_>,
+        phase: u8,
+    ) -> Result<CdsCompleteness, Error> {
+        let mut completeness = CdsCompleteness {
+            five_prime_partial: phase != 0,
+            ..Default::default()
+        };
+        if let CodingContext::Transcript(tx) = self {
+            for &part in &tx.parts {
+                completeness.add_tags(part)?;
+            }
+        }
+        let rows = &coding.segments;
+        for (index, &row) in rows.iter().enumerate() {
+            completeness.add_cds(row, index == 0, index + 1 == rows.len())?;
+        }
+        // RefSeq may repeat partial=true across all segments, including complete boundaries.
+        if completeness.five_prime_partial
+            || completeness.three_prime_partial
+            || completeness.internal_gap
+        {
+            completeness.unspecified_partial = false;
+        }
+        Ok(completeness)
+    }
+}
+
 fn is_pseudogenic(row: FeatureRef<'_>) -> Result<bool, Error> {
     if classify(row.kind) == FeatureClass::Pseudogene || row.kind == "pseudogenic_transcript" {
         return Ok(true);
@@ -693,6 +786,20 @@ fn is_pseudogenic(row: FeatureRef<'_>) -> Result<bool, Error> {
 }
 
 impl CodingModel<'_> {
+    pub(crate) fn stop_convention(&self, db: &ReferenceDb) -> Result<StopConvention, Error> {
+        for row in &self.segments {
+            if row
+                .values(crate::cds_interchange::UNKNOWN_STOP)
+                .next()
+                .transpose()?
+                .is_some()
+            {
+                return Ok(StopConvention::Unknown);
+            }
+        }
+        Ok(db.genetic_code_resolver()?.stop_convention)
+    }
+
     /// Explicit CDS ancestry is sufficient to identify an annotation's model.
     /// A model or protein identifier is used when the parent is a transcript.
     pub(crate) fn annotation_identity(
@@ -731,6 +838,106 @@ impl CodingModel<'_> {
         }
         Ok(None)
     }
+}
+
+pub(crate) struct CodonAssociations<'a> {
+    pub(crate) by_model: Vec<[Vec<FeatureRef<'a>>; 2]>,
+    pub(crate) unresolved: Vec<(FeatureId, usize)>,
+}
+
+pub(crate) fn associate_codons<'a>(
+    db: &'a ReferenceDb,
+    model: &TranscriptModel<'a>,
+    models: &[CodingModel<'a>],
+    projection: Option<&TranscriptProjection<'_>>,
+) -> Result<CodonAssociations<'a>, Error> {
+    let mut associated = vec![[Vec::new(), Vec::new()]; models.len()];
+    let mut ambiguous = vec![[false; 2]; models.len()];
+    let mut unresolved = Vec::new();
+    let conventions: Vec<_> = models
+        .iter()
+        .map(|coding| coding.stop_convention(db))
+        .collect::<Result<_, _>>()?;
+    for (index, rows) in model.codon_rows(db)?.into_iter().enumerate() {
+        for row in rows {
+            let mut candidates = Vec::new();
+            for (ordinal, coding) in models.iter().enumerate() {
+                let matches = if let Some(explicit) = coding.annotation_identity(db, row)? {
+                    explicit
+                } else {
+                    models.len() == 1
+                        || codon_fits_model(row, coding, index, projection, conventions[ordinal])
+                };
+                if matches {
+                    candidates.push(ordinal);
+                }
+            }
+            if let [ordinal] = candidates.as_slice() {
+                associated[*ordinal][index].push(row);
+            } else {
+                unresolved.push((row.id, candidates.len()));
+                for ordinal in candidates {
+                    ambiguous[ordinal][index] = true;
+                }
+            }
+        }
+    }
+    for (ordinal, flags) in ambiguous.into_iter().enumerate() {
+        for (index, skip) in flags.into_iter().enumerate() {
+            if skip {
+                associated[ordinal][index].clear();
+            }
+        }
+    }
+    Ok(CodonAssociations {
+        by_model: associated,
+        unresolved,
+    })
+}
+
+fn codon_fits_model(
+    row: FeatureRef<'_>,
+    coding: &CodingModel<'_>,
+    kind: usize,
+    projection: Option<&TranscriptProjection<'_>>,
+    convention: StopConvention,
+) -> bool {
+    let Some(projection) = projection else {
+        return false;
+    };
+    if row.contig != projection.contig || row.strand != projection.strand {
+        return false;
+    }
+    let Some(span) = projection.project_exon_span(row.interval) else {
+        return false;
+    };
+    let contains = |start: u64, end: u64| start <= span.start() && span.end() <= end;
+    if kind == 0 {
+        return coding
+            .segments
+            .first()
+            .and_then(|row| projection.project_exon_span(row.interval))
+            .is_some_and(|first| {
+                first
+                    .start()
+                    .checked_add(3)
+                    .is_some_and(|end| contains(first.start(), end))
+            });
+    }
+    coding
+        .segments
+        .last()
+        .and_then(|row| projection.project_exon_span(row.interval))
+        .is_some_and(|last| {
+            last.end()
+                .checked_sub(3)
+                .is_some_and(|start| contains(start, last.end()))
+                || (convention != StopConvention::Included
+                    && last
+                        .end()
+                        .checked_add(3)
+                        .is_some_and(|end| contains(last.end(), end)))
+        })
 }
 
 fn coding_exceptions<'a>(
@@ -832,10 +1039,7 @@ fn select_model<'a>(
 }
 
 /// Check continuity when all CDS rows are reachable through an exon chain.
-pub(crate) fn cds_has_internal_gap(
-    projection: &TranscriptProjection<'_>,
-    rows: &[FeatureRef<'_>],
-) -> bool {
+fn cds_has_internal_gap(projection: &TranscriptProjection<'_>, rows: &[FeatureRef<'_>]) -> bool {
     let mut previous = None;
     for row in rows {
         let Some(span) = projection.project_exon_span(row.interval) else {
@@ -893,69 +1097,32 @@ pub fn coding_sequence_for(
     }
     let coding = select_model(models, model_id)?;
     let projection = model.projection()?;
-    let exceptions = model.exceptions_for(db, Some(&coding))?;
+    let context = CodingContext::Transcript(&model);
+    let phase = context
+        .geometry(&coding, projection.as_ref())
+        .require_phase()?;
+    let exceptions = context.exceptions_for(db, &coding)?;
     let genetic_code = resolve_genetic_code(db, transcript, &coding.segments)?;
-    sequence_for_model(
-        db,
-        &CodingContext::Transcript(&model),
-        coding,
-        projection.as_ref(),
-        exceptions,
-        genetic_code,
-    )
+    sequence_for_model(db, &context, &coding, phase, exceptions, genetic_code)
 }
 
 pub(crate) fn sequence_for_model(
     db: &ReferenceDb,
     model: &CodingContext<'_, '_>,
-    coding: CodingModel<'_>,
-    projection: Option<&TranscriptProjection<'_>>,
+    coding: &CodingModel<'_>,
+    phase: u8,
     exceptions: BTreeSet<CodingException>,
     genetic_code: Option<GeneticCode>,
 ) -> Result<CodingSequence, Error> {
     let transcript = model.anchor();
-    let rows = coding.segments;
-    if projection.is_some_and(|projection| cds_has_internal_gap(projection, &rows)) {
-        return Err(crate::BiologicalError::CdsInternalGap
-            .error("CDS segments are discontinuous in transcript coordinates"));
-    }
-    let phase = cds_phase(&rows)?.ok_or_else(|| invalid("coding model has no segments"))?;
-    let mut completeness = cds_completeness(transcript, &rows, phase)?;
-    if let CodingContext::Transcript(tx) = model {
-        for &part in &tx.parts {
-            if part.id != transcript.id {
-                completeness.add_tags(part)?;
-            }
-        }
-    }
-    let stop_unknown = rows.iter().any(|row| {
-        row.values(crate::cds_interchange::UNKNOWN_STOP)
-            .next()
-            .is_some()
-    });
-    let mut previous: Option<Interval> = None;
-    for &row in &rows {
-        if !model.contains(row) {
-            return Err(crate::BiologicalError::CdsGeometry
-                .error("CDS segment falls outside the transcript locus or strand"));
-        }
-        if previous.is_some_and(|interval| interval.overlaps(row.interval)) {
-            return Err(crate::BiologicalError::CdsGeometry
-                .error("overlapping CDS segments require biological reconciliation"));
-        }
-        if !model.covers_cds(row) {
-            return Err(crate::BiologicalError::CdsGeometry
-                .error("CDS segment includes bases outside its transcript exons"));
-        }
-        previous = Some(row.interval);
-    }
+    let completeness = model.completeness(coding, phase)?;
+    let stop_convention = coding.stop_convention(db)?;
     let sequence = splice_spans(
         db,
         transcript.contig,
         transcript.strand,
-        rows.iter().map(|r| r.interval),
+        coding.segments.iter().map(|r| r.interval),
     )?;
-    let policy = db.genetic_code_resolver()?;
 
     Ok(CodingSequence {
         bases: sequence,
@@ -963,36 +1130,9 @@ pub(crate) fn sequence_for_model(
         genetic_code,
         partial: completeness.is_partial(),
         completeness,
-        stop_convention: if stop_unknown {
-            StopConvention::Unknown
-        } else {
-            policy.stop_convention
-        },
+        stop_convention,
         exceptions,
     })
-}
-
-pub(crate) fn cds_completeness(
-    owner: FeatureRef<'_>,
-    rows: &[FeatureRef<'_>],
-    phase: u8,
-) -> Result<CdsCompleteness, Error> {
-    let mut completeness = CdsCompleteness {
-        five_prime_partial: phase != 0,
-        ..Default::default()
-    };
-    completeness.add_tags(owner)?;
-    for (index, &row) in rows.iter().enumerate() {
-        completeness.add_cds(row, index == 0, index + 1 == rows.len())?;
-    }
-    // NCBI may repeat partial=true across all segments, with ranges at the affected boundaries.
-    if completeness.five_prime_partial
-        || completeness.three_prime_partial
-        || completeness.internal_gap
-    {
-        completeness.unspecified_partial = false;
-    }
-    Ok(completeness)
 }
 
 pub(crate) fn resolve_genetic_code(

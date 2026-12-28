@@ -879,3 +879,100 @@ fn a_stop_before_an_incomplete_codon_is_internal_on_either_strand() {
     assert_eq!(count("internal_stop"), 2);
     assert_eq!(count("possible_internal_stop"), 1);
 }
+
+#[test]
+fn invalid_cds_geometry_is_rejected_by_validation_and_preserved_by_export() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let input = concat!(
+        "##gff-version 3\n",
+        "c\ts\tgene\t1\t12\t.\t+\t.\tID=g\n",
+        "c\ts\tmRNA\t1\t12\t.\t+\t.\tID=t;Parent=g\n",
+        "c\ts\texon\t1\t12\t.\t+\t.\tParent=t\n",
+        "c\ts\tCDS\t1\t3\t.\t+\t0\tID=p;Parent=t\n",
+        "c\ts\tCDS\t7\t12\t.\t+\t0\tID=p;Parent=t\n",
+        "##FASTA\n>c\nATGCCCAAATAA\n",
+    );
+    for (start, has_gap) in [("7", true), ("4", false)] {
+        let annotation = format!("{start}.gff3");
+        let db = format!("{start}.kref");
+        fs::write(
+            path.join(&annotation),
+            input.replace("\tCDS\t7\t12\t", &format!("\tCDS\t{start}\t12\t")),
+        )
+        .unwrap();
+        stdout(path, &["build", "--annotation", &annotation, "--out", &db]);
+        let translated = run(path, &["translate", &db, "--id", "t"]);
+        assert_eq!(translated.status.success(), !has_gap);
+        let validation = run(
+            path,
+            &[
+                "validate",
+                &annotation,
+                "--profile",
+                "biological",
+                "--report",
+                "-",
+            ],
+        );
+        let report = String::from_utf8_lossy(&validation.stdout);
+        assert_eq!(report.contains("cds_internal_gap"), has_gap, "{report}");
+        let gtf = stdout(path, &["features", &db, "--format", "gtf"]);
+        assert_eq!(gtf.contains("\tstop_codon\t10\t12\t"), !has_gap, "{gtf}");
+        let end = if has_gap { 12 } else { 9 };
+        assert!(gtf.contains(&format!("\tCDS\t{start}\t{end}\t")), "{gtf}");
+    }
+}
+
+#[test]
+fn export_and_validation_agree_on_ambiguous_codon_ownership() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let models = concat!(
+        "c\ts\tgene\t1\t9\t.\t+\t.\tgene_id \"g\";\n",
+        "c\ts\ttranscript\t1\t9\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n",
+        "c\ts\texon\t1\t9\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n",
+        "c\ts\tCDS\t1\t6\t.\t+\t0\tgene_id \"g\"; transcript_id \"t\"; protein_id \"a\";\n",
+        "c\ts\tCDS\t1\t6\t.\t+\t0\tgene_id \"g\"; transcript_id \"t\"; protein_id \"b\";\n",
+    );
+    let stop = concat!(
+        "c\ts\tstop_codon\t7\t9\t.\t+\t0\t",
+        "gene_id \"g\"; transcript_id \"t\";"
+    );
+    for (name, data, ambiguous) in [
+        ("ambiguous", format!("{models}{stop}\n"), true),
+        (
+            "identified",
+            format!("{models}{stop} protein_id \"a\";\n{stop} protein_id \"b\";\n"),
+            false,
+        ),
+    ] {
+        let annotation = format!("{name}.gtf");
+        let db = format!("{name}.kref");
+        fs::write(path.join(&annotation), data).unwrap();
+        let report = stdout(
+            path,
+            &[
+                "validate",
+                &annotation,
+                "--profile",
+                "biological",
+                "--report",
+                "-",
+            ],
+        );
+        assert_eq!(
+            report.contains("uncertain_annotated_codon_model"),
+            ambiguous
+        );
+        stdout(path, &["build", "--annotation", &annotation, "--out", &db]);
+        let gff = stdout(path, &["features", &db, "--format", "gff3"]);
+        let end = if ambiguous { 6 } else { 9 };
+        assert_eq!(
+            gff.matches(&format!("\tCDS\t1\t{end}\t")).count(),
+            2,
+            "{gff}"
+        );
+        assert_eq!(gff.contains("kref_cds_stop_unknown"), ambiguous, "{gff}");
+    }
+}

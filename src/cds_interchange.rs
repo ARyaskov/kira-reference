@@ -3,8 +3,9 @@
 use crate::{
     Error, FeatureRef, Interval, ReferenceDb,
     annotation::{Attribute, Feature, Strand},
+    projection::TranscriptProjection,
     transcripts::{
-        CodingModel, StopConvention, TranscriptModel, cds_completeness, cds_phase,
+        CodingContext, CodingModel, StopConvention, TranscriptModel, associate_codons,
         resolve_genetic_code,
     },
 };
@@ -18,54 +19,51 @@ pub(crate) fn converted_cds(
     owner: FeatureRef<'_>,
     target: StopConvention,
 ) -> Result<Vec<Feature>, Error> {
-    let policy = db.genetic_code_resolver()?;
-    let source = policy.stop_convention;
     let original = || Ok(vec![row.to_owned()?]);
-    if source == target || source == StopConvention::Unknown {
+    let source = db.genetic_code_resolver()?.stop_convention;
+    if source == StopConvention::Unknown || source == target {
         return original();
     }
     let model = TranscriptModel::load(db, owner.id)?;
-    let Some(coding) = model
-        .coding_models()?
-        .into_iter()
-        .find(|coding| coding.segments.iter().any(|segment| segment.id == row.id))
+    let models = model.coding_models()?;
+    let Some(ordinal) = models
+        .iter()
+        .position(|coding| coding.segments.iter().any(|segment| segment.id == row.id))
     else {
         return original();
     };
-    let Some(initial_phase) = cds_phase(&coding.segments).ok().flatten() else {
+    let coding = &models[ordinal];
+    if coding.stop_convention(db)? == StopConvention::Unknown {
+        return original();
+    }
+    let projection = match model.projection() {
+        Ok(projection) => projection,
+        Err(Error::Biological { .. }) => return original(),
+        Err(error) => return Err(error),
+    };
+    let context = CodingContext::Transcript(&model);
+    let Ok(initial_phase) = context
+        .geometry(coding, projection.as_ref())
+        .require_phase()
+    else {
         return original();
     };
-    let completeness = cds_completeness(owner, &coding.segments, initial_phase)?;
-    if coding
-        .segments
-        .iter()
-        .any(|&segment| !model.contains(segment) || !model.covers_cds(segment))
-        || coding
-            .segments
-            .windows(2)
-            .any(|pair| pair[0].interval.overlaps(pair[1].interval))
+    if !context.completeness(coding, initial_phase)?.complete_end()
+        || !context.exceptions_for(db, coding)?.is_empty()
     {
         return original();
     }
-    if coding
-        .segments
-        .iter()
-        .any(|segment| segment.values(UNKNOWN_STOP).next().is_some())
-    {
-        return original();
-    }
-    if !completeness.complete_end() || !model.exceptions_for(db, Some(&coding))?.is_empty() {
-        return original();
-    }
+    let annotations = associate_codons(db, &model, &models, projection.as_ref())?;
+    let stops = &annotations.by_model[ordinal][1];
     if target == StopConvention::Included {
-        if let Some(converted) = add_stop(db, row, &model, &coding)? {
+        if let Some(converted) = add_stop(db, row, &model, coding, projection.as_ref(), stops)? {
             return Ok(converted);
         }
         let mut feature = row.to_owned()?;
         feature.attributes.push(attribute(UNKNOWN_STOP, "true"));
         return Ok(vec![feature]);
     }
-    remove_stop(db, row, &model, &coding, initial_phase)
+    remove_stop(db, row, &model, coding, stops, initial_phase)
 }
 
 fn add_stop(
@@ -73,15 +71,16 @@ fn add_stop(
     row: FeatureRef<'_>,
     model: &TranscriptModel<'_>,
     coding: &CodingModel<'_>,
+    projection: Option<&TranscriptProjection<'_>>,
+    stop_rows: &[FeatureRef<'_>],
 ) -> Result<Option<Vec<Feature>>, Error> {
     let Some(last) = coding.segments.last() else {
         return Ok(None);
     };
-    let projection = model.projection()?;
     // The transcript coordinate axis makes the same adjacency rule work across an
     // intron and on either strand. Without exons only physical adjacency is known.
     let axis = |interval: Interval| {
-        if let Some(projection) = &projection {
+        if let Some(projection) = projection {
             projection.project_exon_span(interval)
         } else if row.strand == Strand::Reverse {
             Interval::new(u64::MAX - interval.end(), u64::MAX - interval.start()).ok()
@@ -93,12 +92,8 @@ fn add_stop(
         return Ok(None);
     };
     let mut stops = Vec::new();
-    let codons = model.codon_rows(db)?;
-    for &stop in &codons[1] {
+    for &stop in stop_rows {
         if !model.contains(stop) {
-            continue;
-        }
-        if coding.annotation_identity(db, stop)? == Some(false) {
             continue;
         }
         if let Some(span) = axis(stop.interval) {
@@ -187,6 +182,7 @@ fn remove_stop(
     row: FeatureRef<'_>,
     model: &TranscriptModel<'_>,
     coding: &CodingModel<'_>,
+    stop_rows: &[FeatureRef<'_>],
     initial_phase: u8,
 ) -> Result<Vec<Feature>, Error> {
     let original = || Ok(vec![row.to_owned()?]);
@@ -219,7 +215,7 @@ fn remove_stop(
     let mut phase = 0;
     let mut matching = None;
 
-    let has_sequence = db.sequence_len(row.contig).is_ok();
+    let has_sequence = db.header().has_sequence;
     for &(id, span) in tail.iter().rev() {
         if row.id == id {
             matching = Some((span, ((3 - phase) % 3) as u8));
@@ -229,13 +225,11 @@ fn remove_stop(
     let Some((span, phase)) = matching else {
         return original();
     };
-    let mut annotated = Vec::new();
-    let codons = model.codon_rows(db)?;
-    for &stop in &codons[1] {
-        if model.contains(stop) && coding.annotation_identity(db, stop)? != Some(false) {
-            annotated.push(stop.interval);
-        }
-    }
+    let annotated: Vec<_> = stop_rows
+        .iter()
+        .filter(|&&stop| model.contains(stop))
+        .map(|stop| stop.interval)
+        .collect();
     let already_annotated = tail.iter().all(|&(_, span)| annotated.contains(&span));
     if has_sequence {
         let code = resolve_genetic_code(db, model.row, &coding.segments)?.unwrap_or_default();

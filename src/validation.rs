@@ -3,7 +3,7 @@
 use crate::projection::TranscriptProjection;
 use crate::transcripts::{
     CodingContext, CodingException, CodingModel, CodingSequence, StopConvention, TranscriptModel,
-    cds_has_internal_gap, cds_phase, coding_identifier, coding_sequence, contains, group_cds,
+    associate_codons, coding_identifier, coding_sequence, contains, group_cds,
     internal_codon_count, resolve_genetic_code, sequence_for_model, splice_spans,
 };
 use crate::{Error, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand, invalid};
@@ -587,7 +587,7 @@ fn validate_transcript(
                         report.skipped("coding_models_with_sequence");
                         return Ok(());
                     }
-                    if db.sequence_len(transcript.contig).is_ok() {
+                    if db.header().has_sequence {
                         match coding_sequence(db, id) {
                             Ok(coding) => validate_coding_bases(&coding, id, report),
                             Err(error) => {
@@ -605,7 +605,17 @@ fn validate_transcript(
         }
         Ok(models) => {
             let projection = projection.as_ref().ok().and_then(Option::as_ref);
-            let annotations = associate_codons(db, &model, &models, projection, report)?;
+            let annotations = associate_codons(db, &model, &models, projection)?;
+            for (row, count) in annotations.unresolved {
+                report.feature(
+                    "uncertain_annotated_codon_model",
+                    format!("annotated codon segment matches {count} coding models"),
+                    row,
+                    true,
+                );
+                report.skipped("annotated_codon_geometry");
+                report.skipped("annotated_codon_sequence");
+            }
             for &row in &model.selenocysteine {
                 let mut count = 0;
                 for coding in &models {
@@ -620,7 +630,7 @@ fn validate_transcript(
                     );
                 }
             }
-            for (coding, codons) in models.into_iter().zip(&annotations) {
+            for (coding, codons) in models.into_iter().zip(&annotations.by_model) {
                 report.checked("coding_models");
                 validate_coding_model(
                     db,
@@ -637,105 +647,6 @@ fn validate_transcript(
     Ok(())
 }
 
-fn associate_codons<'a>(
-    db: &'a ReferenceDb,
-    model: &TranscriptModel<'a>,
-    models: &[CodingModel<'a>],
-    projection: Option<&TranscriptProjection<'_>>,
-    report: &mut ValidationReport,
-) -> Result<Vec<[Vec<FeatureRef<'a>>; 2]>, Error> {
-    let mut associated = vec![[Vec::new(), Vec::new()]; models.len()];
-    let mut ambiguous = vec![[false; 2]; models.len()];
-    let convention = db.genetic_code_resolver()?.stop_convention;
-    for (index, rows) in model.codon_rows(db)?.into_iter().enumerate() {
-        for row in rows {
-            let mut candidates = Vec::new();
-            for (ordinal, coding) in models.iter().enumerate() {
-                let matches = if let Some(explicit) = coding.annotation_identity(db, row)? {
-                    explicit
-                } else {
-                    models.len() == 1
-                        || codon_fits_model(row, coding, index, projection, convention)
-                };
-                if matches {
-                    candidates.push(ordinal);
-                }
-            }
-            if let [ordinal] = candidates.as_slice() {
-                associated[*ordinal][index].push(row);
-            } else {
-                report.feature(
-                    "uncertain_annotated_codon_model",
-                    format!(
-                        "annotated codon segment matches {} coding models",
-                        candidates.len()
-                    ),
-                    row.id,
-                    true,
-                );
-                report.skipped("annotated_codon_geometry");
-                report.skipped("annotated_codon_sequence");
-                for ordinal in candidates {
-                    ambiguous[ordinal][index] = true;
-                }
-            }
-        }
-    }
-    for (ordinal, flags) in ambiguous.into_iter().enumerate() {
-        for (index, skip) in flags.into_iter().enumerate() {
-            if skip {
-                associated[ordinal][index].clear();
-            }
-        }
-    }
-    Ok(associated)
-}
-
-fn codon_fits_model(
-    row: FeatureRef<'_>,
-    coding: &CodingModel<'_>,
-    kind: usize,
-    projection: Option<&TranscriptProjection<'_>>,
-    convention: StopConvention,
-) -> bool {
-    let Some(projection) = projection else {
-        return false;
-    };
-    if row.contig != projection.contig || row.strand != projection.strand {
-        return false;
-    }
-    let Some(span) = projection.project_exon_span(row.interval) else {
-        return false;
-    };
-    let contains = |start: u64, end: u64| start <= span.start() && span.end() <= end;
-    if kind == 0 {
-        return coding
-            .segments
-            .first()
-            .and_then(|row| projection.project_exon_span(row.interval))
-            .is_some_and(|first| {
-                first
-                    .start()
-                    .checked_add(3)
-                    .is_some_and(|end| contains(first.start(), end))
-            });
-    }
-    coding
-        .segments
-        .last()
-        .and_then(|row| projection.project_exon_span(row.interval))
-        .is_some_and(|last| {
-            last.end()
-                .checked_sub(3)
-                .is_some_and(|start| contains(start, last.end()))
-                || (convention != StopConvention::Included
-                    && last
-                        .end()
-                        .checked_add(3)
-                        .is_some_and(|end| contains(last.end(), end)))
-        })
-}
-
 fn validate_coding_model(
     db: &ReferenceDb,
     model: &CodingContext<'_, '_>,
@@ -749,10 +660,11 @@ fn validate_coding_model(
     let id = transcript.id;
     let cds = &coding.segments;
     let exceptions = model.exceptions_for(db, &coding)?;
+    let geometry = model.geometry(&coding, projection);
     report.checked("cds_phase");
-    let phase_ok = match cds_phase(cds) {
+    match &geometry.phase {
         Ok(Some(phase)) => {
-            if phase != 0 {
+            if *phase != 0 {
                 report.feature(
                     "leading_partial_codon",
                     "initial phase indicates a leading incomplete codon",
@@ -760,9 +672,8 @@ fn validate_coding_model(
                     true,
                 );
             }
-            true
         }
-        Ok(None) => false,
+        Ok(None) => {}
         Err(error) => {
             report.feature(
                 "cds_phase_continuity",
@@ -770,13 +681,9 @@ fn validate_coding_model(
                 id,
                 ncbi_adjustment(profile, CodingIssue::Phase, &exceptions),
             );
-            false
         }
-    };
-    let overlapping = cds
-        .windows(2)
-        .any(|pair| pair[0].interval.overlaps(pair[1].interval));
-    if overlapping {
+    }
+    if geometry.overlapping {
         report.feature(
             "overlapping_cds",
             "overlapping CDS segments require interpretation before translation",
@@ -784,7 +691,6 @@ fn validate_coding_model(
             ncbi_adjustment(profile, CodingIssue::Overlap, &exceptions),
         );
     }
-    let within_transcript = cds.iter().all(|&row| model.contains(row));
     let (membership, locus_message) = match model {
         CodingContext::Transcript(_) => (
             "cds_transcript_membership",
@@ -796,16 +702,15 @@ fn validate_coding_model(
         ),
     };
     report.checked(membership);
-    if !within_transcript {
+    if !geometry.within_locus {
         report.feature("cds_locus", locus_message, id, false);
     }
-    let within_exons = cds.iter().all(|&row| model.covers_cds(row));
     if model.has_exons() {
         report.checked("cds_exon_membership");
     } else {
         report.skipped("cds_exon_membership");
     }
-    if !within_exons {
+    if !geometry.within_exons {
         report.feature(
             "cds_outside_exons",
             "CDS segment includes bases outside its transcript exons",
@@ -813,14 +718,8 @@ fn validate_coding_model(
             false,
         );
     }
-    let mut internal_gap = false;
-    if within_transcript
-        && within_exons
-        && !overlapping
-        && let Some(projection) = projection
-    {
+    if let Some(internal_gap) = geometry.internal_gap {
         report.checked("cds_continuity");
-        internal_gap = cds_has_internal_gap(projection, cds);
         if internal_gap {
             report.feature(
                 "cds_internal_gap",
@@ -843,7 +742,7 @@ fn validate_coding_model(
                 cds,
                 projection,
                 codons,
-                db.genetic_code_resolver()?.stop_convention,
+                coding.stop_convention(db)?,
                 report,
             );
         }
@@ -859,24 +758,23 @@ fn validate_coding_model(
             return Ok(());
         }
     };
-    let has_sequence = db.sequence_len(transcript.contig).is_ok();
+    let has_sequence = db.header().has_sequence;
     if !has_sequence {
         report.checked("coding_models_without_sequence");
     }
-    let invalid_geometry = !phase_ok
-        || overlapping
-        || internal_gap
-        || !within_transcript
-        || !within_exons
-        || (model.has_exons() && projection.is_none());
-    if invalid_geometry {
-        report.checked("coding_models_with_invalid_geometry");
-    }
-    if invalid_geometry || !has_sequence {
+    let phase = match geometry.require_phase() {
+        Ok(phase) => phase,
+        Err(_) => {
+            report.checked("coding_models_with_invalid_geometry");
+            skip_coding_bases(report, codons);
+            return Ok(());
+        }
+    };
+    if !has_sequence {
         skip_coding_bases(report, codons);
         return Ok(());
     }
-    match sequence_for_model(db, model, coding, projection, exceptions, genetic_code) {
+    match sequence_for_model(db, model, &coding, phase, exceptions, genetic_code) {
         Ok(coding) => {
             if let Some(codons) = codons {
                 validate_codon_bases(db, model, &coding, codons, report)?;
