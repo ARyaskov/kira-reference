@@ -68,7 +68,7 @@ def prepare(root, projects, name, *, bundled=False):
     return dst
 
 
-def registry_manifests(root, name):
+def registry_manifests(root, name, *, published=False):
     """Use normal registry dependencies and isolate unpublished overrides."""
     child = {"kira-count": "kira-bam", "kira-bio-tools": "kira-ls-aligner"}.get(name)
     projects = [name] + ([child] if child else [])
@@ -84,11 +84,26 @@ def registry_manifests(root, name):
             if not dep.get("optional") or not dep.get("version") or "path" in dep:
                 raise ValueError(f"{project}: invalid optional registry dependency")
         path.write_text(text)
+    if published:
+        # Cargo must resolve every forwarded feature without a workspace patch.
+        (root / name / "Cargo.lock").unlink(missing_ok=True)
+        return
     config = root / ".cargo"
     config.mkdir()
     overrides = ["kira-reference"] + ([child] if child else [])
     (config / "config.toml").write_text("[patch.crates-io]\n" + "".join(
         f'{package} = {{ path = "{package}" }}\n' for package in overrides))
+
+
+def check_registry_sources(metadata, project):
+    required = {"kira-reference"}
+    child = {"kira-count": "kira-bam", "kira-bio-tools": "kira-ls-aligner"}.get(project)
+    if child:
+        required.add(child)
+    for name in required:
+        sources = [p["source"] for p in metadata["packages"] if p["name"] == name]
+        if sources != ["registry+https://github.com/rust-lang/crates.io-index"]:
+            raise ValueError(f"{name}: expected exactly one published crates.io package")
 
 
 def main():
@@ -99,8 +114,12 @@ def main():
     parser.add_argument("--bundle", action="store_true", help="ship a relocatable, version-checked source tree")
     parser.add_argument("--registry-manifests", action="store_true",
                         help="stage ordinary versioned dependencies with a local Cargo override")
+    parser.add_argument("--published", action="store_true",
+                        help="require crates.io resolution without local patches")
     parser.add_argument("--offline", action="store_true")
     args = parser.parse_args()
+    if args.published:
+        args.registry_manifests = True
     if args.registry_manifests:
         args.bundle = True
     root = args.destination.resolve()
@@ -109,11 +128,15 @@ def main():
         bundle_reference(root)
     dst = prepare(root, args.projects, args.project, bundled=args.bundle)
     if args.registry_manifests:
-        registry_manifests(root, args.project)
+        registry_manifests(root, args.project, published=args.published)
     manifest = dst / "Cargo.toml"
     # Resolve the local paths once. Subsequent builds can and should use --locked.
     subprocess.run(["cargo", "tree", "--manifest-path", manifest, "--features", "kref", "--depth", "0",
                     *(["--offline"] if args.offline else [])], check=True, cwd=dst)
+    if args.published:
+        resolved = subprocess.check_output(["cargo", "metadata", "--locked", "--format-version", "1",
+                                           "--features", "kref", *(["--offline"] if args.offline else [])], cwd=dst)
+        check_registry_sources(json.loads(resolved), args.project)
     if args.bundle:
         # Each selected project is a standalone consumer entry point.
         (root / "rust-toolchain.toml").write_bytes((REFERENCE / "rust-toolchain.toml").read_bytes())

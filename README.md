@@ -10,6 +10,9 @@ Update older readers before opening files with the separate metadata pool. See t
 [engineering report](docs/ENGINEERING_REPORT.md) for measured results and open
 requirements.
 
+See the [sixth validation report](docs/VALIDATION_ROUND6.md) for the current
+human annotation panel and paired release measurements.
+
 ## Install from source
 
 Install Rust 1.100.1 to build. Native AVX2 and NEON scans have a scalar fallback.

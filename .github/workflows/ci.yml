@@ -8,7 +8,11 @@ on:
   workflow_dispatch:
     inputs:
       consumers:
-        description: Test the four KREF consumer branches
+        description: Test the four pinned KREF consumers
+        type: boolean
+        default: true
+      published:
+        description: Also require unpatched published reference and adapter dependencies
         type: boolean
         default: false
 
@@ -69,7 +73,7 @@ jobs:
       - run: cargo build --workspace --release --locked
 
   consumers:
-    if: github.event_name != 'workflow_dispatch' || inputs.consumers
+    if: github.event_name != 'workflow_dispatch' || inputs.consumers || inputs.published
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -80,47 +84,42 @@ jobs:
         with:
           path: kira-reference
           persist-credentials: false
+      - name: Read tested consumer revisions
+        id: pins
+        shell: bash
+        run: echo "projects=$(python3 -c 'import json; print(json.dumps(json.load(open("kira-reference/integrations/consumers.json"))))')" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: matrix.project == 'kira-bam' || matrix.project == 'kira-count'
         with:
           repository: ARyaskov/kira-bam
-          ref: main
+          ref: ${{ fromJSON(steps.pins.outputs.projects)['kira-bam'] }}
           path: kira-bam
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: matrix.project == 'kira-count'
         with:
           repository: ARyaskov/kira-count
-          ref: main
+          ref: ${{ fromJSON(steps.pins.outputs.projects)['kira-count'] }}
           path: kira-count
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: matrix.project == 'kira-ls-aligner' || matrix.project == 'kira-bio-tools'
         with:
           repository: ARyaskov/kira-ls-aligner
-          ref: dev
+          ref: ${{ fromJSON(steps.pins.outputs.projects)['kira-ls-aligner'] }}
           path: kira-ls-aligner
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: matrix.project == 'kira-bio-tools'
         with:
           repository: ARyaskov/kira-bio-tools
-          ref: dev
+          ref: ${{ fromJSON(steps.pins.outputs.projects)['kira-bio-tools'] }}
           path: kira-bio-tools
           persist-credentials: false
-      - name: Check adapter availability on independent branches
-        id: adapters
-        shell: bash
-        run: |
-          ready=true
-          for file in kira-*/Cargo.toml; do
-            if [[ "$file" != kira-reference/* ]] && ! grep -q '^\[package.metadata.kref\]' "$file"; then
-              echo "::warning file=$file::Missing KREF adapter on the checked-out branch"
-              ready=false
-            fi
-          done
-          echo "ready=$ready" >> "$GITHUB_OUTPUT"
-          if [[ "$ready" == false && "${{ github.event_name }}" == workflow_dispatch ]]; then exit 1; fi
-      - if: steps.adapters.outputs.ready == 'true'
-        run: python3 -B integrations/check.py "${{ matrix.project }}"
+      - name: Check pinned sources and all feature states
+        run: python3 -B integrations/check.py "${{ matrix.project }}" --locked-consumers
+        working-directory: kira-reference
+      - name: Require unpatched crates.io dependencies
+        if: github.event_name == 'workflow_dispatch' && inputs.published
+        run: python3 -B integrations/check.py "${{ matrix.project }}" --published --locked-consumers
         working-directory: kira-reference

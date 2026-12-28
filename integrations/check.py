@@ -1,5 +1,6 @@
 """Move a complete KREF source bundle before executing its integration tests."""
 import argparse
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -21,14 +22,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", choices=PROJECTS)
     parser.add_argument("--projects", type=Path, default=REFERENCE.parent)
+    parser.add_argument("--published", action="store_true")
+    parser.add_argument("--locked-consumers", action="store_true")
     parser.add_argument("--offline", action="store_true")
     args = parser.parse_args()
+    if args.locked_consumers:
+        revisions = json.loads(Path(__file__).with_name("consumers.json").read_text())
+        child = {"kira-count": "kira-bam", "kira-bio-tools": "kira-ls-aligner"}.get(args.project)
+        for project in [args.project] + ([child] if child else []):
+            rev = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=args.projects / project,
+                                          text=True).strip()
+            if subprocess.check_output(["git", "status", "--porcelain"], cwd=args.projects / project):
+                raise ValueError(f"{project}: locked consumer has local changes")
+            if rev != revisions[project]:
+                raise ValueError(f"{project}: unexpected consumer revision {rev}")
     flags = ["--offline"] if args.offline else []
     with tempfile.TemporaryDirectory() as temp:
         source = Path(temp) / "bundle"
         moved = Path(temp) / "relocated"
         subprocess.run([sys.executable, "-B", Path(__file__).with_name("prepare.py"),
-                        source, args.project, "--registry-manifests", "--projects", args.projects, *flags], check=True)
+                        source, args.project, "--published" if args.published else "--registry-manifests", "--projects", args.projects, *flags], check=True)
         source.rename(moved)
         package = moved / args.project
         env = os.environ.copy()

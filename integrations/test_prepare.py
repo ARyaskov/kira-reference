@@ -99,3 +99,28 @@ rust-version = "1.100.1"
             for name in ("kira-count", "kira-bam"):
                 deps = tomllib.loads((root / name / "Cargo.toml").read_text())["dependencies"]
                 self.assertTrue(all("path" not in value and value["optional"] for value in deps.values()))
+
+
+class PublishedAdapters(unittest.TestCase):
+    def test_published_manifests_have_no_overrides_or_seed_lock(self):
+        from prepare import registry_manifests
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            app.mkdir()
+            (app / "Cargo.toml").write_text(
+                '[dependencies]\nkira-reference = { path = "../kira-reference", version = "=0.1.0", optional = true }\n')
+            (app / "Cargo.lock").write_text("old")
+            registry_manifests(root, "app", published=True)
+            self.assertFalse((app / "Cargo.lock").exists())
+            self.assertFalse((root / ".cargo").exists())
+            self.assertNotIn("path", (app / "Cargo.toml").read_text())
+
+    def test_local_or_missing_forwarded_package_is_not_a_registry_success(self):
+        from prepare import check_registry_sources
+        registry = "registry+https://github.com/rust-lang/crates.io-index"
+        packages = [dict(name="kira-reference", source=registry), dict(name="kira-bam", source=registry)]
+        check_registry_sources(dict(packages=packages), "kira-count")
+        for invalid in (packages[:1], packages + packages, [packages[0], dict(name="kira-bam", source=None)]):
+            with self.assertRaises(ValueError):
+                check_registry_sources(dict(packages=invalid), "kira-count")
