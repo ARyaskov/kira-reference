@@ -145,6 +145,15 @@ impl GeneticCode {
 #[derive(Debug, Default)]
 pub struct GeneticCodeResolver {
     contigs: BTreeMap<String, GeneticCode>,
+    pub(crate) stop_convention: StopConvention,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum StopConvention {
+    #[default]
+    Unknown,
+    Included,
+    Separate,
 }
 
 impl GeneticCodeResolver {
@@ -153,6 +162,13 @@ impl GeneticCodeResolver {
         struct Manifest {
             #[serde(default)]
             contig_genetic_codes: BTreeMap<String, u8>,
+            #[serde(default)]
+            sources: Vec<Source>,
+        }
+
+        #[derive(serde::Deserialize)]
+        struct Source {
+            format: String,
         }
 
         let manifest: Manifest = serde_json::from_str(input)
@@ -162,7 +178,19 @@ impl GeneticCodeResolver {
             .into_iter()
             .map(|(contig, id)| Ok((contig, GeneticCode::try_from(id)?)))
             .collect::<Result<_, Error>>()?;
-        Ok(Self { contigs })
+        let mut formats = manifest
+            .sources
+            .iter()
+            .filter_map(|source| (source.format != "Fasta").then_some(source.format.as_str()));
+        let stop_convention = match formats.next() {
+            Some("Gff3") if formats.all(|format| format == "Gff3") => StopConvention::Included,
+            Some("Gtf") if formats.all(|format| format == "Gtf") => StopConvention::Separate,
+            _ => StopConvention::Unknown,
+        };
+        Ok(Self {
+            contigs,
+            stop_convention,
+        })
     }
 
     /// Resolve an explicit annotation or a contig default. Conflicting
@@ -208,6 +236,7 @@ pub struct CodingSequence {
     /// Partial or otherwise incomplete CDS annotation.
     pub partial: bool,
     pub completeness: CdsCompleteness,
+    pub(crate) stop_convention: StopConvention,
     exceptions: BTreeSet<CodingException>,
 }
 
@@ -250,7 +279,12 @@ impl CdsCompleteness {
         self.add_tags(row)
     }
 
+    pub(crate) fn complete_end(self) -> bool {
+        !self.three_prime_partial && !self.unspecified_partial && !self.internal_gap
+    }
+
     fn add_tags(&mut self, row: FeatureRef<'_>) -> Result<(), Error> {
+        self.unspecified_partial |= row.values("partial").next().transpose()? == Some("true");
         for value in row.values("tag") {
             match value? {
                 "cds_start_NF" => self.five_prime_partial = true,
@@ -697,6 +731,7 @@ pub fn coding_sequence_for(
             genetic_code,
             partial: completeness.is_partial(),
             completeness,
+            stop_convention: StopConvention::Unknown,
             exceptions: model.exceptions_for(&[])?,
         });
     }
@@ -728,19 +763,22 @@ pub(crate) fn sequence_for_model(
     }
     let phase = cds_phase(&rows)?.ok_or_else(|| invalid("coding model has no segments"))?;
     let mut genetic_code = None;
-    let mut completeness = CdsCompleteness {
-        five_prime_partial: phase != 0,
-        ..Default::default()
-    };
+    let mut completeness = cds_completeness(transcript, &rows, phase)?;
     if let CodingContext::Transcript(tx) = model {
         for &part in &tx.parts {
             annotated_code(part, &mut genetic_code)?;
-            completeness.add_tags(part)?;
+            if part.id != transcript.id {
+                completeness.add_tags(part)?;
+            }
         }
     }
+    let stop_unknown = rows.iter().any(|row| {
+        row.values(crate::cds_interchange::UNKNOWN_STOP)
+            .next()
+            .is_some()
+    });
     let mut previous: Option<Interval> = None;
-    let segment_count = rows.len();
-    for (index, row) in rows.iter().copied().enumerate() {
+    for &row in &rows {
         if !model.contains(row) {
             return Err(invalid(
                 "CDS segment falls outside the transcript locus or strand",
@@ -757,7 +795,6 @@ pub(crate) fn sequence_for_model(
             ));
         }
         annotated_code(row, &mut genetic_code)?;
-        completeness.add_cds(row, index == 0, index + 1 == segment_count)?;
 
         previous = Some(row.interval);
     }
@@ -767,6 +804,36 @@ pub(crate) fn sequence_for_model(
         transcript.strand,
         rows.iter().map(|r| r.interval),
     )?;
+    let policy = db.genetic_code_resolver()?;
+    let genetic_code = policy.resolve(transcript.contig, genetic_code)?;
+    Ok(CodingSequence {
+        bases: sequence,
+        phase,
+        genetic_code,
+        partial: completeness.is_partial(),
+        completeness,
+        stop_convention: if stop_unknown {
+            StopConvention::Unknown
+        } else {
+            policy.stop_convention
+        },
+        exceptions,
+    })
+}
+
+pub(crate) fn cds_completeness(
+    owner: FeatureRef<'_>,
+    rows: &[FeatureRef<'_>],
+    phase: u8,
+) -> Result<CdsCompleteness, Error> {
+    let mut completeness = CdsCompleteness {
+        five_prime_partial: phase != 0,
+        ..Default::default()
+    };
+    completeness.add_tags(owner)?;
+    for (index, &row) in rows.iter().enumerate() {
+        completeness.add_cds(row, index == 0, index + 1 == rows.len())?;
+    }
     // NCBI may repeat partial=true across all segments, with ranges at the affected boundaries.
     if completeness.five_prime_partial
         || completeness.three_prime_partial
@@ -774,23 +841,31 @@ pub(crate) fn sequence_for_model(
     {
         completeness.unspecified_partial = false;
     }
-    let genetic_code = db
-        .genetic_code_resolver()?
-        .resolve(transcript.contig, genetic_code)?;
-    Ok(CodingSequence {
-        bases: sequence,
-        phase,
-        genetic_code,
-        partial: completeness.is_partial(),
-        completeness,
-        exceptions,
-    })
+    Ok(completeness)
+}
+
+pub(crate) fn terminal_cds_code(
+    db: &ReferenceDb,
+    owner: FeatureRef<'_>,
+    rows: &[FeatureRef<'_>],
+) -> Result<Option<GeneticCode>, Error> {
+    let mut genetic_code = None;
+    annotated_code(owner, &mut genetic_code)?;
+    for &row in rows {
+        annotated_code(row, &mut genetic_code)?;
+    }
+    db.genetic_code_resolver()?
+        .resolve(owner.contig, genetic_code)
 }
 
 impl CodingSequence {
     /// Inspect annotation exceptions independently of CDS sequence extraction.
     pub const fn exceptions(&self) -> &BTreeSet<CodingException> {
         &self.exceptions
+    }
+
+    pub(crate) fn requires_terminal_stop(&self) -> bool {
+        self.stop_convention == StopConvention::Included && self.completeness.complete_end()
     }
 
     /// Translate complete triplets. Stops are represented by '*', unresolved
@@ -848,6 +923,14 @@ impl CodingSequence {
         }
         if protein[..protein.len() - 1].contains(&b'*') {
             return Err(invalid("CDS translation contains an internal stop codon"));
+        }
+        if self.requires_terminal_stop()
+            && coding.len().is_multiple_of(3)
+            && protein.last() != Some(&b'*')
+        {
+            return Err(invalid(
+                "complete GFF3 CDS lacks an included terminal stop codon",
+            ));
         }
         Ok(protein)
     }

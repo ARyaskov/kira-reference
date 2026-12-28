@@ -423,6 +423,38 @@ fn gtf_gene_for_transcript<'a>(
     Ok(gene_id)
 }
 
+/// Write one reference record in GFF3, incorporating proven GTF stop spans.
+pub fn write_gff3_from_reference(
+    db: &ReferenceDb,
+    row: FeatureRef<'_>,
+    mut output: impl Write,
+) -> Result<(), Error> {
+    if crate::validation::is_cds(row.kind)
+        && db.genetic_code_resolver()?.stop_convention
+            == crate::transcripts::StopConvention::Separate
+    {
+        let owners = direct_owners(db, row.id, OwnerKind::Transcript)?;
+        if let Some(owner) = owners.first()
+            && owners
+                .iter()
+                .try_fold(true, |same, &part| -> Result<bool, Error> {
+                    Ok(same && owner_identity(*owner)? == owner_identity(part)?)
+                })?
+        {
+            for feature in crate::cds_interchange::converted_cds(
+                db,
+                row,
+                *owner,
+                crate::transcripts::StopConvention::Included,
+            )? {
+                feature.write_gff3(&mut output)?;
+            }
+            return Ok(());
+        }
+    }
+    row.to_owned()?.write_gff3(output)
+}
+
 /// Project the structural parent graph to GTF groups.
 /// A feature shared by several transcripts yields one row per transcript.
 pub fn write_gtf_from_reference(
@@ -431,6 +463,7 @@ pub fn write_gtf_from_reference(
     mut output: impl Write,
 ) -> Result<(), Error> {
     let mut pairs = BTreeSet::new();
+    let mut conversion_owners = BTreeMap::new();
     if crate::is_gene(row.kind) {
         if db.parents(row.id)?.next().transpose()?.is_some() {
             return Err(invalid("GTF gene rows cannot represent structural parents"));
@@ -460,6 +493,7 @@ pub fn write_gtf_from_reference(
                 )));
             }
             pairs.insert((gene, Some(tx)));
+            conversion_owners.insert(tx, transcript);
         }
         if pairs.is_empty() {
             return Err(invalid(format!(
@@ -480,36 +514,44 @@ pub fn write_gtf_from_reference(
         }
     }
 
-    let mut feature = row.to_owned()?;
-    // Preserve non-group attributes and their ordering, including repeated values.
-    feature
-        .attributes
-        .retain(|attr| !matches!(attr.key.as_str(), "Parent" | "gene_id" | "transcript_id"));
-    if crate::is_gene(row.kind) {
-        feature.kind = "gene".into();
-    }
-    if (crate::is_gene(row.kind) || crate::is_transcript(row.kind))
-        && logical_parts(db, row)?.len() > 1
-        && let Some(id) = individual_group(row, "ID")?
-    {
-        feature
-            .attributes
-            .retain(|attr| attr.key != MULTIPART_OWNER_ATTRIBUTE);
-        feature
-            .attributes
-            .push(single(MULTIPART_OWNER_ATTRIBUTE, id));
-    }
-    feature.attributes.insert(0, single("gene_id", ""));
-    let has_tx = pairs.iter().any(|(_, tx)| tx.is_some());
-    if has_tx {
-        feature.attributes.insert(1, single("transcript_id", ""));
-    }
     for (gene, tx) in pairs {
-        feature.attributes[0].values[0] = gene.into();
-        if let Some(tx) = tx {
-            feature.attributes[1].values[0] = tx.into();
+        let features = if crate::validation::is_cds(row.kind)
+            && let Some(owner) = tx.and_then(|tx| conversion_owners.get(tx))
+        {
+            crate::cds_interchange::converted_cds(
+                db,
+                row,
+                *owner,
+                crate::transcripts::StopConvention::Separate,
+            )?
+        } else {
+            vec![row.to_owned()?]
+        };
+        for mut feature in features {
+            // Preserve non-group attributes and their ordering, including repeated values.
+            feature.attributes.retain(|attr| {
+                !matches!(attr.key.as_str(), "Parent" | "gene_id" | "transcript_id")
+            });
+            if crate::is_gene(row.kind) {
+                feature.kind = "gene".into();
+            }
+            if (crate::is_gene(row.kind) || crate::is_transcript(row.kind))
+                && logical_parts(db, row)?.len() > 1
+                && let Some(id) = individual_group(row, "ID")?
+            {
+                feature
+                    .attributes
+                    .retain(|attr| attr.key != MULTIPART_OWNER_ATTRIBUTE);
+                feature
+                    .attributes
+                    .push(single(MULTIPART_OWNER_ATTRIBUTE, id));
+            }
+            feature.attributes.insert(0, single("gene_id", gene));
+            if let Some(tx) = tx {
+                feature.attributes.insert(1, single("transcript_id", tx));
+            }
+            write_gtf(&feature, &mut output)?;
         }
-        write_gtf(&feature, &mut output)?;
     }
     Ok(())
 }

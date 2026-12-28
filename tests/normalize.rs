@@ -138,3 +138,93 @@ fn filtered_gff3_export_adds_shared_transitive_parents_once() {
         .success()
     );
 }
+
+#[test]
+fn stop_codons_roundtrip_across_exons_and_on_both_strands() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let mut gtf = String::new();
+    for (contig, strand, exons, cds, first_stop, second_stop) in [
+        ("f", '+', [(1, 7), (10, 11)], (1, 6), 7, (10, 11)),
+        ("r", '-', [(1, 2), (5, 11)], (6, 11), 5, (1, 2)),
+    ] {
+        let attr = format!("gene_id \"g{contig}\"; transcript_id \"{contig}\";");
+        for (kind, (start, end), phase) in [
+            ("exon", exons[0], "."),
+            ("exon", exons[1], "."),
+            ("CDS", cds, "0"),
+            ("stop_codon", (first_stop, first_stop), "0"),
+            ("stop_codon", second_stop, "2"),
+        ] {
+            gtf +=
+                &format!("{contig}\ttest\t{kind}\t{start}\t{end}\t.\t{strand}\t{phase}\t{attr}\n");
+        }
+    }
+    fs::write(path.join("source.gtf"), gtf).unwrap();
+    fs::write(
+        path.join("reference.fa"),
+        ">f\nATGAAATNNAA\n>r\nTTNNATTTCAT\n",
+    )
+    .unwrap();
+    let gff = stdout(path, &["normalize", "source.gtf"]);
+    assert!(gff.contains("f\ttest\tCDS\t1\t7\t.\t+\t0"));
+    assert!(gff.contains("f\ttest\tCDS\t10\t11\t.\t+\t2"));
+    assert!(gff.contains("r\ttest\tCDS\t5\t11\t.\t-\t0"));
+    assert!(gff.contains("r\ttest\tCDS\t1\t2\t.\t-\t2"));
+    fs::write(path.join("converted.gff3"), gff).unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "converted.gff3",
+            "--fasta",
+            "reference.fa",
+            "--out",
+            "ref.kref",
+        ],
+    );
+    for id in ["f", "r"] {
+        assert_eq!(
+            stdout(path, &["translate", "ref.kref", "--id", id]),
+            format!(">{id}\nMK*\n")
+        );
+    }
+
+    let restored = stdout(path, &["features", "ref.kref", "--format", "gtf"]);
+    assert_eq!(
+        restored
+            .lines()
+            .filter(|line| line.contains("\tCDS\t"))
+            .count(),
+        2
+    );
+    assert_eq!(
+        restored
+            .lines()
+            .filter(|line| line.contains("\tstop_codon\t"))
+            .count(),
+        4
+    );
+    assert!(restored.contains("f\ttest\tCDS\t1\t6\t.\t+\t0"));
+    assert!(restored.contains("r\ttest\tCDS\t6\t11\t.\t-\t0"));
+    fs::write(path.join("restored.gtf"), restored).unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "restored.gtf",
+            "--fasta",
+            "reference.fa",
+            "--out",
+            "roundtrip.kref",
+        ],
+    );
+    for id in ["f", "r"] {
+        assert_eq!(
+            stdout(path, &["translate", "roundtrip.kref", "--id", id]),
+            format!(">{id}\nMK\n")
+        );
+    }
+}

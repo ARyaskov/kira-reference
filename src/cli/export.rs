@@ -34,13 +34,14 @@ pub(super) fn write_tsv(
 
 fn write_feature(
     output: &mut dyn Write,
+    db: &ReferenceDb,
     feature: FeatureRef<'_>,
     format: OutputFormat,
     json_buffer: &mut Vec<u8>,
 ) -> Result<(), Error> {
     let interval = feature.interval;
     match format {
-        OutputFormat::Gff3 => feature.to_owned()?.write_gff3(output)?,
+        OutputFormat::Gff3 => formats::write_gff3_from_reference(db, feature, output)?,
         OutputFormat::Bed12 => formats::write_bed12(&feature.to_owned()?, output)?,
         OutputFormat::Gtf => unreachable!("GTF export is handled with the full parent graph"),
         OutputFormat::Bed => writeln!(
@@ -175,13 +176,20 @@ impl<'a> ExportRows<'a> {
             return formats::write_gtf_from_reference(self.db, record, &mut *self.output);
         }
         let Some(emitted) = self.emitted.as_mut() else {
-            return write_feature(self.output, record, self.format, &mut self.json_buffer);
+            return write_feature(
+                self.output,
+                self.db,
+                record,
+                self.format,
+                &mut self.json_buffer,
+            );
         };
         self.pending.push((record.id, false));
         while let Some((id, parents_done)) = self.pending.pop() {
             if parents_done {
                 write_feature(
                     self.output,
+                    self.db,
                     self.db.feature(id)?,
                     self.format,
                     &mut self.json_buffer,

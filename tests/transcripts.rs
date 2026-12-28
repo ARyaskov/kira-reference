@@ -577,3 +577,59 @@ fn spliced_cds_continuity_rejects_skipped_exon_bases_on_both_strands() {
             .all(|issue| issue["code"] == "cds_internal_gap")
     );
 }
+
+#[test]
+fn missing_complete_gff3_stop_is_rejected_while_partial_end_is_allowed() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("source.gff3"),
+        concat!(
+            "##gff-version 3\n",
+            "chr1\ttest\tmRNA\t1\t6\t.\t+\t.\tID=complete\n",
+            "chr1\ttest\tCDS\t1\t6\t.\t+\t0\tParent=complete\n",
+            "chr1\ttest\tmRNA\t1\t6\t.\t+\t.\tID=partial\n",
+            "chr1\ttest\tCDS\t1\t6\t.\t+\t0\tParent=partial;end_range=6,.\n",
+            "##FASTA\n>chr1\nATGAAA\n",
+        ),
+    )
+    .unwrap();
+    stdout(path, &["create", "source.gff3", "--out", "models.kref"]);
+    let complete = run(
+        path,
+        &[
+            "translate",
+            "models.kref",
+            "--id",
+            "complete",
+            "--allow-partial",
+        ],
+    );
+    assert!(!complete.status.success());
+    assert!(String::from_utf8_lossy(&complete.stderr).contains("terminal stop codon"));
+    let partial = stdout(
+        path,
+        &[
+            "translate",
+            "models.kref",
+            "--id",
+            "partial",
+            "--allow-partial",
+        ],
+    );
+    assert_eq!(partial, ">partial\nMK\n");
+    let json = stdout(
+        path,
+        &[
+            "validate",
+            "source.gff3",
+            "--profile",
+            "biological",
+            "--report",
+            "-",
+        ],
+    );
+    let report: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(report["warnings"], 1);
+    assert_eq!(report["diagnostics"][0]["code"], "missing_terminal_stop");
+}

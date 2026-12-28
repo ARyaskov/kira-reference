@@ -1,0 +1,22 @@
+# Terminal CDS boundaries
+
+Translation uses the reference's source formats and the coding model's
+completeness annotations. In a GFF3-only reference, a complete 3' CDS
+boundary with an integral codon count must end at an included stop. The
+biological validation profiles report a missing stop as a warning.
+Terminal-stop inference is disabled for mixed or unknown source formats.
+
+Graph-aware GTF to GFF3 export incorporates a separately annotated
+three-base stop when the transcript geometry puts it immediately after
+the CDS. It does not duplicate a stop already in the CDS. If the source
+lacks a resolvable stop, the CDS geometry is preserved and
+`kref_cds_stop_unknown` records that the conversion could not establish
+the terminal convention. Streaming normalization does not resolve
+relationships or change CDS geometry.
+
+Graph-aware GFF3 to GTF export moves the final three bases from the CDS
+to separate `stop_codon` rows when the stop is confirmed by reference
+sequence or existing codon features. Both exports preserve exon splits
+and strand order. Exported stop rows may carry `kref_codon_cds_id` to
+identify the coding model when a transcript has multiple products.
+Incomplete and exception-marked models are not repaired by export.

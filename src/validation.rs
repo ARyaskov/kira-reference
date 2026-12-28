@@ -2,7 +2,7 @@
 
 use crate::projection::TranscriptProjection;
 use crate::transcripts::{
-    CodingContext, CodingException, CodingModel, CodingSequence, TranscriptModel,
+    CodingContext, CodingException, CodingModel, CodingSequence, StopConvention, TranscriptModel,
     cds_has_internal_gap, cds_phase, coding_identifier, coding_sequence, contains, group_cds,
     sequence_for_model, splice_spans,
 };
@@ -689,7 +689,14 @@ fn validate_coding_model(
             report.not_applicable("annotated_codon_sequence");
         }
         if let CodingContext::Transcript(model) = model {
-            validate_codon_geometry(model, cds, projection, codons, report);
+            validate_codon_geometry(
+                model,
+                cds,
+                projection,
+                codons,
+                db.genetic_code_resolver()?.stop_convention,
+                report,
+            );
         }
     }
 
@@ -738,6 +745,7 @@ fn validate_codon_geometry(
     cds: &[FeatureRef<'_>],
     projection: Option<&TranscriptProjection<'_>>,
     codons: &[Vec<FeatureRef<'_>>; 2],
+    stop_convention: StopConvention,
     report: &mut ValidationReport,
 ) {
     if let Some(projection) = projection
@@ -777,7 +785,12 @@ fn validate_codon_geometry(
                 if index == 0 {
                     Some(a) == start
                 } else {
-                    Some(a) == end || Some(b) == end
+                    match stop_convention {
+                        StopConvention::Included => Some(b) == end,
+                        StopConvention::Separate | StopConvention::Unknown => {
+                            Some(a) == end || Some(b) == end
+                        }
+                    }
                 }
             });
             report.checked("annotated_codon_geometry");
@@ -921,6 +934,19 @@ fn validate_coding_bases(coding: &CodingSequence, id: FeatureId, report: &mut Va
         report.feature(
             "internal_stop",
             "CDS contains an internal stop codon",
+            id,
+            true,
+        );
+    }
+    if coding.requires_terminal_stop()
+        && remainder.is_empty()
+        && codons
+            .last()
+            .is_some_and(|&codon| code.amino_acid(codon) != b'*')
+    {
+        report.feature(
+            "missing_terminal_stop",
+            "complete GFF3 CDS lacks an included terminal stop codon",
             id,
             true,
         );

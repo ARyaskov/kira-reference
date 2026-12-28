@@ -479,16 +479,15 @@ fn gtf_roundtrip_preserves_cds_models_and_protein_accessions() {
     assert!(!second.contains("protein_id"));
     fs::write(path.join("models.gtf"), gtf).unwrap();
     build("models.gtf", "gtf.kref");
-    for db in ["gff.kref", "gtf.kref"] {
+    for (db, terminal, stop) in [("gff.kref", "TAA", "*"), ("gtf.kref", "", "")] {
         assert!(!run(path, &["translate", db, "--id", "t"]).status.success());
-        for (id, cds, protein) in [
-            ("first", "ATGAAATAA", "MK*"),
-            ("second", "ATGCCCTAA", "MP*"),
-        ] {
-            for (operation, expected) in [("cds", cds), ("translate", protein)] {
+        for (id, cds, protein) in [("first", "ATGAAA", "MK"), ("second", "ATGCCC", "MP")] {
+            for (operation, expected, suffix) in
+                [("cds", cds, terminal), ("translate", protein, stop)]
+            {
                 assert_eq!(
                     stdout(path, &[operation, db, "--id", "t", "--cds-id", id]),
-                    format!(">{id}\n{expected}\n"),
+                    format!(">{id}\n{expected}{suffix}\n"),
                 );
             }
         }
@@ -662,7 +661,8 @@ fn multipart_gene_and_transcript_keep_one_identity_through_gtf_export() {
     let gtf = stdout(path, &["features", "gff.kref", "--format", "gtf"]);
     assert_eq!(gtf.matches("kref_multipart_id \"g\";").count(), 2);
     assert_eq!(gtf.matches("kref_multipart_id \"t\";").count(), 2);
-    assert_eq!(gtf.lines().count(), 8);
+    assert_eq!(gtf.lines().count(), 9);
+    assert!(gtf.contains("\tstop_codon\t10\t12\t"));
     fs::write(path.join("models.gtf"), gtf).unwrap();
     build("models.gtf", "gtf.kref");
     for db in ["gff.kref", "gtf.kref"] {
@@ -670,7 +670,14 @@ fn multipart_gene_and_transcript_keep_one_identity_through_gtf_export() {
             stdout(path, &["transcript-sequence", db, "--id", "t"]),
             ">t\nATGAAATAA\n"
         );
-        assert_eq!(stdout(path, &["translate", db, "--id", "t"]), ">t\nMK*\n");
+        assert_eq!(
+            stdout(path, &["translate", db, "--id", "t"]),
+            if db == "gff.kref" {
+                ">t\nMK*\n"
+            } else {
+                ">t\nMK\n"
+            }
+        );
     }
 }
 
