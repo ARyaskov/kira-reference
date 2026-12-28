@@ -15,6 +15,14 @@ as `project`. CDS extraction joins the direct coding segments in transcription
 order, checks their phases and verifies their exonic coverage when exons are
 present. It retains the original bases even at annotated partial ends.
 
+GFF3 segments sharing a CDS `ID` belong to one model. The `protein_id`
+attribute identifies a model when CDS IDs are absent, including in GTF.
+If every segment lacks a model identifier, they form a single model.
+A transcript with multiple identified models requires `--cds-id` for
+`cds` or `translate`. The selected identifier becomes the FASTA label.
+Mixing unidentified and identified segments is rejected because their model
+membership cannot be resolved.
+
 Translation skips initial phase bases once and retains the codons split across
 internal segment boundaries. It checks the initiation codon for a complete model.
 The output uses `X` for an ambiguous codon and `*` for an encoded terminal stop.

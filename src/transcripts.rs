@@ -5,8 +5,9 @@ use crate::{
     annotation::Strand,
     invalid,
     projection::TranscriptProjection,
-    validation::{SequenceAlphabet, cds_phase, cds_rows, contains, is_exon},
+    validation::{SequenceAlphabet, cds_phase, contains, is_cds, is_exon},
 };
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum GeneticCode {
@@ -138,8 +139,94 @@ fn annotated_code(row: FeatureRef<'_>, current: &mut Option<GeneticCode>) -> Res
     Ok(())
 }
 
-/// Reconstruct a CDS from the direct CDS segments of an annotated transcript.
+/// One annotated coding model within a transcript, in transcription order.
+pub struct CodingModel<'a> {
+    /// GFF3 CDS ID or the protein identifier when no CDS ID is available.
+    pub id: Option<&'a str>,
+    /// Segments in transcription order.
+    pub segments: Vec<FeatureRef<'a>>,
+}
+
+fn coding_identifier(row: FeatureRef<'_>) -> Result<Option<&str>, Error> {
+    for attribute in ["ID", "protein_id"] {
+        let mut ids = row.values(attribute);
+        if let Some(id) = ids.next().transpose()? {
+            if id.is_empty() || ids.any(|value| !matches!(value, Ok(other) if other == id)) {
+                return Err(invalid("CDS segment has an ambiguous model identifier"));
+            }
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
+}
+
+/// Resolve direct CDS children into independent models.
+/// Unidentified segments form one model when the transcript has no identified segments.
+pub fn coding_models<'a>(
+    db: &'a ReferenceDb,
+    transcript: FeatureRef<'a>,
+) -> Result<Vec<CodingModel<'a>>, Error> {
+    let mut grouped = BTreeMap::<_, Vec<_>>::new();
+    for id in db.children(transcript.id)? {
+        let row = db.feature(id?)?;
+        if is_cds(row.kind) {
+            grouped
+                .entry(coding_identifier(row)?)
+                .or_default()
+                .push(row);
+        }
+    }
+    if grouped.len() > 1 && grouped.contains_key(&None) {
+        return Err(invalid(
+            "cannot assign unidentified CDS segments alongside identified coding models",
+        ));
+    }
+    Ok(grouped
+        .into_iter()
+        .map(|(id, mut segments)| {
+            segments.sort_unstable_by_key(|row| row.interval);
+            if transcript.strand == Strand::Reverse {
+                segments.reverse();
+            }
+            CodingModel { id, segments }
+        })
+        .collect())
+}
+
+fn select_model<'a>(
+    models: Vec<CodingModel<'a>>,
+    model_id: Option<&str>,
+) -> Result<CodingModel<'a>, Error> {
+    if let Some(id) = model_id {
+        return models
+            .into_iter()
+            .find(|model| model.id == Some(id))
+            .ok_or_else(|| invalid(format!("no coding model with identifier {id}")));
+    }
+    match models.len() {
+        0 => Err(invalid("transcript has no direct CDS segments")),
+        1 => Ok(models.into_iter().next().unwrap()),
+        _ => {
+            let names: Vec<_> = models.iter().filter_map(|model| model.id).collect();
+            Err(invalid(format!(
+                "transcript has multiple coding models ({}); select one explicitly",
+                names.join(", ")
+            )))
+        }
+    }
+}
+
+/// Reconstruct the single unambiguous CDS of an annotated transcript.
 pub fn coding_sequence(db: &ReferenceDb, id: FeatureId) -> Result<CodingSequence, Error> {
+    coding_sequence_for(db, id, None)
+}
+
+/// Reconstruct the selected CDS of an annotated transcript.
+pub fn coding_sequence_for(
+    db: &ReferenceDb,
+    id: FeatureId,
+    model_id: Option<&str>,
+) -> Result<CodingSequence, Error> {
     let transcript = db.feature(id)?;
     if !crate::is_transcript(transcript.kind)
         || !matches!(transcript.strand, Strand::Forward | Strand::Reverse)
@@ -148,9 +235,9 @@ pub fn coding_sequence(db: &ReferenceDb, id: FeatureId) -> Result<CodingSequence
             "CDS extraction requires a transcript with a known strand",
         ));
     }
-    let rows = cds_rows(db, transcript)?;
-    let phase =
-        cds_phase(&rows)?.ok_or_else(|| invalid("transcript has no direct CDS segments"))?;
+    let model = select_model(coding_models(db, transcript)?, model_id)?;
+    let rows = model.segments;
+    let phase = cds_phase(&rows)?.ok_or_else(|| invalid("coding model has no segments"))?;
     let mut genetic_code = None;
     annotated_code(transcript, &mut genetic_code)?;
     let mut is_partial = partial(transcript)?;

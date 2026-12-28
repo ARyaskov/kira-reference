@@ -153,28 +153,6 @@ pub(crate) fn is_exon(kind: &str) -> bool {
     matches!(kind, "exon" | "SO:0000147")
 }
 
-pub(crate) fn cds_rows<'a>(
-    db: &'a ReferenceDb,
-    transcript: FeatureRef<'_>,
-) -> Result<Vec<FeatureRef<'a>>, Error> {
-    let mut rows = Vec::new();
-    for id in db.children(transcript.id)? {
-        let row = db.feature(id?)?;
-        if is_cds(row.kind) {
-            rows.push(row);
-        }
-    }
-    order_segments(&mut rows, transcript.strand);
-    Ok(rows)
-}
-
-pub(crate) fn order_segments(rows: &mut [FeatureRef<'_>], strand: Strand) {
-    rows.sort_unstable_by_key(|row| row.interval);
-    if strand == Strand::Reverse {
-        rows.reverse();
-    }
-}
-
 /// Computes the initial CDS phase, checking every subsequent segment in
 /// transcription order. Phase on an internal row describes codon carryover.
 pub(crate) fn cds_phase(rows: &[FeatureRef<'_>]) -> Result<Option<u8>, Error> {
@@ -335,21 +313,33 @@ pub fn validate_reference(
             }
         }
         if transcript {
-            let cds = cds_rows(db, row)?;
-            let adjustment = ncbi_adjustment(row, &cds, profile)?;
-            if let Err(error) = cds_phase(&cds) {
-                report.feature("cds_phase_continuity", error.to_string(), id, adjustment);
-            }
-            if cds
-                .windows(2)
-                .any(|pair| pair[0].interval.overlaps(pair[1].interval))
-            {
-                report.feature(
-                    "overlapping_cds",
-                    "overlapping CDS segments require interpretation before translation",
-                    id,
-                    profile == ValidationProfile::Ncbi,
-                );
+            match crate::transcripts::coding_models(db, row) {
+                Ok(models) => {
+                    for model in models {
+                        let cds = model.segments;
+                        let adjustment = ncbi_adjustment(row, &cds, profile)?;
+                        if let Err(error) = cds_phase(&cds) {
+                            report.feature(
+                                "cds_phase_continuity",
+                                error.to_string(),
+                                id,
+                                adjustment,
+                            );
+                        }
+                        if cds
+                            .windows(2)
+                            .any(|pair| pair[0].interval.overlaps(pair[1].interval))
+                        {
+                            report.feature(
+                                "overlapping_cds",
+                                "overlapping CDS segments require interpretation before translation",
+                                id,
+                                profile == ValidationProfile::Ncbi,
+                            );
+                        }
+                    }
+                }
+                Err(error) => report.feature("cds_model_identity", error.to_string(), id, false),
             }
         }
     }

@@ -553,15 +553,17 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             write_transcript_fasta(output, &command.id, &sequence)?;
         }
         Command::Cds(command) => {
-            let db = open(&command.database)?;
-            let id = single_transcript_id(&db, &command.id)?;
-            let coding = transcripts::coding_sequence(&db, id)?;
-            write_transcript_fasta(output, &command.id, &coding.bases)?;
-        }
-        Command::Translate(command) => {
             let db = open(&command.transcript.database)?;
             let id = single_transcript_id(&db, &command.transcript.id)?;
-            let coding = transcripts::coding_sequence(&db, id)?;
+            let coding = transcripts::coding_sequence_for(&db, id, command.cds_id.as_deref())?;
+            let label = command.cds_id.as_deref().unwrap_or(&command.transcript.id);
+            write_transcript_fasta(output, label, &coding.bases)?;
+        }
+        Command::Translate(command) => {
+            let db = open(&command.coding.transcript.database)?;
+            let id = single_transcript_id(&db, &command.coding.transcript.id)?;
+            let coding =
+                transcripts::coding_sequence_for(&db, id, command.coding.cds_id.as_deref())?;
             let protein = coding.translate(TranslationOptions {
                 code: command
                     .genetic_code
@@ -569,7 +571,12 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                     .transpose()?,
                 allow_partial: command.allow_partial,
             })?;
-            write_transcript_fasta(output, &command.transcript.id, &protein)?;
+            let label = command
+                .coding
+                .cds_id
+                .as_deref()
+                .unwrap_or(&command.coding.transcript.id);
+            write_transcript_fasta(output, label, &protein)?;
         }
         Command::Project(command) => {
             let db = open(&command.database)?;

@@ -173,7 +173,7 @@ pub(super) enum Command {
     /// Extract a spliced transcript as DNA FASTA.
     TranscriptSequence(TranscriptInput),
     /// Extract the joined CDS segments as DNA FASTA.
-    Cds(TranscriptInput),
+    Cds(CodingInput),
     /// Translate the joined CDS as protein FASTA.
     Translate(Translate),
 }
@@ -371,9 +371,18 @@ pub(super) struct TranscriptInput {
 }
 
 #[derive(Args)]
-pub(super) struct Translate {
+pub(super) struct CodingInput {
     #[command(flatten)]
     pub(super) transcript: TranscriptInput,
+    /// Select a GFF3 CDS ID or protein ID when multiple models are annotated.
+    #[arg(long)]
+    pub(super) cds_id: Option<String>,
+}
+
+#[derive(Args)]
+pub(super) struct Translate {
+    #[command(flatten)]
+    pub(super) coding: CodingInput,
     /// Select NCBI genetic code 1 or 2. An annotated transl_table is used by default.
     #[arg(long)]
     pub(super) genetic_code: Option<u8>,

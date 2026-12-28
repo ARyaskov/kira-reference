@@ -168,3 +168,109 @@ fn projection_rejects_an_exon_container_that_is_not_a_transcript() {
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("requires a transcript"));
 }
+
+#[test]
+fn selecting_independent_coding_models_does_not_concatenate_them() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("alternative.gff3"),
+        concat!(
+            "##gff-version 3\n",
+            "chr1\ttest\tmRNA\t1\t21\t.\t+\t.\tID=t\n",
+            "chr1\ttest\texon\t1\t21\t.\t+\t.\tParent=t\n",
+            "chr1\ttest\tCDS\t1\t9\t.\t+\t0\tID=first;Parent=t\n",
+            "chr1\ttest\tCDS\t13\t21\t.\t+\t0\tID=second;Parent=t\n",
+            "chr1\ttest\tCDS\t1\t9\t.\t+\t0\tID=overlap;Parent=t\n",
+            "##FASTA\n>chr1\nATGAAATAANNNATGCCCTAA\n",
+        ),
+    )
+    .unwrap();
+    stdout(
+        path,
+        &["create", "alternative.gff3", "--out", "models.kref"],
+    );
+    let unspecified = run(path, &["translate", "models.kref", "--id", "t"]);
+    assert!(!unspecified.status.success());
+    assert!(String::from_utf8_lossy(&unspecified.stderr).contains("multiple coding models"));
+    assert!(unspecified.stdout.is_empty());
+    assert_eq!(
+        stdout(
+            path,
+            &["translate", "models.kref", "--id", "t", "--cds-id", "first"]
+        ),
+        ">first\nMK*\n"
+    );
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "translate",
+                "models.kref",
+                "--id",
+                "t",
+                "--cds-id",
+                "second"
+            ]
+        ),
+        ">second\nMP*\n"
+    );
+    assert_eq!(
+        stdout(
+            path,
+            &["cds", "models.kref", "--id", "t", "--cds-id", "overlap"]
+        ),
+        ">overlap\nATGAAATAA\n"
+    );
+    // The two intervals that overlap belong to different coding models.
+    assert_eq!(
+        stdout(
+            path,
+            &["validate", "alternative.gff3", "--profile", "biological"]
+        ),
+        "ok\n"
+    );
+}
+
+#[test]
+fn gtf_protein_ids_select_independent_coding_models() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("alternative.gtf"),
+        concat!(
+            "chr1\ttest\ttranscript\t1\t15\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n",
+            "chr1\ttest\tCDS\t1\t6\t.\t+\t0\tgene_id \"g\"; transcript_id \"t\"; protein_id \"p1\";\n",
+            "chr1\ttest\tCDS\t10\t15\t.\t+\t0\tgene_id \"g\"; transcript_id \"t\"; protein_id \"p2\";\n",
+        ),
+    )
+    .unwrap();
+    fs::write(path.join("reference.fa"), ">chr1\nATGAAANNNATGCCC\n").unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "alternative.gtf",
+            "--fasta",
+            "reference.fa",
+            "--out",
+            "models.kref",
+        ],
+    );
+    assert_eq!(
+        stdout(
+            path,
+            &["translate", "models.kref", "--id", "t", "--cds-id", "p2"]
+        ),
+        ">p2\nMP\n"
+    );
+    assert!(
+        !run(
+            path,
+            &["cds", "models.kref", "--id", "t", "--cds-id", "missing"]
+        )
+        .status
+        .success()
+    );
+}
