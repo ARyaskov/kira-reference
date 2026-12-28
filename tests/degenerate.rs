@@ -21,6 +21,8 @@ fn resolve_degenerate_triplets_under_each_code() {
         AminoAcid(b'W')
     );
     assert_eq!(Standard.classify_codon(*b"TGR"), PossibleStop);
+    assert_eq!(MoldMitochondrial.classify_codon(*b"TGR"), AminoAcid(b'W'));
+    assert_eq!(Bacterial.classify_codon(*b"TGR"), PossibleStop);
 }
 
 #[test]
@@ -45,6 +47,16 @@ fn every_iupac_initiator_agrees_with_concrete_expansion() {
         (
             VertebrateMitochondrial,
             &[b"ATG", b"ATT", b"ATC", b"ATA", b"GTG"][..],
+        ),
+        (
+            MoldMitochondrial,
+            &[
+                b"TTA", b"TTG", b"CTG", b"ATT", b"ATC", b"ATA", b"ATG", b"GTG",
+            ][..],
+        ),
+        (
+            Bacterial,
+            &[b"TTG", b"CTG", b"ATT", b"ATC", b"ATA", b"ATG", b"GTG"][..],
         ),
     ] {
         for (i, &first) in alphabet.iter().enumerate() {

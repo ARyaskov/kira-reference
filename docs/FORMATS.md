@@ -3,7 +3,7 @@
 | Format | Read or validate | Write |
 | --- | --- | --- |
 | BED12 | Build or create from `.bed` | `features --format bed12` |
-| UCSC genePred and refFlat | Build or create from `.genePred` or `.refFlat` | Export supported block geometry as BED12 |
+| UCSC genePred, genePredExt and refFlat | Build or create from `.genePred`, `.genePredExt` or `.refFlat` | Export supported block geometry as BED12 |
 | GTF | Build or create from `.gtf` | `features --format gtf` for representable gene and transcript hierarchies |
 | SAM sequence dictionary | `check-dict db.kref --dict reference.dict` | `dict --fai reference.fa.fai` |
 | NCBI assembly report | `assembly-report assembly_report.txt` | Ordered JSON sequence records |

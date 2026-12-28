@@ -20,6 +20,9 @@ const BLOCK_END: &str = "kref_block_end";
 const THICK_START: &str = "kref_thick_start";
 const THICK_END: &str = "kref_thick_end";
 const RGB: &str = "kref_item_rgb";
+const GENE_PRED_FRAMES: &str = "kref_gene_pred_exon_frames";
+const GENE_PRED_CDS_START: &str = "kref_gene_pred_cds_start";
+const GENE_PRED_CDS_END: &str = "kref_gene_pred_cds_end";
 
 fn number(value: &str) -> Result<u64, Error> {
     if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -227,7 +230,7 @@ pub fn parse_bed12(line: &str) -> Result<Feature, Error> {
     })
 }
 
-/// Parse a ten-column UCSC genePred row or an eleven-column refFlat row.
+/// Parse basic or extended UCSC genePred, or an eleven-column refFlat row.
 pub fn parse_gene_pred(line: &str, ref_flat: bool) -> Result<Feature, Error> {
     let fields = line.split('\t').collect::<Vec<_>>();
     let rest = if ref_flat {
@@ -236,6 +239,11 @@ pub fn parse_gene_pred(line: &str, ref_flat: bool) -> Result<Feature, Error> {
             .ok_or_else(|| invalid("missing refFlat transcript fields"))?
     } else {
         fields.as_slice()
+    };
+    let (rest, extension) = if !ref_flat && rest.len() == 15 {
+        (&rest[..10], Some(&rest[10..]))
+    } else {
+        (rest, None)
     };
     let [
         name,
@@ -271,6 +279,34 @@ pub fn parse_gene_pred(line: &str, ref_flat: bool) -> Result<Feature, Error> {
     if ref_flat {
         attributes.push(single("gene_name", text_field(fields[0])?));
     }
+    let score = if let Some([score, name, start_status, end_status, frames]) = extension {
+        let score = score
+            .parse::<i32>()
+            .map_err(|_| invalid("invalid genePredExt score"))?;
+        if !name.is_empty() {
+            attributes.push(single("gene_name", text_field(name)?));
+        }
+        let frames = frames
+            .strip_suffix(',')
+            .unwrap_or(frames)
+            .split(',')
+            .collect::<Vec<_>>();
+        check_gene_pred_frames(&blocks, coding, strand, &frames)?;
+        for (key, status) in [
+            (GENE_PRED_CDS_START, *start_status),
+            (GENE_PRED_CDS_END, *end_status),
+        ] {
+            gene_pred_status(status)?;
+            attributes.push(single(key, status));
+        }
+        attributes.push(attribute(
+            GENE_PRED_FRAMES,
+            frames.into_iter().map(str::to_owned).collect(),
+        ));
+        Some(f64::from(score))
+    } else {
+        None
+    };
     attributes.extend(block_attributes(&blocks));
     Ok(Feature {
         contig: token(contig)?.into(),
@@ -279,13 +315,117 @@ pub fn parse_gene_pred(line: &str, ref_flat: bool) -> Result<Feature, Error> {
         kind: "transcript".into(),
         strand,
         phase: None,
-        score: None,
+        score,
         attributes,
     })
 }
 
-/// Return the exonic coding spans of a basic genePred or refFlat import.
-pub(crate) fn gene_pred_coding_spans(row: FeatureRef<'_>) -> Result<Option<Vec<Interval>>, Error> {
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum GenePredStatus {
+    Complete,
+    Incomplete,
+    Unknown,
+}
+
+fn gene_pred_status(value: &str) -> Result<GenePredStatus, Error> {
+    match value {
+        "cmpl" => Ok(GenePredStatus::Complete),
+        "incmpl" => Ok(GenePredStatus::Incomplete),
+        "unk" | "none" => Ok(GenePredStatus::Unknown),
+        _ => Err(invalid("invalid genePredExt CDS status")),
+    }
+}
+
+fn check_gene_pred_frames(
+    blocks: &[Interval],
+    coding: Interval,
+    strand: Strand,
+    frames: &[&str],
+) -> Result<Option<u8>, Error> {
+    if frames.len() != blocks.len() {
+        return Err(invalid(
+            "genePredExt exon frame count does not match exon count",
+        ));
+    }
+    let mut initial = None;
+    let mut next = None;
+    for i in 0..blocks.len() {
+        // UCSC stores frames alongside the genomic exon arrays. For the minus
+        // strand, walk both arrays backwards to recover transcription order.
+        let i = if strand == Strand::Reverse {
+            blocks.len() - i - 1
+        } else {
+            i
+        };
+        let span = blocks[i];
+        if coding.is_empty() || !span.overlaps(coding) {
+            if frames[i] != "-1" {
+                return Err(invalid("genePredExt noncoding exon must have frame -1"));
+            }
+            continue;
+        }
+        let phase = match frames[i] {
+            "0" => 0,
+            "1" => 2,
+            "2" => 1,
+            _ => return Err(invalid("genePredExt coding exon requires frame 0, 1 or 2")),
+        };
+        if next.is_some_and(|previous| previous != phase) {
+            return Err(
+                crate::BiologicalError::CdsPhase.error("genePredExt exon frames are discontinuous")
+            );
+        }
+        initial.get_or_insert(phase);
+        let length = span.end().min(coding.end()) - span.start().max(coding.start());
+        next = Some((phase + 3 - (length % 3) as u8) % 3);
+    }
+    Ok(initial)
+}
+
+pub(crate) struct GenePredCoding {
+    pub spans: Vec<Interval>,
+    pub phase: Option<u8>,
+    pub completeness: crate::transcripts::CdsCompleteness,
+}
+
+fn gene_pred_frame_evidence(
+    values: &[&str],
+    start: Option<&str>,
+    end: Option<&str>,
+    blocks: &[Interval],
+    coding: Interval,
+    strand: Strand,
+) -> Result<(Option<u8>, crate::transcripts::CdsCompleteness), Error> {
+    use crate::transcripts::CdsCompleteness;
+    let status = match (values.is_empty(), start, end) {
+        (true, None, None) => return Ok((None, CdsCompleteness::default())),
+        (false, Some(start), Some(end)) => [gene_pred_status(start)?, gene_pred_status(end)?],
+        _ => return Err(invalid("incomplete genePredExt frame evidence")),
+    };
+    let [five, three] = if strand == Strand::Reverse {
+        [status[1], status[0]]
+    } else {
+        status
+    };
+    let phase = check_gene_pred_frames(blocks, coding, strand, values)?;
+    if five == GenePredStatus::Complete && phase.is_some_and(|value| value != 0) {
+        return Err(crate::BiologicalError::CdsPhase
+            .error("genePredExt complete CDS start disagrees with the initial exon frame"));
+    }
+    Ok((
+        phase,
+        CdsCompleteness {
+            five_prime_partial: five == GenePredStatus::Incomplete || phase.is_some_and(|n| n != 0),
+            three_prime_partial: three == GenePredStatus::Incomplete,
+            unspecified_partial: five == GenePredStatus::Unknown
+                || three == GenePredStatus::Unknown,
+            ..CdsCompleteness::default()
+        },
+    ))
+}
+
+/// Return the exonic coding spans and frame evidence of a genePred or refFlat import.
+pub(crate) fn gene_pred_coding(row: FeatureRef<'_>) -> Result<Option<GenePredCoding>, Error> {
     if !matches!(row.source, "genePred" | "refFlat") || row.kind != "transcript" {
         return Ok(None);
     }
@@ -300,12 +440,27 @@ pub(crate) fn gene_pred_coding_spans(row: FeatureRef<'_>) -> Result<Option<Vec<I
     if coding.start() < row.interval.start() || coding.end() > row.interval.end() {
         return Err(invalid("coding bounds must lie inside the transcript"));
     }
-    if coding.is_empty() {
-        return Ok(Some(Vec::new()));
-    }
     let blocks = row
         .blocks()?
         .ok_or_else(|| invalid("missing genePred/refFlat exon blocks"))?;
+    let frames = row
+        .values(GENE_PRED_FRAMES)
+        .collect::<Result<Vec<_>, _>>()?;
+    let (phase, completeness) = gene_pred_frame_evidence(
+        &frames,
+        individual_group(row, GENE_PRED_CDS_START)?,
+        individual_group(row, GENE_PRED_CDS_END)?,
+        &blocks,
+        coding,
+        row.strand,
+    )?;
+    if coding.is_empty() {
+        return Ok(Some(GenePredCoding {
+            spans: Vec::new(),
+            phase,
+            completeness,
+        }));
+    }
     let mut spans = blocks
         .into_iter()
         .filter(|block| block.overlaps(coding))
@@ -326,7 +481,11 @@ pub(crate) fn gene_pred_coding_spans(row: FeatureRef<'_>) -> Result<Option<Vec<I
     if row.strand == Strand::Reverse {
         spans.reverse();
     }
-    Ok(Some(spans))
+    Ok(Some(GenePredCoding {
+        spans,
+        phase,
+        completeness,
+    }))
 }
 
 /// Serialize block annotations as BED12, retaining any imported thick bounds and color.
@@ -1118,6 +1277,24 @@ pub(crate) fn validate_internal(feature: &Feature) -> Result<(), Error> {
     }
     if let Some(rgb) = single(RGB)? {
         item_rgb(rgb)?;
+    }
+    let frames: Vec<_> = feature.values(GENE_PRED_FRAMES).collect();
+    let gene_pred_start = single(GENE_PRED_CDS_START)?;
+    let gene_pred_end = single(GENE_PRED_CDS_END)?;
+    if !frames.is_empty() || gene_pred_start.is_some() || gene_pred_end.is_some() {
+        let (Some(blocks), Some(start), Some(end)) = (&blocks, start, end) else {
+            return Err(invalid(
+                "genePredExt frame evidence requires coding bounds and blocks",
+            ));
+        };
+        gene_pred_frame_evidence(
+            &frames,
+            gene_pred_start,
+            gene_pred_end,
+            blocks,
+            Interval::new(start, end)?,
+            feature.strand,
+        )?;
     }
     let origin = single(crate::circular::ORIGIN)?.map(number).transpose()?;
     if origin

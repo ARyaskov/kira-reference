@@ -35,11 +35,13 @@ and incomplete edge codons, emitting the complete codons. Explicit translation
 exceptions and overlapping CDS segments return errors.
 
 The supported [NCBI genetic codes](https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi)
-are the standard code (1) and the vertebrate mitochondrial code (2).
+are standard (1), vertebrate mitochondrial (2), mold mitochondrial and
+related organisms (4), and bacterial, archaeal and plastid (11).
 Translation uses the annotated `transl_table` when present; otherwise it
 uses the selected `--genetic-code` or the standard code. Code disagreements
 between the CLI and annotation return an error. Use code 2 explicitly for
-mitochondrial models that lack a genetic-code attribute.
+vertebrate mitochondrial models that lack a genetic-code attribute.
+`--require-explicit-code` rejects translation relying on the standard default.
 
 CDS completeness tracks each end in transcription order. The genomic
 `start_range` and `end_range` attributes are interpreted according to the strand.
@@ -48,11 +50,25 @@ partial transcript alone does not indicate that its CDS is incomplete.
 A 3'-partial CDS can still initiate at a supported start codon and produce
 an initial methionine. Internal CDS gaps prevent translation.
 
+`translate --json` reports the protein, phase source, genetic code source,
+partial status, unresolved codon count and one-based positions of possible
+internal stops. `--reject-possible-internal-stop` turns those positions into
+a typed error. Unsupported tables and annotation exceptions still return
+typed errors and no protein.
+
 For basic genePred and refFlat imports, CDS bounds are intersected with
 exon blocks and read in transcription order. A transcript with equal CDS
 bounds is noncoding. Basic formats lack explicit CDS phase and completeness
 fields, so the coding boundary is used as the frame origin. Translation
-retains the same checks on initiation and codon length. BED12 thick bounds
+retains the same checks on initiation and codon length.
+`--require-annotated-phase` rejects the phase-zero assumption for basic files.
+
+[UCSC genePredExt](https://genome.ucsc.edu/FAQ/FAQformat.html#format9) supplies
+the strand-aware CDS start and end statuses and an exon frame for each
+genomically ordered exon. On the reverse strand, the exons and their
+frames are traversed in reverse. UCSC frames describe codon carryover.
+They are converted to the corresponding GFF phase and checked for continuity.
+An unknown CDS status is treated as partial. BED12 thick bounds
 are display metadata and do not establish a coding model.
 
 The transcript model collects direct exon, CDS and codon children in one

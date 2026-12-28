@@ -436,12 +436,24 @@ pub(super) struct CodingInput {
 pub(super) struct Translate {
     #[command(flatten)]
     pub(super) coding: CodingInput,
-    /// Select NCBI code 1 or 2, consistent with any annotation or stored contig policy.
+    /// Select NCBI code 1, 2, 4 or 11, consistent with any annotation or stored contig policy.
     #[arg(long)]
     pub(super) genetic_code: Option<u8>,
     /// Translate complete codons in a partial CDS.
     #[arg(long)]
     pub(super) allow_partial: bool,
+    /// Reject CDS when the source lacks explicit frame evidence.
+    #[arg(long)]
+    pub(super) require_annotated_phase: bool,
+    /// Reject translation that relies on the standard genetic code default.
+    #[arg(long)]
+    pub(super) require_explicit_code: bool,
+    /// Reject any ambiguous internal codon compatible with a stop.
+    #[arg(long)]
+    pub(super) reject_possible_internal_stop: bool,
+    /// Output JSON including the protein and the evidence for translation.
+    #[arg(long)]
+    pub(super) json: bool,
 }
 
 #[derive(Args)]
@@ -471,6 +483,7 @@ pub(super) enum InputFormat {
     Gff3,
     Gtf,
     Bed,
+    #[value(alias = "gene-pred-ext")]
     GenePred,
     RefFlat,
 }

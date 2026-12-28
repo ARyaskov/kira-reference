@@ -642,36 +642,45 @@ fn validate_transcript(
 
     match model.coding_models() {
         Err(error) => report.feature(db, "cds_model_identity", error.to_string(), id, false),
-        Ok(models) if models.is_empty() => {
-            match crate::formats::gene_pred_coding_spans(transcript) {
-                Ok(Some(spans)) if !spans.is_empty() => {
-                    report.checked("coding_models");
-                    report.not_applicable("cds_phase");
-                    report.not_applicable("cds_exon_membership");
-                    report.not_applicable("cds_continuity");
-                    report_coding_exceptions(db, &model.exceptions_for(db, None)?, id, report);
-                    report.checked("cds_genetic_code");
-                    if let Err(error) = resolve_genetic_code(db, transcript, &[]) {
-                        report.feature(db, "cds_genetic_code", error.to_string(), id, false);
-                        report.skipped("coding_models_with_sequence");
-                        return Ok(());
-                    }
-                    if db.header().has_sequence {
-                        match coding_sequence(db, id) {
-                            Ok(coding) => validate_coding_bases(db, &coding, id, report),
-                            Err(error) => {
-                                report.feature(db, "cds_sequence", error.to_string(), id, false)
-                            }
-                        }
-                    } else {
-                        report.checked("coding_models_without_sequence");
-                        report.skipped("coding_models_with_sequence");
-                    }
+        Ok(models) if models.is_empty() => match crate::formats::gene_pred_coding(transcript) {
+            Ok(Some(coding)) if !coding.spans.is_empty() => {
+                report.checked("coding_models");
+                if coding.phase.is_some() {
+                    report.checked("cds_phase");
+                } else {
+                    report.skipped("cds_phase");
+                    report.feature(
+                        db,
+                        "assumed_cds_phase",
+                        "basic genePred/refFlat does not encode CDS phase",
+                        id,
+                        true,
+                    );
                 }
-                Err(error) => report.feature(db, "cds_geometry", error.to_string(), id, false),
-                _ => {}
+                report.not_applicable("cds_exon_membership");
+                report.not_applicable("cds_continuity");
+                report_coding_exceptions(db, &model.exceptions_for(db, None)?, id, report);
+                report.checked("cds_genetic_code");
+                if let Err(error) = resolve_genetic_code(db, transcript, &[]) {
+                    report.feature(db, "cds_genetic_code", error.to_string(), id, false);
+                    report.skipped("coding_models_with_sequence");
+                    return Ok(());
+                }
+                if db.header().has_sequence {
+                    match coding_sequence(db, id) {
+                        Ok(coding) => validate_coding_bases(db, &coding, id, report),
+                        Err(error) => {
+                            report.feature(db, "cds_sequence", error.to_string(), id, false)
+                        }
+                    }
+                } else {
+                    report.checked("coding_models_without_sequence");
+                    report.skipped("coding_models_with_sequence");
+                }
             }
-        }
+            Err(error) => report.feature(db, "cds_geometry", error.to_string(), id, false),
+            _ => {}
+        },
         Ok(models) => {
             let projection = projection.as_ref().ok().and_then(Option::as_ref);
             let annotations = associate_codons(db, &model, &models, projection)?;

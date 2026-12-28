@@ -1,4 +1,4 @@
-//! Strand-aware transcript and coding sequence extraction from human reference annotations.
+//! Strand-aware transcript and coding sequence extraction from reference annotations.
 
 use crate::{
     Error, FeatureClass, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand,
@@ -11,6 +11,8 @@ pub enum GeneticCode {
     #[default]
     Standard,
     VertebrateMitochondrial,
+    MoldMitochondrial,
+    Bacterial,
 }
 
 impl TryFrom<u8> for GeneticCode {
@@ -20,8 +22,10 @@ impl TryFrom<u8> for GeneticCode {
         match code {
             1 => Ok(Self::Standard),
             2 => Ok(Self::VertebrateMitochondrial),
+            4 => Ok(Self::MoldMitochondrial),
+            11 => Ok(Self::Bacterial),
             _ => Err(crate::BiologicalError::UnsupportedCode.error(format!(
-                "unsupported genetic code {code}; supported codes are 1 and 2"
+                "unsupported genetic code {code}; supported codes are 1, 2, 4 and 11"
             ))),
         }
     }
@@ -33,6 +37,8 @@ impl GeneticCode {
         match self {
             Self::Standard => 1,
             Self::VertebrateMitochondrial => 2,
+            Self::MoldMitochondrial => 4,
+            Self::Bacterial => 11,
         }
     }
 }
@@ -115,10 +121,13 @@ impl GeneticCode {
             expand(b"FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG");
         static MITO: [CodonOutcome; 4096] =
             expand(b"FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNKKSS**VVVVAAAADDEEGGGG");
+        static MOLD_MITO: [CodonOutcome; 4096] =
+            expand(b"FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG");
         let [a, b, c] = codon.map(base_mask);
         let table = match self {
-            Self::Standard => &STANDARD,
+            Self::Standard | Self::Bacterial => &STANDARD,
             Self::VertebrateMitochondrial => &MITO,
+            Self::MoldMitochondrial => &MOLD_MITO,
         };
         table[a * 256 + b * 16 + c]
     }
@@ -141,6 +150,11 @@ impl GeneticCode {
             Self::Standard => first & !7 == 0 && third == 8,
             // ATN, GTG, and mixtures in which every triplet is a start.
             Self::VertebrateMitochondrial => first == 4 || (first & !12 == 0 && third == 8),
+            // NCBI table 4 permits TTA in addition to the table 11 initiators.
+            Self::MoldMitochondrial => {
+                first == 4 || third == 8 || (first & !5 == 0 && third & !12 == 0)
+            }
+            Self::Bacterial => first == 4 || third == 8,
         }
     }
 }
@@ -296,6 +310,7 @@ pub struct CodingSequence {
     pub partial: bool,
     pub completeness: CdsCompleteness,
     pub(crate) stop_convention: StopConvention,
+    phase_from_annotation: bool,
     exceptions: BTreeSet<CodingException>,
 }
 
@@ -303,6 +318,43 @@ pub struct CodingSequence {
 pub struct TranslationOptions {
     pub code: Option<GeneticCode>,
     pub allow_partial: bool,
+}
+
+/// Additional safeguards for translation when input annotations are ambiguous.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TranslationPolicy {
+    pub require_annotated_phase: bool,
+    pub require_explicit_code: bool,
+    pub reject_possible_internal_stop: bool,
+}
+
+/// A successful translation and the evidence supporting it.
+#[derive(Debug)]
+pub struct TranslationReport {
+    pub protein: Vec<u8>,
+    pub phase: u8,
+    pub phase_source: PhaseSource,
+    pub genetic_code: GeneticCode,
+    pub genetic_code_source: GeneticCodeSource,
+    pub partial: bool,
+    /// One-based protein coordinates of codons that could be internal stops.
+    pub possible_internal_stops: Vec<usize>,
+    pub unresolved_codons: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PhaseSource {
+    Annotated,
+    AssumedZero,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GeneticCodeSource {
+    ExplicitSelection,
+    AnnotationOrReference,
+    StandardDefault,
 }
 
 /// Locations where CDS completeness is uncertain or explicitly partial.
@@ -1134,20 +1186,21 @@ pub fn coding_sequence_for(
     let models = model.coding_models()?;
     if models.is_empty()
         && model_id.is_none()
-        && let Some(spans) = crate::formats::gene_pred_coding_spans(transcript)?
+        && let Some(coding) = crate::formats::gene_pred_coding(transcript)?
     {
-        if spans.is_empty() {
+        if coding.spans.is_empty() {
             return Err(
                 crate::BiologicalError::Noncoding.error("genePred/refFlat transcript is noncoding")
             );
         }
-        let bases = splice_spans(db, transcript.contig, transcript.strand, spans)?;
+        let bases = splice_spans(db, transcript.contig, transcript.strand, coding.spans)?;
         let genetic_code = resolve_genetic_code(db, transcript, &[])?;
-        let mut completeness = CdsCompleteness::default();
+        let mut completeness = coding.completeness;
         completeness.add_tags(transcript)?;
         return Ok(CodingSequence {
             bases,
-            phase: 0,
+            phase: coding.phase.unwrap_or_default(),
+            phase_from_annotation: coding.phase.is_some(),
             genetic_code,
             partial: completeness.is_partial(),
             completeness,
@@ -1192,6 +1245,7 @@ pub(crate) fn sequence_for_model(
         completeness,
         stop_convention,
         exceptions,
+        phase_from_annotation: true,
     })
 }
 
@@ -1233,6 +1287,25 @@ impl CodingSequence {
     /// Translate complete triplets. Stops are represented by '*', unresolved
     /// codons by 'X'. A separately annotated GTF stop codon is not appended.
     pub fn translate(&self, options: TranslationOptions) -> Result<Vec<u8>, Error> {
+        self.translate_with_policy(options, TranslationPolicy::default(), false)
+            .map(|report| report.protein)
+    }
+
+    /// Translate with an explicit ambiguity policy and report assumptions.
+    pub fn translation_report(
+        &self,
+        options: TranslationOptions,
+        policy: TranslationPolicy,
+    ) -> Result<TranslationReport, Error> {
+        self.translate_with_policy(options, policy, true)
+    }
+
+    fn translate_with_policy(
+        &self,
+        options: TranslationOptions,
+        policy: TranslationPolicy,
+        report_possible_stops: bool,
+    ) -> Result<TranslationReport, Error> {
         if self.stop_convention == StopConvention::Mixed {
             return Err(crate::BiologicalError::MixedCdsStopConvention
                 .error("CDS segments have conflicting source stop conventions"));
@@ -1246,6 +1319,14 @@ impl CodingSequence {
                     .collect::<Vec<_>>()
                     .join(", ")
             )));
+        }
+        if policy.require_annotated_phase && !self.phase_from_annotation {
+            return Err(crate::BiologicalError::UnprovenCdsPhase
+                .error("translation requires an annotated CDS phase"));
+        }
+        if policy.require_explicit_code && options.code.is_none() && self.genetic_code.is_none() {
+            return Err(crate::BiologicalError::UnspecifiedGeneticCode
+                .error("translation requires an explicit genetic code"));
         }
         if options
             .code
@@ -1275,6 +1356,9 @@ impl CodingSequence {
         }
         let (codons, remainder) = coding.as_chunks::<3>();
         let mut protein = Vec::with_capacity(codons.len());
+        let internal = internal_codon_count(codons.len(), remainder);
+        let mut possible_internal_stops = Vec::new();
+        let mut unresolved_codons = 0;
         for (index, &codon) in codons.iter().enumerate() {
             let amino_acid = if index == 0 && complete_start {
                 if !code.is_start(codon) {
@@ -1283,11 +1367,31 @@ impl CodingSequence {
                 }
                 b'M'
             } else {
-                code.amino_acid(codon)
+                match code.classify_codon(codon) {
+                    CodonOutcome::AminoAcid(amino_acid) => amino_acid,
+                    CodonOutcome::Stop => b'*',
+                    outcome => {
+                        if index < internal && outcome == CodonOutcome::PossibleStop {
+                            if policy.reject_possible_internal_stop {
+                                return Err(crate::BiologicalError::PossibleInternalStop.error(
+                                    format!(
+                                        "ambiguous codon {} may be an internal stop",
+                                        index + 1
+                                    ),
+                                ));
+                            }
+                            if report_possible_stops {
+                                possible_internal_stops.push(index + 1);
+                            }
+                        }
+                        unresolved_codons += 1;
+                        b'X'
+                    }
+                }
             };
             protein.push(amino_acid);
         }
-        if protein[..internal_codon_count(codons.len(), remainder)].contains(&b'*') {
+        if protein[..internal].contains(&b'*') {
             return Err(crate::BiologicalError::InternalStop
                 .error("CDS translation contains an internal stop codon"));
         }
@@ -1295,7 +1399,24 @@ impl CodingSequence {
             return Err(crate::BiologicalError::MissingTerminalStop
                 .error("complete GFF3 CDS lacks an included terminal stop codon"));
         }
-        Ok(protein)
+        Ok(TranslationReport {
+            protein,
+            phase: self.phase,
+            phase_source: if self.phase_from_annotation {
+                PhaseSource::Annotated
+            } else {
+                PhaseSource::AssumedZero
+            },
+            genetic_code: code,
+            genetic_code_source: match (options.code, self.genetic_code) {
+                (Some(_), _) => GeneticCodeSource::ExplicitSelection,
+                (None, Some(_)) => GeneticCodeSource::AnnotationOrReference,
+                _ => GeneticCodeSource::StandardDefault,
+            },
+            partial: self.partial || !remainder.is_empty(),
+            possible_internal_stops,
+            unresolved_codons,
+        })
     }
 }
 

@@ -53,7 +53,6 @@
   "unsupported_formats": [
     "GFF2",
     "BED7-BED11",
-    "genePredExt",
     "gffutils SQLite"
   ]
 }

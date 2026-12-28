@@ -1121,3 +1121,162 @@ fn adding_a_separate_stop_checks_bases_and_genetic_code_on_both_strands() {
         "{exported}"
     );
 }
+
+#[test]
+fn extended_gene_pred_keeps_coding_frames_and_endpoint_statuses() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("reference.fa"),
+        ">f\nATGANNNAATAA\n>r\nTTATTNNNTCAT\n>p\nCATGAAATAA\n",
+    )
+    .unwrap();
+    let extra = concat!(
+        "forward\tf\t+\t0\t12\t0\t12\t2\t0,7,\t4,12,\t0\tF\tcmpl\tcmpl\t0,1,\n",
+        "reverse\tr\t-\t0\t12\t0\t12\t2\t0,8,\t5,12,\t0\tR\tcmpl\tcmpl\t1,0,\n",
+        "partial\tp\t+\t0\t10\t0\t10\t1\t0,\t10,\t0\tP\tincmpl\tcmpl\t2,\n",
+    );
+    fs::write(path.join("models.genePredExt"), extra).unwrap();
+    fs::write(
+        path.join("basic.genePred"),
+        "basic\tf\t+\t0\t12\t0\t12\t2\t0,7,\t4,12,\n",
+    )
+    .unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "models.genePredExt",
+            "--annotation",
+            "basic.genePred",
+            "--fasta",
+            "reference.fa",
+            "--out",
+            "reference.kref",
+        ],
+    );
+    stdout(path, &["verify", "reference.kref", "--level", "semantic"]);
+    for name in ["forward", "reverse", "partial"] {
+        let value: serde_json::Value = serde_json::from_str(&stdout(
+            path,
+            &[
+                "translate",
+                "reference.kref",
+                "--id",
+                name,
+                "--json",
+                "--require-annotated-phase",
+                "--allow-partial",
+            ],
+        ))
+        .unwrap();
+        assert_eq!(value["protein"], "MK*", "{value}");
+        assert_eq!(value["phase_source"], "annotated", "{value}");
+        assert_eq!(value["phase"], u8::from(name == "partial"), "{value}");
+        assert_eq!(value["partial"], name == "partial", "{value}");
+    }
+    let assumed: serde_json::Value = serde_json::from_str(&stdout(
+        path,
+        &["translate", "reference.kref", "--id", "basic", "--json"],
+    ))
+    .unwrap();
+    assert_eq!(assumed["protein"], "MK*");
+    assert_eq!(assumed["phase_source"], "assumed_zero");
+    assert!(
+        !run(
+            path,
+            &[
+                "translate",
+                "reference.kref",
+                "--id",
+                "basic",
+                "--require-annotated-phase"
+            ],
+        )
+        .status
+        .success()
+    );
+    assert!(
+        !run(path, &["translate", "reference.kref", "--id", "partial"],)
+            .status
+            .success()
+    );
+
+    let invalid = extra.replace("\tcmpl\tcmpl\t1,0,\n", "\tcmpl\tcmpl\t0,0,\n");
+    fs::write(path.join("bad.genePredExt"), invalid).unwrap();
+    let error = run(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "bad.genePredExt",
+            "--out",
+            "bad.kref",
+        ],
+    );
+    assert!(!error.status.success());
+    assert!(String::from_utf8_lossy(&error.stderr).contains("exon frames are discontinuous"));
+}
+
+#[test]
+fn translation_reports_ambiguous_stops_and_code_assumptions() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("models.gff3"),
+        concat!(
+            "##gff-version 3\n",
+            "c\ts\tmRNA\t1\t12\t.\t+\t.\tID=ambiguous\n",
+            "c\ts\tCDS\t1\t12\t.\t+\t0\tParent=ambiguous\n",
+            "b\ts\tmRNA\t1\t9\t.\t+\t.\tID=plastid\n",
+            "b\ts\tCDS\t1\t9\t.\t+\t0\tParent=plastid;transl_table=11\n",
+            "##FASTA\n>c\nATGTANAAATAA\n>b\nGTGAAATAA\n",
+        ),
+    )
+    .unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "models.gff3",
+            "--out",
+            "models.kref",
+        ],
+    );
+    let value: serde_json::Value = serde_json::from_str(&stdout(
+        path,
+        &["translate", "models.kref", "--id", "ambiguous", "--json"],
+    ))
+    .unwrap();
+    assert_eq!(value["protein"], "MXK*");
+    assert_eq!(value["possible_internal_stops"], serde_json::json!([2]));
+    assert_eq!(value["genetic_code_source"], "standard_default");
+    for flag in ["--reject-possible-internal-stop", "--require-explicit-code"] {
+        assert!(
+            !run(
+                path,
+                &["translate", "models.kref", "--id", "ambiguous", flag]
+            )
+            .status
+            .success()
+        );
+    }
+    let value: serde_json::Value = serde_json::from_str(&stdout(
+        path,
+        &[
+            "translate",
+            "models.kref",
+            "--id",
+            "plastid",
+            "--json",
+            "--require-explicit-code",
+            "--reject-possible-internal-stop",
+        ],
+    ))
+    .unwrap();
+    assert_eq!(value["protein"], "MK*");
+    assert_eq!(value["genetic_code"], 11);
+    assert_eq!(value["genetic_code_source"], "annotation_or_reference");
+}

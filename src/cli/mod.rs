@@ -6,7 +6,7 @@ use kira_reference::{
     fai::{FastaIndex, IndexedFasta},
     formats, input, is_gene, is_transcript,
     projection::TranscriptProjection,
-    transcripts::{self, GeneticCode, TranslationOptions},
+    transcripts::{self, GeneticCode, TranslationOptions, TranslationPolicy},
     validation::{self, SequenceAlphabet, ValidationProfile, ValidationReport},
 };
 use std::{
@@ -43,7 +43,7 @@ fn format_for(path: &Path, format: Option<InputFormat>) -> Result<Format, Error>
         Some("gff3") => Ok(Format::Gff3),
         Some("gtf") => Ok(Format::Gtf),
         Some("bed") => Ok(Format::Bed),
-        Some("genePred" | "genepred") => Ok(Format::GenePred),
+        Some("genePred" | "genepred" | "genePredExt" | "genepredext") => Ok(Format::GenePred),
         Some("refFlat" | "refflat") => Ok(Format::RefFlat),
         _ => Err(error(format!(
             "cannot determine format for {}. Supply --input-format.",
@@ -792,19 +792,53 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             let id = single_transcript_id(&db, &command.coding.transcript.id)?;
             let coding =
                 transcripts::coding_sequence_for(&db, id, command.coding.cds_id.as_deref())?;
-            let protein = coding.translate(TranslationOptions {
+            let options = TranslationOptions {
                 code: command
                     .genetic_code
                     .map(GeneticCode::try_from)
                     .transpose()?,
                 allow_partial: command.allow_partial,
-            })?;
+            };
             let label = command
                 .coding
                 .cds_id
                 .as_deref()
                 .unwrap_or(&command.coding.transcript.id);
-            write_transcript_fasta(output, label, &protein)?;
+            if command.json
+                || command.require_annotated_phase
+                || command.require_explicit_code
+                || command.reject_possible_internal_stop
+            {
+                let report = coding.translation_report(
+                    options,
+                    TranslationPolicy {
+                        require_annotated_phase: command.require_annotated_phase,
+                        require_explicit_code: command.require_explicit_code,
+                        reject_possible_internal_stop: command.reject_possible_internal_stop,
+                    },
+                )?;
+                if command.json {
+                    writeln!(
+                        output,
+                        "{}",
+                        serde_json::json!({
+                            "id": label,
+                            "protein": String::from_utf8_lossy(&report.protein),
+                            "phase": report.phase,
+                            "phase_source": report.phase_source,
+                            "genetic_code": report.genetic_code.ncbi_id(),
+                            "genetic_code_source": report.genetic_code_source,
+                            "partial": report.partial,
+                            "possible_internal_stops": report.possible_internal_stops,
+                            "unresolved_codons": report.unresolved_codons,
+                        })
+                    )?;
+                } else {
+                    write_transcript_fasta(output, label, &report.protein)?;
+                }
+            } else {
+                write_transcript_fasta(output, label, &coding.translate(options)?)?;
+            }
         }
         Command::Project(command) => {
             let db = open(&command.database)?;
