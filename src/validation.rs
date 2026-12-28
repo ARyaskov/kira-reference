@@ -2,8 +2,8 @@
 
 use crate::projection::TranscriptProjection;
 use crate::transcripts::{
-    CodingModel, CodingSequence, TranscriptModel, append_span, cds_phase, coding_sequence,
-    contains, sequence_for_model,
+    CodingModel, CodingSequence, TranscriptModel, append_span, cds_has_internal_gap, cds_phase,
+    coding_sequence, contains, permits_cds_discontinuity, sequence_for_model,
 };
 use crate::{Error, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand, invalid};
 use serde_json::{Value, json};
@@ -426,12 +426,29 @@ fn validate_coding_model(
             false,
         );
     }
+    let mut internal_gap = false;
+    if within_exons
+        && !overlapping
+        && let Some(projection) = projection
+    {
+        report.checked("cds_continuity");
+        internal_gap = cds_has_internal_gap(projection, cds);
+        if internal_gap {
+            report.feature(
+                "cds_internal_gap",
+                "CDS segments are discontinuous in transcript coordinates",
+                id,
+                profile == ValidationProfile::Ncbi && permits_cds_discontinuity(transcript, cds)?,
+            );
+        }
+    }
     if db.sequence_len(transcript.contig).is_err() {
         report.checked("coding_models_without_sequence");
         return Ok(());
     }
     if !phase_ok
         || overlapping
+        || internal_gap
         || !within_exons
         || (!model.exons.is_empty() && projection.is_none())
     {
@@ -494,7 +511,7 @@ fn validate_coding_model(
             }
         }
     }
-    match sequence_for_model(db, model, coding) {
+    match sequence_for_model(db, model, coding, projection) {
         Ok(coding) => {
             if let Some(codons) = codons {
                 validate_codon_bases(db, transcript, &coding, codons, report)?;

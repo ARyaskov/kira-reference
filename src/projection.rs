@@ -65,6 +65,19 @@ impl<'a> TranscriptProjection<'a> {
         self.length == 0
     }
 
+    /// Project a nonempty interval contained in a single exon.
+    pub(crate) fn project_exon_span(&self, interval: Interval) -> Option<Interval> {
+        let index = self
+            .genomic_order
+            .partition_point(|block| block.genomic.end() <= interval.start());
+        let exon = self.genomic_order.get(index)?;
+        if exon.genomic.start() > interval.start() || interval.end() > exon.genomic.end() {
+            return None;
+        }
+        project(exon.genomic, exon.transcript, interval, self.strand)
+            .map(|(_, transcript)| transcript)
+    }
+
     /// Return exonic intersections in transcript order. Introns are skipped.
     pub fn genomic_to_transcript(&self, interval: Interval) -> Vec<ProjectedSegment> {
         let start = self

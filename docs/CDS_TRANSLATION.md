@@ -67,3 +67,8 @@ source annotation with the same assignments. An annotation, configured contig
 code and `translate --genetic-code` must agree wherever they are all declared.
 Unassigned contigs default to the standard code. Earlier manifests without
 these assignments retain that default.
+
+Consecutive CDS rows must abut in transcript coordinates when the exon chain
+is known. An intervening genomic intron is normal. Unannotated bases between
+CDS rows inside the spliced sequence indicate a discontinuity. Such models
+require explicit biological reconciliation before extraction or translation.

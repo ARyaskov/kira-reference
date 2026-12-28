@@ -508,3 +508,72 @@ fn contig_policy_is_persisted_and_shared_with_validation() {
         .success()
     );
 }
+
+#[test]
+fn spliced_cds_continuity_rejects_skipped_exon_bases_on_both_strands() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("gap.gff3"),
+        concat!(
+            "##gff-version 3\n",
+            "f\ttest\tmRNA\t1\t9\t.\t+\t.\tID=f\n",
+            "f\ttest\texon\t1\t9\t.\t+\t.\tParent=f\n",
+            "f\ttest\tCDS\t1\t3\t.\t+\t0\tParent=f\n",
+            "f\ttest\tCDS\t7\t9\t.\t+\t0\tParent=f\n",
+            "r\ttest\tmRNA\t1\t9\t.\t-\t.\tID=r\n",
+            "r\ttest\texon\t1\t9\t.\t-\t.\tParent=r\n",
+            "r\ttest\tCDS\t1\t3\t.\t-\t0\tParent=r\n",
+            "r\ttest\tCDS\t7\t9\t.\t-\t0\tParent=r\n",
+            "f\ttest\tmRNA\t1\t9\t.\t+\t.\tID=spliced\n",
+            "f\ttest\texon\t1\t3\t.\t+\t.\tParent=spliced\n",
+            "f\ttest\texon\t7\t9\t.\t+\t.\tParent=spliced\n",
+            "f\ttest\tCDS\t1\t3\t.\t+\t0\tParent=spliced\n",
+            "f\ttest\tCDS\t7\t9\t.\t+\t0\tParent=spliced\n",
+        ),
+    )
+    .unwrap();
+    fs::write(path.join("gap.fa"), ">f\nATGCCCTAA\n>r\nTTACCCCAT\n").unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "gap.gff3",
+            "--fasta",
+            "gap.fa",
+            "--out",
+            "gap.kref",
+        ],
+    );
+    for id in ["f", "r"] {
+        let output = run(path, &["cds", "gap.kref", "--id", id]);
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("discontinuous in transcript"));
+    }
+    assert_eq!(
+        stdout(path, &["cds", "gap.kref", "--id", "spliced"]),
+        ">spliced\nATGTAA\n"
+    );
+    let output = run(
+        path,
+        &[
+            "validate",
+            "gap.gff3",
+            "--profile",
+            "biological",
+            "--report",
+            "-",
+        ],
+    );
+    assert!(!output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["checks"]["cds_continuity"], 3);
+    let issues = report["diagnostics"].as_array().unwrap();
+    assert_eq!(issues.len(), 2);
+    assert!(
+        issues
+            .iter()
+            .all(|issue| issue["code"] == "cds_internal_gap")
+    );
+}

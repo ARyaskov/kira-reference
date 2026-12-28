@@ -422,6 +422,46 @@ fn select_model<'a>(
     }
 }
 
+/// Check continuity when all CDS rows are reachable through an exon chain.
+pub(crate) fn cds_has_internal_gap(
+    projection: &TranscriptProjection<'_>,
+    rows: &[FeatureRef<'_>],
+) -> bool {
+    let mut previous = None;
+    for row in rows {
+        let Some(span) = projection.project_exon_span(row.interval) else {
+            // The independent exon-membership rule diagnoses this row.
+            return false;
+        };
+        if previous.is_some_and(|end| end < span.start()) {
+            return true;
+        }
+        previous = Some(span.end());
+    }
+    false
+}
+
+pub(crate) fn permits_cds_discontinuity(
+    transcript: FeatureRef<'_>,
+    rows: &[FeatureRef<'_>],
+) -> Result<bool, Error> {
+    for row in std::iter::once(transcript).chain(rows.iter().copied()) {
+        for value in row.values("exception") {
+            if matches!(
+                value?,
+                "ribosomal slippage"
+                    | "rearrangement required for product"
+                    | "unclassified transcription discrepancy"
+                    | "unclassified translation discrepancy"
+                    | "annotated by transcript or proteomic data"
+            ) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
 /// Reconstruct the single unambiguous CDS of an annotated transcript.
 pub fn coding_sequence(db: &ReferenceDb, id: FeatureId) -> Result<CodingSequence, Error> {
     coding_sequence_for(db, id, None)
@@ -469,17 +509,23 @@ pub fn coding_sequence_for(
         });
     }
     let coding = select_model(models, model_id)?;
-    model.projection()?;
-    sequence_for_model(db, &model, coding)
+    let projection = model.projection()?;
+    sequence_for_model(db, &model, coding, projection.as_ref())
 }
 
 pub(crate) fn sequence_for_model(
     db: &ReferenceDb,
     model: &TranscriptModel<'_>,
     coding: CodingModel<'_>,
+    projection: Option<&TranscriptProjection<'_>>,
 ) -> Result<CodingSequence, Error> {
     let transcript = model.row;
     let rows = coding.segments;
+    if projection.is_some_and(|projection| cds_has_internal_gap(projection, &rows)) {
+        return Err(invalid(
+            "CDS segments are discontinuous in transcript coordinates",
+        ));
+    }
     let phase = cds_phase(&rows)?.ok_or_else(|| invalid("coding model has no segments"))?;
     let mut genetic_code = None;
     annotated_code(transcript, &mut genetic_code)?;
