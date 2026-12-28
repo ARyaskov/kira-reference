@@ -165,6 +165,14 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             ReferenceDb::open_auto(database.path(), cli.memory_limit)
         }
     };
+    let open_subset = |database: &Database, scope| {
+        if cli.mmap_immutable {
+            open(database)
+        } else {
+            ReferenceDb::open_subset(database.path(), cli.memory_limit, scope)
+        }
+    };
+    use kira_reference::ReferenceScope;
     match cli.command {
         Command::Build(command) => build(&command, cli.memory_limit)?,
         Command::Create(command) => build(
@@ -182,7 +190,11 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             },
             cli.memory_limit,
         )?,
-        Command::Identity(database) => writeln!(output, "{}", open(&database)?.identity()?)?,
+        Command::Identity(database) => writeln!(
+            output,
+            "{}",
+            open_subset(&database, ReferenceScope::Identity)?.identity()?
+        )?,
         Command::Inspect(database) => {
             let header = ReferenceDb::inspect(database.path())?;
             writeln!(
@@ -396,7 +408,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             }
         }
         Command::Sequence(command) => {
-            let db = open(&command.database)?;
+            let db = open_subset(&command.database, ReferenceScope::Sequence)?;
             let (contig, interval) = parse_region(&command.region)?;
             if interval.end() > db.sequence_len(contig)? {
                 return Err(error(format!(
@@ -451,7 +463,10 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         }
         Command::CheckDict { database, dict } => {
             let entries = formats::read_sam_dictionary(BufReader::new(File::open(dict)?))?;
-            formats::check_sam_dictionary(&open(&database)?, &entries)?;
+            formats::check_sam_dictionary(
+                &open_subset(&database, ReferenceScope::Dictionary)?,
+                &entries,
+            )?;
             writeln!(output, "ok")?;
         }
         Command::AssemblyReport { report } => {

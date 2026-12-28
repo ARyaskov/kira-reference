@@ -24,3 +24,10 @@ The CLI separates argument definitions, validation, and output encoders.
 The reader delegates integrity checks to db/verify.rs. Model queries use
 type posting ranges, preserving physical row order across synonyms.
 TraversalDirection selects ancestor or descendant walks explicitly.
+
+Sequence, identity and dictionary commands open only their required tables.
+Automatic opening uses private temporary snapshots for tables that exceed the
+resident allocation budget. The operating system pages these snapshots.
+Temporary disk capacity and the operating system page cache are separate from
+the resident allocation budget. Only explicit immutable mapping uses the
+original file as a mapping.

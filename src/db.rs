@@ -84,12 +84,48 @@ pub struct ReferenceHeader {
     pub contig_count: u64,
 }
 
+/// Select the tables required by a command that does not query annotations.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReferenceScope {
+    Identity,
+    Dictionary,
+    Sequence,
+}
+
+impl ReferenceScope {
+    fn includes(self, index: usize) -> bool {
+        match index {
+            STRINGS | METADATA => true,
+            CONTIGS => self != Self::Identity,
+            SEQUENCE_CHECKSUMS => self == Self::Sequence,
+            _ => false,
+        }
+    }
+}
+
+enum TableBytes {
+    Skipped,
+    Resident(Vec<u8>),
+    Paged(Mmap),
+}
+
+impl TableBytes {
+    fn slice(&self) -> &[u8] {
+        match self {
+            Self::Skipped => &[],
+            Self::Resident(bytes) => bytes,
+            Self::Paged(bytes) => bytes,
+        }
+    }
+}
+
 enum Bytes {
     Owned(Vec<u8>),
     Mapped(Mmap),
     Buffered {
         file: Mutex<File>,
-        sections: Box<[Vec<u8>; SECTION_COUNT]>,
+        sections: Box<[TableBytes; SECTION_COUNT]>,
+        scope: Option<ReferenceScope>,
     },
 }
 
@@ -164,7 +200,7 @@ impl ReferenceDb {
         if !header.has_sequence && header.file_bytes <= byte_limit as u64 {
             Self::open_with_limit(path, byte_limit)
         } else {
-            Self::open_buffered(path, byte_limit)
+            Self::open_tables(path, byte_limit, None, true)
         }
     }
 
@@ -173,6 +209,26 @@ impl ReferenceDb {
     /// The budget covers retained section bytes. Reading a span uses at most
     /// one additional fixed-size sequence block per invocation.
     pub fn open_buffered(path: impl AsRef<Path>, byte_limit: usize) -> Result<Self, Error> {
+        Self::open_tables(path, byte_limit, None, false)
+    }
+
+    /// Open only the metadata and tables needed by the selected operation.
+    /// Large tables are verified on disk and backed by a private snapshot.
+    /// Use a complete reader for annotation queries and full verification.
+    pub fn open_subset(
+        path: impl AsRef<Path>,
+        byte_limit: usize,
+        scope: ReferenceScope,
+    ) -> Result<Self, Error> {
+        Self::open_tables(path, byte_limit, Some(scope), true)
+    }
+
+    fn open_tables(
+        path: impl AsRef<Path>,
+        byte_limit: usize,
+        scope: Option<ReferenceScope>,
+        allow_paging: bool,
+    ) -> Result<Self, Error> {
         Hardware::detect()?;
         let mut file = File::open(path)?;
         let length = file.metadata()?.len();
@@ -180,36 +236,49 @@ impl ReferenceDb {
         file.read_exact(&mut header)?;
         let (directory, flags) = decode_header(&header, length)?;
         let header = Self::make_header(&directory, flags, length)?;
-        let mut sections = Box::new(std::array::from_fn(|_| Vec::new()));
+        let mut sections = Box::new(std::array::from_fn(|_| TableBytes::Skipped));
         let mut remaining = byte_limit as u64;
         for (index, descriptor) in directory.iter().enumerate() {
-            if index == SEQUENCES {
+            if index == SEQUENCES || scope.is_some_and(|scope| !scope.includes(index)) {
                 continue;
             }
-            remaining = remaining.checked_sub(descriptor.length).ok_or_else(|| {
-                invalid(format!(
-                    "KREF tables exceed the {byte_limit}-byte buffered limit"
-                ))
-            })?;
             let size = usize::try_from(descriptor.length)
                 .map_err(|_| invalid("KREF section exceeds address space"))?;
-            let section: &mut Vec<u8> = &mut sections[index];
-            section
-                .try_reserve_exact(size)
-                .map_err(|_| invalid("cannot allocate KREF table"))?;
-            section.resize(size, 0);
-            if size != 0 {
-                file.seek(SeekFrom::Start(descriptor.offset))?;
-                file.read_exact(section)?;
-            }
-            if crc32fast::hash(section) != descriptor.crc {
+            file.seek(SeekFrom::Start(descriptor.offset))?;
+            let section = if let Some(next) = remaining.checked_sub(descriptor.length) {
+                remaining = next;
+                let mut data = Vec::new();
+                data.try_reserve_exact(size)
+                    .map_err(|_| invalid("cannot allocate KREF table"))?;
+                data.resize(size, 0);
+                file.read_exact(&mut data)?;
+                TableBytes::Resident(data)
+            } else if allow_paging {
+                let mut snapshot = tempfile::tempfile()?;
+                if std::io::copy(&mut (&mut file).take(descriptor.length), &mut snapshot)?
+                    != descriptor.length
+                {
+                    return Err(invalid("truncated KREF section"));
+                }
+                // SAFETY: this file is private and never written again. The map retains
+                // its backing after the temporary file handle is dropped.
+                let mapped = unsafe { MmapOptions::new().len(size).map(&snapshot)? };
+                TableBytes::Paged(mapped)
+            } else {
+                return Err(invalid(format!(
+                    "KREF tables exceed the {byte_limit}-byte buffered limit"
+                )));
+            };
+            if crc32fast::hash(section.slice()) != descriptor.crc {
                 return Err(invalid(format!("KREF section {index} checksum mismatch")));
             }
+            sections[index] = section;
         }
         let db = Self {
             bytes: Bytes::Buffered {
                 file: Mutex::new(file),
                 sections,
+                scope,
             },
             sections: directory,
             header,
@@ -301,7 +370,7 @@ impl ReferenceDb {
     fn section(&self, section: usize) -> &[u8] {
         if let Bytes::Buffered { sections, .. } = &self.bytes {
             debug_assert_ne!(section, SEQUENCES);
-            return &sections[section];
+            return sections[section].slice();
         }
         let Section { offset, length, .. } = self.sections[section];
         // Header validation established the section's bounds in this byte slice.
@@ -327,6 +396,11 @@ impl ReferenceDb {
     }
 
     fn require_annotation(&self) -> Result<(), Error> {
+        if matches!(self.bytes, Bytes::Buffered { scope: Some(_), .. }) {
+            return Err(invalid(
+                "annotation tables are unavailable in a subset reader",
+            ));
+        }
         if !self.header.has_annotation {
             return Err(invalid("reference has no annotation section"));
         }
@@ -744,16 +818,36 @@ impl ReferenceDb {
     }
 
     pub fn contigs(&self) -> impl Iterator<Item = Result<(&str, Option<u64>), Error>> + '_ {
-        (0..self.header.contig_count as usize)
-            .map(|index| self.contig(index).map(|(name, _, len)| (name, len)))
+        let available = !matches!(
+            self.bytes,
+            Bytes::Buffered {
+                scope: Some(ReferenceScope::Identity),
+                ..
+            }
+        );
+        let error = (!available).then(|| {
+            Err(invalid(
+                "contig dictionary is unavailable in this subset reader",
+            ))
+        });
+        let count = if available {
+            self.header.contig_count as usize
+        } else {
+            0
+        };
+        error
+            .into_iter()
+            .chain((0..count).map(|index| self.contig(index).map(|(name, _, len)| (name, len))))
     }
 
     pub fn comments(&self) -> impl Iterator<Item = Result<&str, Error>> + '_ {
         let bytes = self.section(COMMENTS);
-        (0..bytes.len() / 16).map(|index| {
+        let error = matches!(self.bytes, Bytes::Buffered { scope: Some(_), .. })
+            .then(|| Err(invalid("comments are unavailable in a subset reader")));
+        error.into_iter().chain((0..bytes.len() / 16).map(|index| {
             let [offset, length] = row::<2>(bytes, index)?;
             self.text(offset, length)
-        })
+        }))
     }
 
     fn contig_entry(&self, contig: &str) -> Result<(u64, Option<u64>), Error> {
@@ -770,6 +864,17 @@ impl ReferenceDb {
     }
 
     fn sequence_contig(&self, contig: &str) -> Result<(u64, u64), Error> {
+        if matches!(
+            self.bytes,
+            Bytes::Buffered {
+                scope: Some(ReferenceScope::Identity | ReferenceScope::Dictionary),
+                ..
+            }
+        ) {
+            return Err(invalid(
+                "sequence tables are unavailable in this subset reader",
+            ));
+        }
         if !self.header.has_sequence {
             return Err(invalid("reference has no sequence section"));
         }

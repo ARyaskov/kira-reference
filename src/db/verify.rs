@@ -1,6 +1,9 @@
 use super::*;
 impl ReferenceDb {
     pub fn verify_checksums(&self) -> Result<(), Error> {
+        if matches!(self.bytes, Bytes::Buffered { scope: Some(_), .. }) {
+            return Err(invalid("full verification requires a complete reader"));
+        }
         if let Bytes::Buffered { file, .. } = &self.bytes {
             let descriptor = self.sections[SEQUENCES];
             let mut file = file

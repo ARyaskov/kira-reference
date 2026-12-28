@@ -119,7 +119,7 @@ pub mod interop;
 mod storage;
 
 pub use builder::{BuildOptions, IdScope, ReferenceBuilder};
-pub use db::{FeatureId, FeatureRef, Lookup, ReferenceDb, ReferenceHeader};
+pub use db::{FeatureId, FeatureRef, Lookup, ReferenceDb, ReferenceHeader, ReferenceScope};
 
 mod model;
 pub mod projection;

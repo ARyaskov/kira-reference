@@ -95,3 +95,73 @@ fn buffered_open_preserves_annotation_and_validates_sequence_blocks() {
     assert!(affected.is_empty());
     assert!(reference.verify().is_err());
 }
+
+#[test]
+fn subset_commands_skip_annotation_and_complete_open_pages_large_tables() {
+    use kira_reference::ReferenceScope;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("reference.kref");
+    let dict = dir.path().join("reference.dict");
+    fs::write(&dict, b"@SQ\tSN:chr1\tLN:4\n").unwrap();
+    let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    let annotation = (0..1000)
+        .map(|i| format!("chr1\ttest\tgene\t1\t4\t.\t+\t.\tID=g{i}\n"))
+        .collect::<String>();
+    builder
+        .add_annotation(annotation.as_bytes(), Format::Gff3)
+        .unwrap();
+    builder.add_fasta(Cursor::new(b">chr1\nACGT\n")).unwrap();
+    builder.finish(&path).unwrap();
+
+    assert!(ReferenceDb::open_buffered(&path, 1024).is_err());
+    let paged = ReferenceDb::open_auto(&path, 1024).unwrap();
+    let id = paged
+        .lookup(Lookup::Id("g999"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    assert_eq!(paged.feature(id).unwrap().kind, "gene");
+    let subset = ReferenceDb::open_subset(&path, 1024, ReferenceScope::Sequence).unwrap();
+    assert!(subset.features().is_err());
+    assert!(subset.verify().is_err());
+
+    // Damage the feature table in the source after taking a private snapshot.
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .unwrap();
+    let mut offset = [0; 8];
+    use std::io::Read;
+    file.seek(SeekFrom::Start(32 + 24)).unwrap();
+    file.read_exact(&mut offset).unwrap();
+    file.seek(SeekFrom::Start(u64::from_le_bytes(offset)))
+        .unwrap();
+    file.write_all(&[0xff]).unwrap();
+    drop(file);
+    assert_eq!(paged.feature(id).unwrap().kind, "gene");
+    assert!(ReferenceDb::open_auto(&path, 1024).is_err());
+
+    let run = |operation: &str, args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_kira-reference"))
+            .args(["--memory-limit", "1024", operation])
+            .arg(&path)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let sequence = run("sequence", &["--region", "chr1:2-3"]);
+    assert!(sequence.status.success(), "{:?}", sequence.stderr);
+    assert_eq!(sequence.stdout, b">chr1:2-3\nCG\n");
+    let identity = run("identity", &[]);
+    assert!(identity.status.success(), "{:?}", identity.stderr);
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&identity.stdout).unwrap()["sequences"][0]["name"],
+        "chr1"
+    );
+    let check = run("check-dict", &["--dict", dict.to_str().unwrap()]);
+    assert!(check.status.success(), "{:?}", check.stderr);
+    assert!(!run("verify", &[]).status.success());
+}
