@@ -101,3 +101,13 @@ The annotation conventions follow the [Sequence Ontology GFF3
 specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md).
 The five-column FASTA index follows the [HTSlib faidx
 format](https://www.htslib.org/doc/faidx.html).
+
+### Repeated exact lookups
+
+Enable the optional `exact-index` feature for long-lived readers. Call
+`db.exact_index(None)?` for structural IDs or `db.exact_index(Some("gene_id"))?`
+for a specific attribute. Reuse the result with `index.lookup("...")`.
+The in-memory kira_kv_engine index borrows keys from the opened database,
+checks full keys on every hit and retains ordered feature IDs. It costs
+additional startup time and memory proportional to the selected postings.
+The default reader and KREF v1 disk layout are unchanged.

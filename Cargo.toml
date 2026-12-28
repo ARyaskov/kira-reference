@@ -10,7 +10,11 @@ readme = "README.md"
 categories = ["science::bioinformatics", "command-line-utilities"]
 keywords = ["genomics", "gff3", "gtf", "fasta"]
 
+[features]
+exact-index = ["dep:kira_kv_engine"]
+
 [dependencies]
+kira_kv_engine = { version = "=0.13.2", default-features = false, optional = true }
 sha2 = "0.11.3"
 md-5 = "0.11.0"
 base64 = "0.23.1"

@@ -137,3 +137,6 @@ pub use db::{DistancePolicy, TraversalDirection, VerificationLevel};
 mod planner;
 pub use planner::QueryPlan;
 mod staging;
+
+#[cfg(feature = "exact-index")]
+pub use db::ExactIndex;

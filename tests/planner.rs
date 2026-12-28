@@ -144,3 +144,32 @@ fn late_narrow_queries_use_surviving_leaves_and_keep_long_overlaps() {
     assert_eq!(wide.seed_rows().unwrap(), 257);
     assert_eq!(wide.seed(), "attribute posting index");
 }
+
+#[cfg(feature = "exact-index")]
+#[test]
+fn exact_indexes_verify_misses_and_retain_multipart_postings() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("parts");
+    let mut b = ReferenceBuilder::new(Default::default()).unwrap();
+    b.add_annotation(
+        b"x\ts\tgene\t1\t2\t.\t+\t.\tID=g;gene_id=y\nx\ts\tgene\t4\t5\t.\t+\t.\tID=g;gene_id=y\n"
+            .as_slice(),
+        Format::Gff3,
+    )
+    .unwrap();
+    b.finish(&path).unwrap();
+    let db = ReferenceDb::open(path).unwrap();
+    for (field, key) in [(None, "g"), (Some("gene_id"), "y")] {
+        let index = db.exact_index(field).unwrap();
+        assert_eq!(index.lookup(key), [FeatureId(0), FeatureId(1)]);
+        for i in 0..2048 {
+            assert!(index.lookup(&format!("{key}{i}")).is_empty());
+        }
+    }
+    assert!(
+        db.exact_index(Some("missing"))
+            .unwrap()
+            .lookup("g")
+            .is_empty()
+    );
+}

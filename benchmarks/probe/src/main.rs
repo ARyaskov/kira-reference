@@ -50,6 +50,9 @@ fn probe(db: &ReferenceDb) -> Value {
     use kira_kv_engine::IndexBuilder;
     use std::collections::{BTreeMap, HashMap};
     let start = Instant::now();
+    let production = db.exact_index(None).unwrap();
+    let production_us = start.elapsed().as_micros();
+    let start = Instant::now();
     let mut groups = BTreeMap::<&str, Vec<FeatureId>>::new();
     for id in db.features().unwrap() {
         for key in db.feature(id).unwrap().values("ID") {
@@ -92,6 +95,7 @@ fn probe(db: &ReferenceDb) -> Value {
             .unwrap()
             .collect::<Result<Vec<_>, _>>()
             .unwrap();
+        assert_eq!(actual, production.lookup(key));
         assert_eq!(actual, verified(key));
         assert_eq!(actual, map.get(key.as_str()).copied().unwrap_or(&[]));
     }
@@ -103,12 +107,16 @@ fn probe(db: &ReferenceDb) -> Value {
     let hash = measure(count, 1, |i| {
         fold(map.get(key(i)).copied().unwrap_or(&[]).iter().copied())
     });
+    let exact = measure(count, 1, |i| {
+        fold(production.lookup(key(i)).iter().copied())
+    });
+    assert_eq!(native["checksum"], exact["checksum"]);
     let mph = measure(count, 1, |i| fold(verified(key(i)).iter().copied()));
     assert_eq!(native["checksum"], hash["checksum"]);
     assert_eq!(native["checksum"], mph["checksum"]);
     json!({"keys": keys.len(),"group_us":group_us,"mph_build_us":mph_us, "hash_build_us":map_us,
         "mph_serialized_bytes":index.to_bytes().unwrap().len(),"slot_bytes":std::mem::size_of_val(slots.as_slice()),
-        "native":native,"hash":hash,"mph":mph})
+        "exact":exact,"exact_build_us":production_us, "native":native,"hash":hash,"mph":mph})
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

@@ -13,6 +13,10 @@ use std::{
     path::Path,
 };
 
+#[cfg(feature = "exact-index")]
+mod exact;
+#[cfg(feature = "exact-index")]
+pub use exact::ExactIndex;
 mod sequence;
 mod verify;
 
@@ -564,7 +568,12 @@ impl ReferenceDb {
     }
 
     pub(crate) fn posting_id(&self, index: usize) -> Result<FeatureId, Error> {
-        self.lookup_sort_key(index).map(|entry| entry.3)
+        let [tag, ..] = row::<3>(self.section(LOOKUP), index)?;
+        let id = tag & ((1 << 62) - 1);
+        if id >= self.header.feature_count {
+            return Err(invalid("invalid KREF posting identifier"));
+        }
+        Ok(FeatureId(id))
     }
 
     pub(crate) fn posting_range(&self, query: Lookup<'_>) -> Result<std::ops::Range<usize>, Error> {

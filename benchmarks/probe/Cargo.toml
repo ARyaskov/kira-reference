@@ -9,7 +9,7 @@ publish = false
 
 [features]
 current = []
-kv = ["dep:kira_kv_engine"]
+kv = ["dep:kira_kv_engine", "kira-reference/exact-index"]
 
 [dependencies]
 kira-reference = { path = "../.." }
