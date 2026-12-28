@@ -212,12 +212,21 @@ impl ReferenceDb {
     /// Use the snapshot backend for a small annotation and buffered access when the
     /// file contains sequence or would exceed the allocation limit.
     pub fn open_auto(path: impl AsRef<Path>, byte_limit: usize) -> Result<Self, Error> {
+        Self::open_auto_in(path, byte_limit, None)
+    }
+
+    /// Use the same scratch directory for paged snapshots and verification.
+    pub fn open_auto_in(
+        path: impl AsRef<Path>,
+        byte_limit: usize,
+        temp_dir: Option<&Path>,
+    ) -> Result<Self, Error> {
         let path = path.as_ref();
         let header = Self::inspect(path)?;
         if !header.has_sequence && header.file_bytes <= byte_limit as u64 {
             Self::open_with_limit(path, byte_limit)
         } else {
-            Self::open_tables(path, byte_limit, None, true)
+            Self::open_tables(path, byte_limit, None, true, temp_dir)
         }
     }
 
@@ -226,7 +235,7 @@ impl ReferenceDb {
     /// The budget covers retained section bytes. Reading a span uses at most
     /// one additional fixed-size sequence block per invocation.
     pub fn open_buffered(path: impl AsRef<Path>, byte_limit: usize) -> Result<Self, Error> {
-        Self::open_tables(path, byte_limit, None, false)
+        Self::open_tables(path, byte_limit, None, false, None)
     }
 
     /// Open only the metadata and tables needed by the selected operation.
@@ -237,7 +246,7 @@ impl ReferenceDb {
         byte_limit: usize,
         scope: ReferenceScope,
     ) -> Result<Self, Error> {
-        Self::open_tables(path, byte_limit, Some(scope), true)
+        Self::open_tables(path, byte_limit, Some(scope), true, None)
     }
 
     fn open_tables(
@@ -245,6 +254,7 @@ impl ReferenceDb {
         byte_limit: usize,
         scope: Option<ReferenceScope>,
         allow_paging: bool,
+        temp_dir: Option<&Path>,
     ) -> Result<Self, Error> {
         Hardware::detect()?;
         let mut file = File::open(path)?;
@@ -274,7 +284,8 @@ impl ReferenceDb {
                 file.read_exact(&mut data)?;
                 TableBytes::Resident(data)
             } else if allow_paging {
-                let mut snapshot = tempfile::tempfile()?;
+                let mut snapshot =
+                    temp_dir.map_or_else(tempfile::tempfile, tempfile::tempfile_in)?;
                 if std::io::copy(&mut (&mut file).take(descriptor.length), &mut snapshot)?
                     != descriptor.length
                 {

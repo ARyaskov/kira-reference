@@ -93,21 +93,21 @@ pub(super) fn normalize(
     memory_limit: usize,
     output: &mut dyn Write,
 ) -> Result<(), Error> {
-    let (input, format) = annotation_input(&command.input.annotation, command.input.input_format)?;
+    let format = format_for(&command.input.annotation, command.input.input_format)?;
     if command.streaming && command.locus_policy != kira_reference::GtfLocusPolicy::Components {
         return Err(error(
             "a GTF locus policy requires graph-aware normalization",
         ));
     }
     if !command.streaming && format == Format::Gtf {
-        let directory = tempfile::tempdir()?;
-        let reference = directory.path().join("normalization.kref");
-        let mut builder = ReferenceBuilder::new(BuildOptions {
+        let (directory, builder) = stage_annotation(
+            &command.input,
             memory_limit,
-            ..BuildOptions::default()
-        })?;
-        builder.set_gtf_locus_policy(command.locus_policy)?;
-        builder.add_annotation(input, format)?;
+            command.tmp_dir.as_deref(),
+            command.locus_policy,
+            &[],
+        )?;
+        let reference = directory.path().join("normalization.kref");
         builder.finish(&reference)?;
         // SAFETY: the temporary database remains private and unmodified while mapped.
         let db = unsafe { ReferenceDb::open_mapped(reference)? };
@@ -118,7 +118,7 @@ pub(super) fn normalize(
         return Ok(());
     }
 
-    let mut reader = Reader::new(input, format)?;
+    let mut reader = Reader::new(input::open(&command.input.annotation)?.0, format)?;
     writeln!(output, "##gff-version 3")?;
     while let Some(entry) = reader.next_entry()? {
         match entry {

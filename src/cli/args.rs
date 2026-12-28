@@ -243,6 +243,9 @@ pub(super) struct Create {
 
 #[derive(Args)]
 pub(super) struct Validate {
+    /// Directory for the private database and staging files.
+    #[arg(long)]
+    pub(super) tmp_dir: Option<PathBuf>,
     /// Set an NCBI translation table for an exact CONTIG=ID. May be repeated.
     #[arg(long, value_name = "CONTIG=ID")]
     pub(super) contig_genetic_code: Vec<String>,
@@ -313,6 +316,9 @@ impl From<AlphabetArg> for SequenceAlphabet {
 
 #[derive(Args)]
 pub(super) struct Normalize {
+    /// Directory for the private database and staging files.
+    #[arg(long)]
+    pub(super) tmp_dir: Option<PathBuf>,
     /// Group repeated GTF gene labels and transcript declarations into loci.
     #[arg(long, value_enum, default_value = "components")]
     pub(super) locus_policy: kira_reference::GtfLocusPolicy,

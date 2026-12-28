@@ -168,3 +168,37 @@ fn seekable_gtf_rejects_changed_input_between_passes() {
     assert!(builder.finish(&path).is_err());
     assert!(!path.exists());
 }
+
+#[test]
+fn scratch_selection_covers_paging_and_graph_commands() {
+    use std::process::Command;
+    let dir = tempfile::tempdir().unwrap();
+    let gtf = dir.path().join("rows.gtf");
+    let missing = dir.path().join("missing");
+    let input = b"x\ts\ttranscript\t1\t2\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n";
+    std::fs::write(&gtf, input).unwrap();
+    let mut b = ReferenceBuilder::new(Default::default()).unwrap();
+    b.add_annotation(input.as_slice(), Format::Gtf).unwrap();
+    let path = dir.path().join("rows.kref");
+    b.finish(&path).unwrap();
+    assert!(ReferenceDb::open_auto_in(&path, 0, Some(&missing)).is_err());
+    assert!(ReferenceDb::open_auto_in(&path, 0, Some(dir.path())).is_ok());
+    for op in ["validate", "normalize"] {
+        let result = Command::new(env!("CARGO_BIN_EXE_kira-reference"))
+            .env("TMPDIR", &missing)
+            .env("TMP", &missing)
+            .env("TEMP", &missing)
+            .arg(op)
+            .arg(&gtf)
+            .arg("--tmp-dir")
+            .arg(dir.path())
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+}

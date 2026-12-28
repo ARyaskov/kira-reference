@@ -40,16 +40,14 @@ fn run_validation(
         }
         return Ok(());
     }
-    let directory = tempfile::tempdir()?;
-    let reference = directory.path().join("validation.kref");
-    let (annotation, _) = annotation_input(&command.input.annotation, command.input.input_format)?;
-    let mut builder = ReferenceBuilder::new(BuildOptions {
+    let (directory, mut builder) = stage_annotation(
+        &command.input,
         memory_limit,
-        ..BuildOptions::default()
-    })?;
-    set_contig_genetic_codes(&mut builder, &command.contig_genetic_code)?;
-    builder.set_gtf_locus_policy(command.locus_policy)?;
-    builder.add_annotation(annotation, format)?;
+        command.tmp_dir.as_deref(),
+        command.locus_policy,
+        &command.contig_genetic_code,
+    )?;
+    let reference = directory.path().join("validation.kref");
     if let Some(fasta) = &command.fasta {
         builder.add_fasta(input::open(fasta)?.0)?;
     }

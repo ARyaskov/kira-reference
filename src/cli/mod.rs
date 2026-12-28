@@ -78,6 +78,25 @@ fn add_annotation_file(
     builder.add_annotation(input::open(path)?.0, format)
 }
 
+fn stage_annotation(
+    input: &AnnotationInput,
+    memory_limit: usize,
+    temp_dir: Option<&Path>,
+    policy: kira_reference::GtfLocusPolicy,
+    codes: &[String],
+) -> Result<(tempfile::TempDir, ReferenceBuilder), Error> {
+    let directory = temp_dir.map_or_else(tempfile::tempdir, tempfile::tempdir_in)?;
+    let mut builder = ReferenceBuilder::new(BuildOptions {
+        memory_limit,
+        temp_dir: Some(directory.path().to_owned()),
+        ..BuildOptions::default()
+    })?;
+    set_contig_genetic_codes(&mut builder, codes)?;
+    builder.set_gtf_locus_policy(policy)?;
+    add_annotation_file(&mut builder, &input.annotation, input.input_format)?;
+    Ok((directory, builder))
+}
+
 fn parse_region(region: &str) -> Result<(&str, Interval), Error> {
     let (contig, span) = region
         .rsplit_once(':')
@@ -257,7 +276,11 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             level,
             tmp_dir,
         } => {
-            let db = open(&database)?;
+            let db = if cli.mmap_immutable {
+                open(&database)?
+            } else {
+                ReferenceDb::open_auto_in(database.path(), cli.memory_limit, tmp_dir.as_deref())?
+            };
             use kira_reference::VerificationLevel;
             db.verify_with_budget(
                 match level {
