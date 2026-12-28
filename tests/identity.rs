@@ -44,6 +44,7 @@ fn revisions_and_transformations_are_independent_of_execution_settings() {
         serde_json::json!({
             "input_rows":2,"inferred_genes":2,"inferred_transcripts":2,
             "split_gene_labels":1,"split_loci":2,"prefixed_transcripts":1,
+            "split_transcript_labels":0,"split_transcript_instances":0,
             "namespaced_values":0,"unclassified_rows":1
         })
     );

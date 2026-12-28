@@ -1,6 +1,7 @@
 use crate::build_graph::{Graph, GraphBuilder};
 use crate::db::Category;
 use crate::identity::{SequenceDigest, Source};
+use crate::loci::{GtfLocusPolicy, Loci, ResolvedGtf};
 use crate::staging::{Sorter, Table};
 use crate::{
     Error, Hardware, Interval,
@@ -105,6 +106,8 @@ struct Transformations {
     inferred_transcripts: usize,
     split_gene_labels: usize,
     split_loci: usize,
+    split_transcript_labels: usize,
+    split_transcript_instances: usize,
     prefixed_transcripts: usize,
     namespaced_values: usize,
     unclassified_rows: usize,
@@ -136,6 +139,9 @@ pub struct ReferenceBuilder {
     failed: bool,
     threads: usize,
     scope: IdScope,
+    locus_policy: GtfLocusPolicy,
+    shared_gtf: Option<File>,
+    strict_gtf_labels: BTreeSet<[u64; 2]>,
     source: usize,
     sources: Vec<Value>,
     sequences: Vec<Value>,
@@ -144,6 +150,34 @@ pub struct ReferenceBuilder {
     previous_ids: BTreeSet<[u64; 2]>,
     transformations: Transformations,
     contig_genetic_codes: BTreeMap<String, u8>,
+}
+
+fn rewrite_gtf_relationships(row: &mut Feature, ids: &ResolvedGtf) {
+    let gene = ids.gene.as_ref().map(|id| &id.0);
+    let transcript = ids.transcript.as_ref().map(|id| &id.0);
+    let (id, parent) = if crate::is_gene(&row.kind) {
+        (gene, None)
+    } else if crate::is_transcript(&row.kind) {
+        (transcript, gene)
+    } else {
+        (None, transcript.or(gene))
+    };
+    let mut desired = [("ID", id), ("Parent", parent)];
+    for attr in &mut row.attributes {
+        if let Some((_, value)) = desired.iter_mut().find(|(key, _)| *key == attr.key)
+            && let Some(value) = value.take()
+        {
+            attr.values[0].clone_from(value);
+        }
+    }
+    for (key, value) in desired {
+        if let Some(value) = value {
+            row.attributes.push(Attribute {
+                key: key.into(),
+                values: vec![value.clone()],
+            });
+        }
+    }
 }
 
 impl ReferenceBuilder {
@@ -181,6 +215,9 @@ impl ReferenceBuilder {
             accession: None,
             release: None,
             scope: IdScope::Strict,
+            locus_policy: GtfLocusPolicy::default(),
+            shared_gtf: None,
+            strict_gtf_labels: BTreeSet::new(),
             previous_ids: BTreeSet::new(),
             transformations: Transformations::default(),
             contig_genetic_codes: BTreeMap::new(),
@@ -203,6 +240,7 @@ impl ReferenceBuilder {
             .saturating_add(self.inferred.len().saturating_mul(224))
             .saturating_add(self.names.len().saturating_mul(96))
             .saturating_add(self.previous_ids.len().saturating_mul(48))
+            .saturating_add(self.strict_gtf_labels.len().saturating_mul(48))
     }
 
     fn locus_budget(&self) -> usize {
@@ -246,16 +284,29 @@ impl ReferenceBuilder {
     }
 
     pub fn set_id_scope(&mut self, scope: IdScope) -> Result<(), Error> {
-        if self.source != 0 {
+        if self.source != 0 || self.shared_gtf.is_some() {
             return Err(invalid("set identifier scope before adding annotations"));
         }
         self.scope = scope;
         Ok(())
     }
 
+    /// Set how GTF source identifiers are resolved to structural loci.
+    pub fn set_gtf_locus_policy(&mut self, policy: GtfLocusPolicy) -> Result<(), Error> {
+        if self.source != 0 || self.shared_gtf.is_some() {
+            return Err(invalid(
+                "set the GTF locus policy before adding annotations",
+            ));
+        }
+        self.locus_policy = policy;
+        Ok(())
+    }
+
     pub fn add_annotation(&mut self, input: impl BufRead, format: Format) -> Result<(), Error> {
         let mut source = Source::reader(input);
-        let result = if format == Format::Gtf {
+        let result = if format == Format::Gtf && self.scope == IdScope::Shared {
+            self.stage_shared_gtf(&mut source)
+        } else if format == Format::Gtf {
             self.read_gtf(&mut source)
         } else {
             self.read_annotation(&mut source, format, None)
@@ -275,11 +326,11 @@ impl ReferenceBuilder {
         let result = (|| {
             let start = input.stream_position()?;
             let mut probe = Source::reader(&mut input);
-            let loci = crate::loci::Loci::scan(&mut probe, self.locus_budget())?;
+            let loci = Loci::scan(&mut probe, self.locus_budget(), self.locus_policy)?;
             let original = probe.into_inner().finish("Gtf");
             input.seek(SeekFrom::Start(start))?;
             let mut reader = Source::reader(input);
-            self.record_loci(&loci);
+            self.record_loci(&loci)?;
             self.read_annotation(&mut reader, Format::Gtf, Some(&loci))?;
             let identity = reader.into_inner().finish("Gtf");
             if original != identity {
@@ -292,31 +343,80 @@ impl ReferenceBuilder {
         result
     }
 
-    fn read_gtf(&mut self, mut source: impl BufRead) -> Result<(), Error> {
-        use std::io::BufReader;
-        let mut snapshot = match &self.options.temp_dir {
+    fn gtf_snapshot(&self) -> Result<File, Error> {
+        Ok(match &self.options.temp_dir {
             Some(dir) => tempfile::tempfile_in(dir)?,
             None => tempfile::tempfile()?,
-        };
+        })
+    }
+
+    fn stage_shared_gtf(&mut self, mut source: impl BufRead) -> Result<(), Error> {
+        if self.shared_gtf.is_none() {
+            self.shared_gtf = Some(self.gtf_snapshot()?);
+        }
+        let snapshot = self
+            .shared_gtf
+            .as_mut()
+            .expect("shared GTF snapshot initialized");
+        std::io::copy(&mut source, snapshot)?;
+        // A source may omit its final newline. Keep adjacent source records separate.
+        snapshot.write_all(b"\n")?;
+        Ok(())
+    }
+
+    fn read_gtf(&mut self, mut source: impl BufRead) -> Result<(), Error> {
+        let mut snapshot = self.gtf_snapshot()?;
         std::io::copy(&mut source, &mut snapshot)?;
+        self.read_gtf_snapshot(snapshot)
+    }
+
+    fn read_gtf_snapshot(&mut self, mut snapshot: File) -> Result<(), Error> {
+        use std::io::BufReader;
         snapshot.rewind()?;
-        let loci = crate::loci::Loci::scan(BufReader::new(&mut snapshot), self.locus_budget())?;
-        self.record_loci(&loci);
+        let loci = Loci::scan(
+            BufReader::new(&mut snapshot),
+            self.locus_budget(),
+            self.locus_policy,
+        )?;
+        self.record_loci(&loci)?;
         snapshot.rewind()?;
         self.read_annotation(BufReader::new(snapshot), Format::Gtf, Some(&loci))
     }
 
-    fn record_loci(&mut self, loci: &crate::loci::Loci) {
+    fn record_loci(&mut self, loci: &Loci) -> Result<(), Error> {
+        if self.scope == IdScope::Strict {
+            for label in loci.labels() {
+                if self
+                    .pool
+                    .offsets
+                    .get(label)
+                    .is_some_and(|id| self.strict_gtf_labels.contains(id))
+                {
+                    return Err(invalid(format!(
+                        "GTF source identifier {label} spans independent sources; select shared or namespaced scope"
+                    )));
+                }
+            }
+            for label in loci.labels() {
+                let id = self.pool.intern(label);
+                self.strict_gtf_labels.insert(id);
+            }
+            self.charge(0)?;
+        }
         let (labels, loci_count) = loci.split_counts();
         self.transformations.split_gene_labels += labels;
         self.transformations.split_loci += loci_count;
+        let (labels, count) = loci.transcript_split_counts();
+        self.transformations.split_transcript_labels += labels;
+        self.transformations.split_transcript_instances += count;
+        Ok(())
     }
 
     fn read_annotation(
         &mut self,
         input: impl BufRead,
         format: Format,
-        loci: Option<&crate::loci::Loci>,
+        loci: Option<&Loci>,
     ) -> Result<(), Error> {
         self.source += 1;
         if self.scope == IdScope::Strict && self.source > 1 {
@@ -335,32 +435,13 @@ impl ReferenceBuilder {
                     if crate::classify(&feature.kind) == crate::FeatureClass::Other {
                         self.transformations.unclassified_rows += 1;
                     }
-                    let mut gene = match loci {
-                        Some(index) => index.resolve(&feature)?,
-                        None => None,
-                    };
-                    if let Some(id) = &mut gene {
-                        let key = if crate::is_gene(&feature.kind) {
-                            "ID"
-                        } else {
-                            "Parent"
-                        };
-                        if (crate::is_gene(&feature.kind)
-                            || crate::is_transcript(&feature.kind)
-                            || feature.values("transcript_id").next().is_none())
-                            && let Some(attr) = feature.attributes.iter_mut().find(|a| a.key == key)
+                    let mut resolved = loci.map(|index| index.resolve(&feature)).transpose()?;
+                    if let Some(ids) = &mut resolved {
+                        rewrite_gtf_relationships(&mut feature, ids);
+                        if let Some(gene) = &mut ids.gene
+                            && self.scope == IdScope::Namespaced
                         {
-                            attr.values[0].clone_from(id);
-                        }
-                        if self.scope == IdScope::Namespaced {
-                            *id = format!("{}:{id}", self.source);
-                        } else if self
-                            .pool
-                            .offsets
-                            .get(id)
-                            .is_some_and(|k| self.previous_ids.contains(k))
-                        {
-                            return Err(invalid(format!("gene {id} spans independent sources")));
+                            gene.0 = format!("{}:{}", self.source, gene.0);
                         }
                     }
                     for attr in &mut feature.attributes {
@@ -384,7 +465,9 @@ impl ReferenceBuilder {
                         }
                     }
                     if format == Format::Gtf {
-                        self.record_gtf_inference(&feature, gene.as_deref())?;
+                        let ids = resolved.as_ref().expect("GTF locus plan");
+                        let gene = ids.gene.as_ref().map(|gene| gene.0.as_str());
+                        self.record_gtf_inference(&feature, gene, ids.source_gene.as_deref())?;
                     }
                     self.push_feature(&feature)?;
                 }
@@ -438,8 +521,12 @@ impl ReferenceBuilder {
         Ok(())
     }
 
-    fn record_gtf_inference(&mut self, feature: &Feature, gene: Option<&str>) -> Result<(), Error> {
-        let source_gene = feature.values("gene_id").next();
+    fn record_gtf_inference(
+        &mut self,
+        feature: &Feature,
+        gene: Option<&str>,
+        source_gene: Option<&str>,
+    ) -> Result<(), Error> {
         let raw = feature.values("transcript_id").next();
         let transcript = match feature.kind.as_str() {
             kind if crate::is_gene(kind) => None,
@@ -758,6 +845,11 @@ impl ReferenceBuilder {
 
     /// Publish a new reference atomically. An existing destination is preserved.
     pub fn finish(mut self, destination: impl AsRef<Path>) -> Result<(), Error> {
+        if !self.failed
+            && let Some(snapshot) = self.shared_gtf.take()
+        {
+            self.read_gtf_snapshot(snapshot)?;
+        }
         if self.failed || self.flags == 0 {
             return Err(invalid(
                 "build requires successful annotation or FASTA input",
@@ -781,12 +873,13 @@ impl ReferenceBuilder {
             "sources": self.sources,
             "sequences": self.sequences,
             "id_scope": format!("{:?}",self.scope),
+            "gtf_locus_policy": self.locus_policy.name(),
             "sequence_policy": "case-preserved",
             "builder": env!("CARGO_PKG_VERSION"),
             "algorithms": {
                 "classification": crate::CLASSIFICATION_VERSION,
                 "normalization": "gtf-source-identifiers-2",
-                "locus_grouping": "strand-transcript-span-components-1",
+                "locus_grouping": "gtf-declared-transcript-components-2",
                 "coding": "independent-cds-partial-boundaries-2",
                 "coordinates": "zero-based-half-open",
                 "aliases": "explicit-only"

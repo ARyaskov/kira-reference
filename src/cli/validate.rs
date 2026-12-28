@@ -30,6 +30,9 @@ fn run_validation(
                 "contig genetic code policy requires a model validation profile",
             ));
         }
+        if command.locus_policy != kira_reference::GtfLocusPolicy::Components {
+            return Err(error("a GTF locus policy requires model validation"));
+        }
         let (input, _) = annotation_input(&command.input.annotation, command.input.input_format)?;
         validation::validate_syntax(input, format, alphabet, report)?;
         if let Some(fasta) = &command.fasta {
@@ -45,6 +48,7 @@ fn run_validation(
         ..BuildOptions::default()
     })?;
     set_contig_genetic_codes(&mut builder, &command.contig_genetic_code)?;
+    builder.set_gtf_locus_policy(command.locus_policy)?;
     builder.add_annotation(annotation, format)?;
     if let Some(fasta) = &command.fasta {
         builder.add_fasta(input::open(fasta)?.0)?;

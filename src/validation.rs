@@ -334,6 +334,11 @@ pub fn validate_reference(
                 if relevant
                     && (!contains(parent, row) || (exon_or_cds && parent.strand != row.strand))
                 {
+                    // One structural gene may have multiple physical parts.
+                    // A second unrelated parent must still be checked independently.
+                    if transcript && another_gene_part_contains(db, parent, row)? {
+                        continue;
+                    }
                     report.feature(
                         "parent_locus",
                         format!(
@@ -351,6 +356,23 @@ pub fn validate_reference(
         }
     }
     Ok(())
+}
+
+fn another_gene_part_contains(
+    db: &ReferenceDb,
+    gene: FeatureRef<'_>,
+    row: FeatureRef<'_>,
+) -> Result<bool, Error> {
+    let Some(name) = gene.values("ID").next().transpose()? else {
+        return Ok(false);
+    };
+    for id in db.lookup(crate::Lookup::Id(name))? {
+        let part = db.feature(id?)?;
+        if crate::is_gene(part.kind) && contains(part, row) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn validate_transcript(

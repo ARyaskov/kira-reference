@@ -1,122 +1,383 @@
-//! Resolve GTF gene labels before emitting immutable structural postings.
+//! Plan structural identifiers before emitting immutable GTF postings.
 use crate::{
     Error, Interval,
     annotation::{Entry, Feature, Format, Reader},
     invalid,
 };
-use std::{collections::HashMap, io::BufRead};
+use std::{
+    borrow::Borrow,
+    collections::{BTreeMap, BTreeSet},
+    io::BufRead,
+};
+
+/// Policy for repeated source gene labels within an annotation scope.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, clap::ValueEnum)]
+pub enum GtfLocusPolicy {
+    /// Construct connected components from overlapping transcript and gene spans.
+    #[default]
+    Components,
+    /// Combine all spans with the same label, contig and strand.
+    ContigStrand,
+    /// Reject any source gene or transcript identifier that requires splitting.
+    Strict,
+}
+
+impl GtfLocusPolicy {
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Components => "components",
+            Self::ContigStrand => "contig-strand",
+            Self::Strict => "strict",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct SourceGeneId(String);
+
+impl Borrow<str> for SourceGeneId {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
 
 #[derive(Default)]
-pub(crate) struct Loci(HashMap<String, Vec<Locus>>);
+pub(crate) struct Loci {
+    genes: BTreeMap<SourceGeneId, Vec<Locus>>,
+    transcripts: BTreeMap<String, Vec<TranscriptSite>>,
+    labels: BTreeSet<String>,
+    split_transcript_labels: usize,
+    split_transcript_instances: usize,
+}
+
+#[derive(Debug)]
+pub(crate) struct LocusId(pub(crate) String);
+
+#[derive(Debug)]
+pub(crate) struct TranscriptId(pub(crate) String);
+
+struct TranscriptSite {
+    contig: String,
+    strand: char,
+    span: Interval,
+    gene: Option<SourceGeneId>,
+    id: TranscriptId,
+}
 
 struct Locus {
     contig: String,
     strand: char,
     span: Interval,
-    id: String,
+    id: LocusId,
+}
+
+#[derive(Default)]
+struct Evidence {
+    gene: Option<SourceGeneId>,
+    missing_gene: bool,
+    extent: Option<Interval>,
+    declarations: Vec<Interval>,
+}
+
+struct TranscriptContext {
+    contig: String,
+    strand: char,
+    gene: Option<SourceGeneId>,
+    missing_gene: bool,
+    spans: Vec<Interval>,
+}
+
+pub(crate) struct ResolvedGtf {
+    pub(crate) source_gene: Option<String>,
+    pub(crate) gene: Option<LocusId>,
+    pub(crate) transcript: Option<TranscriptId>,
+}
+
+fn union(a: Interval, b: Interval) -> Result<Interval, Error> {
+    Interval::new(a.start().min(b.start()), a.end().max(b.end()))
+}
+
+fn reserve_id(used: &mut BTreeSet<String>, mut candidate: String) -> String {
+    while !used.insert(candidate.clone()) {
+        candidate.push('#');
+    }
+    candidate
 }
 
 impl Loci {
-    pub fn scan(input: impl BufRead, budget: usize) -> Result<Self, Error> {
+    pub fn scan(input: impl BufRead, budget: usize, policy: GtfLocusPolicy) -> Result<Self, Error> {
         let mut reader = Reader::new(input, Format::Gtf)?;
-        // Union all parts of the same transcript first, including introns.
-        let mut spans = HashMap::new();
+        let mut plans = Self::default();
+        let mut evidence = BTreeMap::<(String, String, char), Evidence>::new();
+        let mut gene_spans = BTreeSet::new();
         let mut cost = 0usize;
         while let Some(entry) = reader.next_entry()? {
             let Entry::Feature(row) = entry else { continue };
-            let Some(gene) = row.values("gene_id").next() else {
-                continue;
+            let gene = row.values("gene_id").next().map(|v| SourceGeneId(v.into()));
+            if let Some(gene) = &gene
+                && plans.labels.insert(gene.0.clone())
+            {
+                cost = cost.saturating_add(96 + gene.0.len());
+            }
+            let transcript = match row.kind.as_str() {
+                kind if crate::is_gene(kind) => None,
+                _ => row.values("transcript_id").next(),
             };
-            // Distinct gene-only rows must not silently bridge distant loci.
-            let tx = row.values("transcript_id").next();
-            let key = (
-                gene.to_owned(),
-                row.contig.clone(),
-                row.strand.symbol(),
-                tx.map(str::to_owned),
-                tx.is_none()
-                    .then_some((row.interval.start(), row.interval.end())),
-            );
-            let interval: &mut Interval = spans.entry(key).or_insert_with(|| {
-                cost = cost
-                    .saturating_add(256 + gene.len() + row.contig.len() + tx.map_or(0, str::len));
-                row.interval
-            });
+            let strand = row.strand.symbol();
+            if let Some(tx) = transcript {
+                if plans.labels.insert(tx.into()) {
+                    cost = cost.saturating_add(96 + tx.len());
+                }
+                let key = (tx.to_owned(), row.contig.clone(), strand);
+                let entry = evidence.entry(key).or_insert_with(|| {
+                    cost = cost.saturating_add(256 + tx.len() + row.contig.len());
+                    Evidence::default()
+                });
+                if let Some(gene) = gene {
+                    match &entry.gene {
+                        Some(previous) if previous != &gene => {
+                            return Err(invalid(format!(
+                                "conflicting GTF gene assignments for {tx} on {} {strand}",
+                                row.contig
+                            )));
+                        }
+                        None => {
+                            cost = cost.saturating_add(gene.0.len());
+                            entry.gene = Some(gene);
+                        }
+                        _ => {}
+                    }
+                } else {
+                    entry.missing_gene = true;
+                }
+                entry.extent = Some(
+                    entry
+                        .extent
+                        .map_or(Ok(row.interval), |old| union(old, row.interval))?,
+                );
+                if crate::is_transcript(&row.kind) {
+                    cost = cost.saturating_add(32);
+                    entry.declarations.push(row.interval);
+                }
+            } else if let Some(gene) = gene {
+                let size = 160 + gene.0.len() + row.contig.len();
+                if gene_spans.insert((gene, row.contig, strand, row.interval)) {
+                    cost = cost.saturating_add(size);
+                }
+            }
             if cost > budget {
                 return Err(invalid("GTF locus staging exceeds the metadata budget"));
             }
-            *interval = Interval::new(
-                interval.start().min(row.interval.start()),
-                interval.end().max(row.interval.end()),
-            )?;
         }
-        let mut rows: Vec<_> = spans
-            .into_iter()
-            .map(|((gene, contig, strand, _, _), span)| (gene, contig, strand, span))
-            .collect();
-        rows.sort_unstable();
-        let mut loci = Self::default();
-        for (gene, contig, strand, span) in rows {
-            let list = loci.0.entry(gene).or_default();
-            if let Some(prev) = list.last_mut()
-                && prev.contig == contig
-                && prev.strand == strand
-                && prev.span.overlaps(span)
+
+        let mut contexts = BTreeMap::<String, Vec<TranscriptContext>>::new();
+        for ((id, contig, strand), mut entry) in evidence {
+            let spans = if entry.declarations.len() > 1 {
+                entry.declarations.sort_unstable();
+                if entry.declarations.windows(2).any(|p| p[0].overlaps(p[1])) {
+                    return Err(invalid(format!(
+                        "ambiguous overlapping GTF declarations for {id} on {contig} {strand}"
+                    )));
+                }
+                entry.declarations
+            } else {
+                // With a unique declaration, keep the observed envelope. The
+                // biological validator independently checks contained children.
+                entry.extent.into_iter().collect()
+            };
+            if let Some(gene) = &entry.gene {
+                for &span in &spans {
+                    gene_spans.insert((gene.clone(), contig.clone(), strand, span));
+                }
+            }
+            contexts.entry(id).or_default().push(TranscriptContext {
+                contig,
+                strand,
+                gene: entry.gene,
+                missing_gene: entry.missing_gene,
+                spans,
+            });
+        }
+
+        for (gene, contig, strand, span) in gene_spans {
+            let list = plans.genes.entry(gene).or_default();
+            if let Some(previous) = list.last_mut()
+                && previous.contig == contig
+                && previous.strand == strand
+                && (policy == GtfLocusPolicy::ContigStrand || previous.span.overlaps(span))
             {
-                prev.span = Interval::new(prev.span.start(), prev.span.end().max(span.end()))?;
+                previous.span = union(previous.span, span)?;
             } else {
                 list.push(Locus {
                     contig,
                     strand,
                     span,
-                    id: String::new(),
+                    id: LocusId(String::new()),
                 });
             }
         }
-        loci.0.retain(|_, list| list.len() > 1);
-        for (gene, list) in &mut loci.0 {
-            for loc in list {
-                loc.id = format!(
-                    "locus:{}:{gene}:{}:{}:{}:{}-{}",
-                    gene.len(),
-                    loc.contig.len(),
-                    loc.contig,
-                    loc.strand,
-                    loc.span.start(),
-                    loc.span.end()
-                );
+
+        let mut used = plans.labels.clone();
+        for (gene, sites) in &mut plans.genes {
+            if sites.len() <= 1 {
+                continue;
+            }
+            if policy == GtfLocusPolicy::Strict {
+                return Err(invalid(format!(
+                    "GTF gene {} occupies multiple loci",
+                    gene.0
+                )));
+            }
+            for site in sites {
+                site.id = LocusId(reserve_id(
+                    &mut used,
+                    format!(
+                        "locus:{}:{}:{}:{}:{}:{}-{}",
+                        gene.0.len(),
+                        gene.0,
+                        site.contig.len(),
+                        site.contig,
+                        site.strand,
+                        site.span.start(),
+                        site.span.end(),
+                    ),
+                ));
             }
         }
-        Ok(loci)
+        for (tx, regions) in contexts {
+            let count = regions
+                .iter()
+                .map(|region| region.spans.len())
+                .sum::<usize>();
+            if count > 1 {
+                if policy == GtfLocusPolicy::Strict {
+                    return Err(invalid(format!(
+                        "GTF transcript {tx} occupies multiple loci"
+                    )));
+                }
+                plans.split_transcript_labels += 1;
+                plans.split_transcript_instances += count;
+            }
+            let gene_id_collision = plans.genes.contains_key(tx.as_str());
+            if count == 1 && !gene_id_collision && regions.iter().all(|region| !region.missing_gene)
+            {
+                continue;
+            }
+            let mut sites = Vec::new();
+            for region in regions {
+                for span in region.spans {
+                    let id = if count > 1 {
+                        reserve_id(
+                            &mut used,
+                            format!(
+                                "transcript-locus:{}:{tx}:{}:{}:{}:{}-{}",
+                                tx.len(),
+                                region.contig.len(),
+                                region.contig,
+                                region.strand,
+                                span.start(),
+                                span.end(),
+                            ),
+                        )
+                    } else if gene_id_collision {
+                        reserve_id(&mut used, format!("transcript:{tx}"))
+                    } else {
+                        tx.clone()
+                    };
+                    sites.push(TranscriptSite {
+                        contig: region.contig.clone(),
+                        strand: region.strand,
+                        span,
+                        gene: region.gene.clone(),
+                        id: TranscriptId(id),
+                    });
+                }
+            }
+            plans.transcripts.insert(tx, sites);
+        }
+        plans.genes.retain(|_, sites| sites.len() > 1);
+        Ok(plans)
     }
 
     pub fn split_counts(&self) -> (usize, usize) {
-        (self.0.len(), self.0.values().map(Vec::len).sum())
+        (self.genes.len(), self.genes.values().map(Vec::len).sum())
     }
 
-    pub fn resolve(&self, row: &Feature) -> Result<Option<String>, Error> {
-        let Some(gene) = row.values("gene_id").next() else {
-            return Ok(None);
-        };
-        let Some(list) = self.0.get(gene) else {
-            return Ok(Some(gene.into()));
+    pub fn transcript_split_counts(&self) -> (usize, usize) {
+        (
+            self.split_transcript_labels,
+            self.split_transcript_instances,
+        )
+    }
+
+    pub fn labels(&self) -> impl Iterator<Item = &str> {
+        self.labels.iter().map(String::as_str)
+    }
+
+    pub fn resolve(&self, row: &Feature) -> Result<ResolvedGtf, Error> {
+        let mut gene = row.values("gene_id").next();
+        let mut transcript = None;
+        if !crate::is_gene(&row.kind)
+            && let Some(tx) = row.values("transcript_id").next()
+        {
+            if let Some(sites) = self.transcripts.get(tx) {
+                let mut candidates = sites.iter().filter(|site| {
+                    site.contig == row.contig
+                        && site.strand == row.strand.symbol()
+                        && site.span.start() <= row.interval.start()
+                        && row.interval.end() <= site.span.end()
+                });
+                let site = candidates.next().ok_or_else(|| {
+                    invalid(format!(
+                        "cannot assign GTF transcript {tx} on {}:{}-{} to a unique declaration",
+                        row.contig,
+                        row.interval.start() + 1,
+                        row.interval.end()
+                    ))
+                })?;
+                if candidates.next().is_some() {
+                    return Err(invalid(format!(
+                        "ambiguous GTF transcript assignment for {tx}"
+                    )));
+                }
+                gene = gene.or(site.gene.as_ref().map(|id| id.0.as_str()));
+                transcript = Some(TranscriptId(site.id.0.clone()));
+            } else {
+                transcript = Some(TranscriptId(tx.into()));
+            }
+        }
+        let locus = gene.map(|gene| self.resolve_gene(row, gene)).transpose()?;
+        Ok(ResolvedGtf {
+            source_gene: gene.map(str::to_owned),
+            gene: locus,
+            transcript,
+        })
+    }
+
+    fn resolve_gene(&self, row: &Feature, gene: &str) -> Result<LocusId, Error> {
+        let Some(list) = self.genes.get(gene) else {
+            return Ok(LocusId(gene.into()));
         };
         let key = (
             row.contig.as_str(),
             row.strand.symbol(),
             row.interval.start(),
         );
-        let i =
+        let index =
             list.partition_point(|loc| (loc.contig.as_str(), loc.strand, loc.span.start()) <= key);
-        let loc = i
+        let locus = index
             .checked_sub(1)
-            .and_then(|idx| list.get(idx))
+            .and_then(|index| list.get(index))
             .filter(|loc| {
                 loc.contig == row.contig
                     && loc.strand == row.strand.symbol()
                     && loc.span.end() >= row.interval.end()
             })
-            .ok_or_else(|| invalid("GTF locus was not found in the input snapshot"))?;
-        Ok(Some(loc.id.clone()))
+            .ok_or_else(|| {
+                invalid(format!(
+                    "GTF locus for {gene} was not found in the input snapshot"
+                ))
+            })?;
+        Ok(LocusId(locus.id.0.clone()))
     }
 }

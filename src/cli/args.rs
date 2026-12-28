@@ -204,6 +204,9 @@ pub(super) struct Build {
     /// Set an NCBI translation table for an exact CONTIG=ID. May be repeated.
     #[arg(long, value_name = "CONTIG=ID")]
     pub(super) contig_genetic_code: Vec<String>,
+    /// Group repeated GTF gene labels and transcript declarations into loci.
+    #[arg(long, value_enum, default_value = "components")]
+    pub(super) locus_policy: kira_reference::GtfLocusPolicy,
     #[arg(long)]
     pub(super) annotation: Vec<PathBuf>,
     #[arg(long)]
@@ -229,6 +232,9 @@ pub(super) struct Build {
 
 #[derive(Args)]
 pub(super) struct Create {
+    /// Group repeated GTF gene labels and transcript declarations into loci.
+    #[arg(long, value_enum, default_value = "components")]
+    pub(super) locus_policy: kira_reference::GtfLocusPolicy,
     #[command(flatten)]
     pub(super) input: AnnotationInput,
     #[arg(long, visible_alias = "out")]
@@ -240,6 +246,9 @@ pub(super) struct Validate {
     /// Set an NCBI translation table for an exact CONTIG=ID. May be repeated.
     #[arg(long, value_name = "CONTIG=ID")]
     pub(super) contig_genetic_code: Vec<String>,
+    /// Group repeated GTF gene labels and transcript declarations into loci.
+    #[arg(long, value_enum, default_value = "components")]
+    pub(super) locus_policy: kira_reference::GtfLocusPolicy,
     #[command(flatten)]
     pub(super) input: AnnotationInput,
     #[arg(long, value_enum, default_value = "structural")]
@@ -304,6 +313,9 @@ impl From<AlphabetArg> for SequenceAlphabet {
 
 #[derive(Args)]
 pub(super) struct Normalize {
+    /// Group repeated GTF gene labels and transcript declarations into loci.
+    #[arg(long, value_enum, default_value = "components")]
+    pub(super) locus_policy: kira_reference::GtfLocusPolicy,
     #[command(flatten)]
     pub(super) input: AnnotationInput,
     /// Convert records independently without inferring missing GTF parents.

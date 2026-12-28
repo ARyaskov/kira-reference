@@ -38,3 +38,152 @@ fn source_names_are_isolated() {
         );
     }
 }
+
+#[test]
+fn shared_gtf_resolves_shards_together_and_keeps_one_hash_per_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("shared");
+    let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    builder.set_id_scope(IdScope::Shared).unwrap();
+    for source in [
+        "X\ts\ttranscript\t1\t40\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\nX\ts\texon\t1\t3\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";",
+        "Y\ts\ttranscript\t1\t40\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\nY\ts\texon\t9\t12\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";",
+        "X\ts\texon\t25\t32\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";",
+    ] {
+        builder
+            .add_seekable_gtf(std::io::Cursor::new(source))
+            .unwrap();
+    }
+    builder.finish(&path).unwrap();
+    let db = ReferenceDb::open(path).unwrap();
+    let sources = db.identity().unwrap()["sources"]
+        .as_array()
+        .unwrap()
+        .to_owned();
+    assert_eq!(sources.len(), 3);
+    assert!(sources.iter().all(|row| row["format"] == "Gtf"));
+    assert_ne!(sources[0]["sha256"], sources[1]["sha256"]);
+    assert_ne!(sources[1]["sha256"], sources[2]["sha256"]);
+    let transcripts = db.classified(kira_reference::is_transcript).unwrap();
+    assert_eq!(transcripts.len(), 2);
+    let mut expected = [("X", 2), ("Y", 1)].into_iter();
+    for id in transcripts {
+        let row = db.feature(id).unwrap();
+        let (contig, children) = expected.next().unwrap();
+        assert_eq!(row.contig, contig);
+        assert_eq!(row.values("transcript_id").next().unwrap().unwrap(), "t");
+        assert!(
+            row.values("ID")
+                .next()
+                .unwrap()
+                .unwrap()
+                .starts_with("transcript-locus:")
+        );
+        assert_eq!(db.children(id).unwrap().count(), children);
+        let gene = db
+            .feature(db.parents(id).unwrap().next().unwrap().unwrap())
+            .unwrap();
+        assert_eq!(gene.contig, contig);
+        assert_eq!(gene.values("gene_id").next().unwrap().unwrap(), "g");
+    }
+    let source_pairs: Vec<_> = db.source_gene_map().unwrap().pairs.into_iter().collect();
+    assert_eq!(source_pairs, [("t", "g")]);
+    assert_eq!(db.gene_map("ID", "ID").unwrap().pairs.len(), 2);
+}
+
+#[test]
+fn explicit_disjoint_transcripts_are_split_but_ambiguous_children_are_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let declarations = concat!(
+        "X\ts\ttranscript\t1\t10\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n",
+        "X\ts\ttranscript\t21\t30\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n",
+        "X\ts\texon\t1\t5\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n",
+        "X\ts\texon\t21\t25\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n",
+    );
+    let run = |command: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_kira-reference"))
+            .current_dir(dir.path())
+            .args(command)
+            .output()
+            .unwrap()
+    };
+    std::fs::write(dir.path().join("source.gtf"), declarations).unwrap();
+    for (policy, expected_genes) in [("components", 2), ("contig-strand", 1)] {
+        let output = run(&[
+            "create",
+            "source.gtf",
+            "--out",
+            policy,
+            "--locus-policy",
+            policy,
+        ]);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let db = ReferenceDb::open(dir.path().join(policy)).unwrap();
+        assert_eq!(db.identity().unwrap()["gtf_locus_policy"], policy);
+        assert_eq!(
+            db.classified(kira_reference::is_gene).unwrap().len(),
+            expected_genes
+        );
+        assert_eq!(
+            db.classified(kira_reference::is_transcript).unwrap().len(),
+            2
+        );
+    }
+    let strict = run(&[
+        "create",
+        "source.gtf",
+        "--out",
+        "strict",
+        "--locus-policy",
+        "strict",
+    ]);
+    assert!(!strict.status.success());
+    assert!(String::from_utf8_lossy(&strict.stderr).contains("occupies multiple loci"));
+    for (row, diagnostic) in [
+        (
+            "X\ts\texon\t9\t22\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n",
+            "unique declaration",
+        ),
+        (
+            "X\ts\ttranscript\t3\t9\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n",
+            "ambiguous overlapping",
+        ),
+    ] {
+        std::fs::write(
+            dir.path().join("ambiguous.gtf"),
+            format!("{declarations}{row}"),
+        )
+        .unwrap();
+        let error = run(&["create", "ambiguous.gtf", "--out", "ambiguous"]);
+        assert!(!error.status.success());
+        assert!(String::from_utf8_lossy(&error.stderr).contains(diagnostic));
+        assert!(!dir.path().join("ambiguous").exists());
+    }
+}
+
+#[test]
+fn multipart_gene_requires_one_covering_part_per_parent() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("multi.gtf");
+    for (start, valid) in [(2, true), (12, false)] {
+        let input = format!(
+            "X\ts\tgene\t1\t10\t.\t+\t.\tgene_id \"g\";\nX\ts\tgene\t21\t30\t.\t+\t.\tgene_id \"g\";\nX\ts\ttranscript\t{start}\t{}\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n",
+            start + 3
+        );
+        std::fs::write(&path, input).unwrap();
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_kira-reference"))
+            .arg("validate")
+            .arg(&path)
+            .args(["--profile", "biological", "--locus-policy", "contig-strand"])
+            .output()
+            .unwrap();
+        assert_eq!(result.status.success(), valid, "{result:?}");
+        if !valid {
+            assert!(String::from_utf8_lossy(&result.stderr).contains("parent_locus"));
+        }
+    }
+}

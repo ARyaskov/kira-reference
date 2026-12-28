@@ -123,6 +123,7 @@ mod storage;
 
 pub use builder::{BuildOptions, IdScope, ReferenceBuilder};
 pub use db::{FeatureId, FeatureRef, Lookup, ReferenceDb, ReferenceHeader, ReferenceScope};
+pub use loci::GtfLocusPolicy;
 
 mod model;
 pub mod projection;

@@ -94,6 +94,11 @@ pub(super) fn normalize(
     output: &mut dyn Write,
 ) -> Result<(), Error> {
     let (input, format) = annotation_input(&command.input.annotation, command.input.input_format)?;
+    if command.streaming && command.locus_policy != kira_reference::GtfLocusPolicy::Components {
+        return Err(error(
+            "a GTF locus policy requires graph-aware normalization",
+        ));
+    }
     if !command.streaming && format == Format::Gtf {
         let directory = tempfile::tempdir()?;
         let reference = directory.path().join("normalization.kref");
@@ -101,6 +106,7 @@ pub(super) fn normalize(
             memory_limit,
             ..BuildOptions::default()
         })?;
+        builder.set_gtf_locus_policy(command.locus_policy)?;
         builder.add_annotation(input, format)?;
         builder.finish(&reference)?;
         // SAFETY: the temporary database remains private and unmodified while mapped.
