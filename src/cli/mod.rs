@@ -146,13 +146,18 @@ fn plan_query<'a>(
 fn run_query(output: &mut dyn Write, db: &ReferenceDb, query: Query) -> Result<(), Error> {
     let plan = plan_query(db, &query)?;
     if query.explain {
-        eprintln!(
-            "seed: {} postings: {:?}",
-            plan.seed(),
-            plan.posting_sizes().collect::<Vec<_>>()
-        );
+        explain_cost(&plan);
     }
     emit_view(output, db, plan.execute()?, &query.view)
+}
+
+fn explain_cost(plan: &kira_reference::QueryPlan<'_>) {
+    eprintln!(
+        "seed: {} postings: {:?} coordinate candidate upper bound: {:?}",
+        plan.seed(),
+        plan.posting_sizes().collect::<Vec<_>>(),
+        plan.coordinate_candidate_upper_bound()
+    );
 }
 
 fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
@@ -346,7 +351,9 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         Command::Query(query) => run_query(output, &open(&query.view.database)?, query)?,
         Command::Explain(query) => {
             let db = open(&query.view.database)?;
-            writeln!(output, "{}", plan_query(&db, &query)?.seed())?;
+            let plan = plan_query(&db, &query)?;
+            writeln!(output, "{}", plan.seed())?;
+            explain_cost(&plan);
         }
         Command::ExportSaf {
             database,

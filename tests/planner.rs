@@ -39,3 +39,68 @@ fn selectivity_and_intersection_are_independent_of_argument_order() {
         0
     );
 }
+
+#[test]
+fn region_can_seed_from_a_rare_posting_without_changing_order() {
+    use kira_reference::Interval;
+    use std::{fmt::Write, process::Command};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("models.kref");
+    let mut annotation = String::from(
+        "x\ts\texon\t50\t51\t.\t+\t.\tID=late;Name=rare\nx\ts\texon\t2\t3\t.\t+\t.\tID=early;Name=rare\ny\ts\texon\t1\t8\t.\t+\t.\tID=other;Name=rare\n",
+    );
+    for position in 1..=128 {
+        writeln!(annotation, "x\ts\texon\t{position}\t{position}\t.\t+\t.\t.").unwrap();
+    }
+    let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    builder
+        .add_annotation(annotation.as_bytes(), Format::Gff3)
+        .unwrap();
+    builder.finish(&path).unwrap();
+    let db = ReferenceDb::open(&path).unwrap();
+    let wide = Interval::new(0, 128).unwrap();
+    let rare = Lookup::Attribute {
+        key: "Name",
+        value: "rare",
+    };
+    let broad = db.plan([Lookup::Type("exon")], Some(("x", wide))).unwrap();
+    assert_eq!(broad.seed(), "coordinate index");
+    let plan = db
+        .plan([rare, Lookup::Type("exon")], Some(("x", wide)))
+        .unwrap();
+    assert_eq!(plan.coordinate_candidate_upper_bound(), Some(130));
+    assert_eq!(plan.seed(), "attribute posting index");
+    assert_eq!(
+        plan.execute()
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap(),
+        [FeatureId(1), FeatureId(0)]
+    );
+    let empty = db.plan([Lookup::Id("missing")], Some(("x", wide))).unwrap();
+    assert_eq!(empty.seed(), "empty result");
+    assert_eq!(empty.coordinate_candidate_upper_bound(), None);
+    assert_eq!(empty.execute().unwrap().count(), 0);
+
+    let result = Command::new(env!("CARGO_BIN_EXE_kira-reference"))
+        .arg("query")
+        .arg(&path)
+        .args([
+            "--region",
+            "x:1-128",
+            "--attribute",
+            "Name=rare",
+            "--explain",
+        ])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{:?}", result.stderr);
+    assert_eq!(
+        result.stdout,
+        b"x\t1\t3\texon\t+\tearly\nx\t49\t51\texon\t+\tlate\n"
+    );
+    let explanation = String::from_utf8(result.stderr).unwrap();
+    assert!(explanation.contains("seed: attribute posting index"));
+    assert!(explanation.contains("candidate upper bound: Some(130)"));
+}

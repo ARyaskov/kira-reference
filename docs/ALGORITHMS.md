@@ -19,7 +19,11 @@
   Each repeated parent ID produces an edge to each physical segment.
 - The shared planner seeds non-regional queries with the shortest exact
   posting list and uses binary membership checks for the remaining filters.
-  Regional queries retain coordinate ordering and use the same membership checks.
+  A mandatory empty posting returns immediately. For regional queries, the
+  planner compares the smallest posting with a coordinate-candidate upper bound
+  before endpoint pruning. A posting up to 32,768 rows is used when it has less
+  than one quarter of that upper bound. Results are sorted into coordinate order
+  in that branch. `explain` reports posting sizes and any upper bound on stderr.
 - Projection sorts disjoint exons in genomic order and computes cumulative
   transcript offsets. The reverse-strand transform reverses both the interval
   orientation and the order of emitted blocks.

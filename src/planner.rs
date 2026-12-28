@@ -2,9 +2,19 @@
 use crate::{Error, FeatureId, Interval, Lookup, ReferenceDb};
 use std::ops::Range;
 
+const MAX_SORTED_SEED: usize = 32_768;
+
+enum Seed {
+    Empty,
+    Coordinates,
+    Posting,
+    Enumerate,
+}
+
 pub struct QueryPlan<'a> {
     db: &'a ReferenceDb,
-    region: Option<(&'a str, Interval)>,
+    region: Option<(&'a str, Interval, Range<usize>)>,
+    seed: Seed,
     ranges: Vec<Range<usize>>,
     label: &'static str,
 }
@@ -26,14 +36,31 @@ impl ReferenceDb {
             lists.push((range, label));
         }
         lists.sort_by_key(|(range, _)| range.len());
-        let label = if region.is_some() {
-            "coordinate index"
-        } else {
-            lists.first().map_or("physical row enumeration", |v| v.1)
+        let shortest = lists.first();
+        let empty_posting = shortest.is_some_and(|(range, _)| range.is_empty());
+        let region = match region {
+            Some((name, span)) if !empty_posting => {
+                Some((name, span, self.coordinate_candidates(name, span)?))
+            }
+            _ => None,
+        };
+        let (seed, label) = match (empty_posting, &region, shortest) {
+            (true, _, _) => (Seed::Empty, "empty result"),
+            (_, Some((_, _, range)), _) if range.is_empty() => (Seed::Empty, "empty result"),
+            (_, Some((_, _, region)), Some((posting, label)))
+                if posting.len() <= MAX_SORTED_SEED
+                    && posting.len().saturating_mul(4) < region.len() =>
+            {
+                (Seed::Posting, *label)
+            }
+            (_, Some(_), _) => (Seed::Coordinates, "coordinate index"),
+            (_, None, Some((_, label))) => (Seed::Posting, *label),
+            _ => (Seed::Enumerate, "physical row enumeration"),
         };
         Ok(QueryPlan {
             db: self,
             region,
+            seed,
             ranges: lists.into_iter().map(|v| v.0).collect(),
             label,
         })
@@ -46,17 +73,40 @@ impl<'a> QueryPlan<'a> {
     pub fn posting_sizes(&self) -> impl Iterator<Item = usize> + '_ {
         self.ranges.iter().map(Range::len)
     }
+    /// Number of coordinate rows before pruning by endpoint maxima.
+    /// Absent for nonregional queries or an empty required posting.
+    pub fn coordinate_candidate_upper_bound(&self) -> Option<usize> {
+        self.region.as_ref().map(|(_, _, rows)| rows.len())
+    }
+
     pub fn execute(self) -> Result<impl Iterator<Item = Result<FeatureId, Error>> + 'a, Error> {
         let db = self.db;
         let mut ranges = self.ranges;
-        let ids: Box<dyn Iterator<Item = Result<FeatureId, Error>> + 'a> =
-            if let Some((name, span)) = self.region {
-                Box::new(db.region(name, span)?)
-            } else if !ranges.is_empty() {
-                Box::new(ranges.remove(0).map(|idx| db.posting_id(idx)))
-            } else {
-                Box::new(db.features()?.map(Ok))
-            };
+        let ids: Box<dyn Iterator<Item = Result<FeatureId, Error>> + 'a> = match self.seed {
+            Seed::Empty => Box::new(std::iter::empty()),
+            Seed::Coordinates => {
+                let (_, span, candidates) = self.region.expect("coordinate seed has a region");
+                Box::new(db.region_candidates(candidates, span)?)
+            }
+            Seed::Enumerate => Box::new(db.features()?.map(Ok)),
+            Seed::Posting => {
+                let posting = ranges.remove(0).map(|idx| db.posting_id(idx));
+                if let Some((name, span, _)) = self.region {
+                    let mut matches = Vec::new();
+                    for id in posting {
+                        let id = id?;
+                        let row = db.feature(id)?;
+                        if row.contig == name && row.interval.overlaps(span) {
+                            matches.push((row.interval, id));
+                        }
+                    }
+                    matches.sort_unstable();
+                    Box::new(matches.into_iter().map(|(_, id)| Ok(id)))
+                } else {
+                    Box::new(posting)
+                }
+            }
+        };
         Ok(ids.filter_map(move |id| {
             id.and_then(|id| {
                 for range in &ranges {

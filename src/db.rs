@@ -583,24 +583,40 @@ impl ReferenceDb {
         row::<1>(self.section(INTERVAL_MAXIMA), index).map(|[maximum]| maximum)
     }
 
+    pub(crate) fn coordinate_candidates(
+        &self,
+        contig: &str,
+        interval: Interval,
+    ) -> Result<std::ops::Range<usize>, Error> {
+        self.require_annotation()?;
+        if interval.is_empty() {
+            return Ok(0..0);
+        }
+        let count = table_len::<5>(self.section(COORDINATES))?;
+        let start = partition(0, count, |index| Ok(self.coordinate(index)?.0 < contig))?;
+        let end = partition(start, count, |index| {
+            let (name, position, _) = self.coordinate(index)?;
+            Ok(name == contig && position.start() < interval.end())
+        })?;
+        Ok(start..end)
+    }
+
     /// Enumerate overlaps in contig, start, end, and stable row order.
     pub fn region(
         &self,
         contig: &str,
         interval: Interval,
     ) -> Result<impl Iterator<Item = Result<FeatureId, Error>> + '_, Error> {
-        self.require_annotation()?;
+        let candidates = self.coordinate_candidates(contig, interval)?;
+        self.region_candidates(candidates, interval)
+    }
+
+    pub(crate) fn region_candidates(
+        &self,
+        candidates: std::ops::Range<usize>,
+        interval: Interval,
+    ) -> Result<impl Iterator<Item = Result<FeatureId, Error>> + '_, Error> {
         let count = table_len::<5>(self.section(COORDINATES))?;
-        let candidates = if interval.is_empty() {
-            0..0
-        } else {
-            let start = partition(0, count, |index| Ok(self.coordinate(index)?.0 < contig))?;
-            let end = partition(start, count, |index| {
-                let (name, position, _) = self.coordinate(index)?;
-                Ok(name == contig && position.start() < interval.end())
-            })?;
-            start..end
-        };
         let mut cursor = interval_index::Cursor::new(count, candidates, false);
         let mut leaf = 0..0;
         Ok(std::iter::from_fn(move || {
