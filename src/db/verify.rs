@@ -234,6 +234,30 @@ impl ReferenceDb {
         self.verify_graph(budget, temp_dir)
     }
 
+    pub(crate) fn check_imported_fragments(
+        &self,
+        lengths: &std::collections::BTreeMap<String, u64>,
+    ) -> Result<(), Error> {
+        let key = (Category::Attribute as u64, crate::circular::ORIGIN);
+        let count = self.lookup_count()?;
+        let start = partition(0, count, |i| {
+            let (cat, name, _, _) = self.lookup_sort_key(i)?;
+            Ok((cat, name) < key)
+        })?;
+        for i in start..count {
+            let (cat, name, _, id) = self.lookup_sort_key(i)?;
+            if (cat, name) != key {
+                break;
+            }
+            let row = self.feature(id)?;
+            let length = *lengths
+                .get(row.contig)
+                .ok_or_else(|| invalid("circular fragment without landmark"))?;
+            crate::circular::check_pair(self, row, length)?;
+        }
+        Ok(())
+    }
+
     fn verify_postings(
         &self,
         budget: usize,
@@ -241,6 +265,9 @@ impl ReferenceDb {
         manifest: &serde_json::Value,
     ) -> Result<(), Error> {
         let circular = &manifest["circular_contigs"];
+        let ranges: Option<Vec<crate::annotation::AnnotationRows>> =
+            serde_json::from_value(manifest["annotation_rows"].clone())
+                .map_err(|_| invalid("invalid source ranges"))?;
         let mut landmarks = std::collections::BTreeSet::new();
         let mut expected = Sorter::new(budget, temp_dir.map(Path::to_path_buf));
         let lookup_key = |record: &[u64; 3]| self.decoded_lookup_key(*record).ok();
@@ -271,7 +298,19 @@ impl ReferenceDb {
                 match name {
                     "Is_circular" => {
                         let [start, len] = unpack(value);
-                        if self.text(start, len)? == "true" {
+                        // Earlier v1 files had no ranges. Only declared contigs
+                        // have landmark semantics in those files.
+                        let format = match &ranges {
+                            Some(rows) => rows
+                                .get(rows.partition_point(|r| r.end <= id.0))
+                                .filter(|r| r.start <= id.0)
+                                .map(|r| r.format),
+                            None => circular
+                                .get(feature.contig)
+                                .map(|_| crate::annotation::Format::Gff3),
+                        };
+                        let flag = self.text(start, len)?;
+                        if format.is_some_and(|f| crate::circular::landmark(f, flag)) {
                             if feature.interval.start() != 0
                                 || circular[feature.contig].as_u64() != Some(feature.interval.end())
                             {

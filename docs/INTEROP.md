@@ -62,3 +62,7 @@ landmarks, fragment pairs, geometry, parent identifiers and CDS phase.
 
 For a wrapped query such as `MT:13-5`, `nearest --circular` compares both
 physical spans, returns all minimum-distance ties and emits a row only once.
+
+Only GFF3 Is_circular declarations establish topology. A GTF attribute with
+the same spelling stays opaque. Imported KREF circular fragments must pair
+correctly before the builder publishes the database.

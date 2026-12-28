@@ -135,6 +135,7 @@ pub struct ReferenceBuilder {
     comments: Vec<[u64; 2]>,
     annotation_rows: Vec<AnnotationRows>,
     invalid_gff_header: bool,
+    imported_fragments: bool,
     sequence_file: BufWriter<File>,
     sequence_length: u64,
     flags: u32,
@@ -214,6 +215,7 @@ impl ReferenceBuilder {
             comments: Vec::new(),
             annotation_rows: Vec::new(),
             invalid_gff_header: false,
+            imported_fragments: false,
             sequence_file: BufWriter::with_capacity(128 * 1024, sequence_file),
             sequence_length: 0,
             flags: 0,
@@ -524,8 +526,11 @@ impl ReferenceBuilder {
                         let gene = ids.gene.as_ref().map(|gene| gene.0.as_str());
                         self.record_gtf_inference(&feature, gene, ids.source_gene.as_deref())?;
                     }
-                    if format == Format::Gff3
-                        && feature.values("Is_circular").any(|flag| flag == "true")
+                    self.imported_fragments |=
+                        feature.values(crate::circular::ORIGIN).next().is_some();
+                    if feature
+                        .values("Is_circular")
+                        .any(|flag| crate::circular::landmark(format, flag))
                     {
                         self.record_circular_landmark(&feature)?;
                     }
@@ -1258,6 +1263,15 @@ impl ReferenceBuilder {
                 offset,
             ))?;
             output.flush()?;
+        }
+        if self.imported_fragments {
+            // The final index resolves both late landmarks and scoped identities.
+            let db = crate::ReferenceDb::open_auto_in(
+                temp.path(),
+                self.options.memory_limit,
+                self.options.temp_dir.as_deref(),
+            )?;
+            db.check_imported_fragments(&circular)?;
         }
         temp.as_file().sync_all()?;
         temp.persist_noclobber(destination)

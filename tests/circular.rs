@@ -346,7 +346,7 @@ fn circular_nearest_wraps_only_when_requested_and_checks_fragment_pairs() {
     assert!(success(path, &args).ends_with("end\t1\n"));
     input.push_str("MT\ts\texon\t13\t16\t.\t+\t.\tID=e;kref_circular_origin=12\n");
     fs::write(path.join("broken.gff3"), input).unwrap();
-    success(
+    let failure = run(
         path,
         &[
             "build",
@@ -356,7 +356,9 @@ fn circular_nearest_wraps_only_when_requested_and_checks_fragment_pairs() {
             "broken.kref",
         ],
     );
-    let failure = run(path, &["verify", "broken.kref", "--level", "semantic"]);
+    assert!(!failure.status.success());
+    assert!(!path.join("broken.kref").exists());
+    assert!(!run(path, &["validate", "broken.gff3"]).status.success());
     assert!(String::from_utf8_lossy(&failure.stderr).contains("missing circular fragment"));
 }
 
@@ -399,4 +401,23 @@ fn nearest_across_origin_merges_ties_and_deduplicates_physical_rows() {
     assert!(closer.ends_with("high\t1\n"));
     args[3] = "region";
     assert_eq!(success(path, &args).lines().count(), 1);
+}
+
+#[test]
+fn gtf_circular_label_is_opaque_in_build_and_verify() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    fs::write(
+        path.join("a.gtf"),
+        "MT\ts\tgene\t2\t16\t.\t+\t.\tgene_id \"g\"; Is_circular \"true\";\n",
+    )
+    .unwrap();
+    success(path, &["build", "--annotation", "a.gtf", "--out", "x.kref"]);
+    success(path, &["verify", "x.kref", "--level", "semantic"]);
+    assert!(success(path, &["features", "x.kref", "--format", "jsonl"]).contains("Is_circular"));
+    assert!(
+        !run(path, &["region", "x.kref", "--region", "MT:14-2"])
+            .status
+            .success()
+    );
 }

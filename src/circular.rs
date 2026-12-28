@@ -3,6 +3,12 @@ use crate::{Error, FeatureRef, Interval, ReferenceDb, annotation::Feature, inval
 pub(crate) const ORIGIN: &str = "kref_circular_origin";
 pub(crate) const GROUP: &str = "kref_circular_group";
 
+/// Is_circular is a GFF3 directive on a landmark. Other formats can
+/// carry a user attribute with the same spelling.
+pub(crate) fn landmark(format: crate::annotation::Format, flag: &str) -> bool {
+    format == crate::annotation::Format::Gff3 && flag == "true"
+}
+
 /// Read the length of a contig declared circular by a full GFF3 landmark.
 pub fn contig_length(db: &ReferenceDb, contig: &str) -> Result<Option<u64>, Error> {
     let manifest = db.identity()?;
