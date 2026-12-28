@@ -100,4 +100,24 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn scalar_and_native_scanners_agree_on_repeated_and_high_bit_bytes() {
+        let native = Hardware::detect().unwrap();
+        let scalar = Hardware(Backend::Scalar);
+        let mut bytes = [0; 320];
+        for (i, byte) in bytes.iter_mut().enumerate() {
+            *byte = ((i * 37 + i / 3) % 251) as u8;
+        }
+        for start in 0..32 {
+            for length in [0, 1, 15, 16, 17, 31, 32, 33, 128, 256] {
+                let unaligned = &bytes[start..start + length];
+                for needle in u8::MIN..=u8::MAX {
+                    let expected = unaligned.iter().position(|&value| value == needle);
+                    assert_eq!(scalar.find_byte(unaligned, needle), expected);
+                    assert_eq!(native.find_byte(unaligned, needle), expected);
+                }
+            }
+        }
+    }
 }

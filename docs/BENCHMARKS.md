@@ -47,3 +47,26 @@ python3 benchmarks/reference.py target/release/kira-reference \
 Use the benchmark executable path printed by Cargo. GNU time measures peak
 RSS. The script prints JSON containing the exact measurements and evidence
 flags. [Recorded run](../benchmarks/i7-12700-synthetic.json)
+
+## Repeated CLI query measurements
+
+Supply release binaries and databases built from equivalent data. Select a
+chromosome interval present in both databases. Use the explicit immutable
+mapping flag only when neither database can change while the benchmark runs.
+
+```sh
+python3 benchmarks/query_latency.py \
+    --before /path/to/baseline --before-db /path/to/baseline.kref \
+    --after target/release/kira-reference --after-db /path/to/new.kref \
+    --contig chr22 --start 20000000 --end 30000000 --samples 128 --workers 4
+```
+
+The harness compares every result by digest. It reports the first process
+probe and warm p50, p95 and p99 command latency for coordinate-ordered and
+seeded random access to the same windows. Throughput includes output capture
+and concurrent process scheduling. The first probe uses the prevailing OS
+cache state. Only the warm runs pre-read the workload. An actual cold
+measurement requires independently controlled cache eviction. Small sample
+sizes make tail percentiles noisy. Record the build revisions, hardware,
+toolchain, data identity, memory budget and selected mmap policy alongside
+any reported numbers.
