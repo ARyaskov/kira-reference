@@ -169,10 +169,36 @@ pub(crate) fn write_table<const N: usize>(
     output: &mut impl Write,
     rows: &[[u64; N]],
 ) -> io::Result<()> {
-    for row in rows {
-        for word in row {
-            output.write_all(&word.to_le_bytes())?;
+    let mut block = Vec::with_capacity(64 * 1024);
+    for rows in rows.chunks((65536 / (8 * N)).max(1)) {
+        block.clear();
+        for word in rows.iter().flatten() {
+            block.extend_from_slice(&word.to_le_bytes());
         }
+        output.write_all(&block)?;
     }
     Ok(())
+}
+
+pub(crate) fn pack([offset, len]: [u64; 2]) -> Result<u64, Error> {
+    if offset >= 1 << 39 || len >= 1 << 25 {
+        return Err(invalid("KREF string reference exceeds packed limits"));
+    }
+    Ok(offset << 25 | len)
+}
+pub(crate) fn unpack(value: u64) -> [u64; 2] {
+    [value >> 25, value & ((1 << 25) - 1)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn text_references_are_checked() {
+        for pair in [[0, 0], [(1 << 39) - 1, (1 << 25) - 1], [7, 1 << 24]] {
+            assert_eq!(unpack(pack(pair).unwrap()), pair);
+        }
+        assert!(pack([1 << 39, 0]).is_err());
+        assert!(pack([1, 1 << 25]).is_err());
+    }
 }

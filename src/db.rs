@@ -232,11 +232,11 @@ impl ReferenceDb {
     ) -> Result<ReferenceHeader, Error> {
         for (section, words) in [
             (FEATURES, 13),
-            (ATTRIBUTES, 5),
-            (LOOKUP, 6),
+            (ATTRIBUTES, 3),
+            (LOOKUP, 3),
             (COORDINATES, 5),
             (INTERVAL_MAXIMA, 1),
-            (GRAPH, 3),
+            (GRAPH, 2),
             (CONTIGS, 4),
             (METADATA, 2),
             (COMMENTS, 2),
@@ -330,10 +330,10 @@ impl ReferenceDb {
         let attributes = range(
             self.section(ATTRIBUTES),
             attr_start
-                .checked_mul(40)
+                .checked_mul(24)
                 .ok_or_else(|| invalid("attribute table position overflow"))?,
             attr_count
-                .checked_mul(40)
+                .checked_mul(24)
                 .ok_or_else(|| invalid("attribute table length overflow"))?,
         )?;
         let strand = match strand {
@@ -377,11 +377,15 @@ impl ReferenceDb {
     }
 
     fn lookup_count(&self) -> Result<usize, Error> {
-        table_len::<6>(self.section(LOOKUP))
+        table_len::<3>(self.section(LOOKUP))
     }
 
     fn lookup_sort_key(&self, index: usize) -> Result<(u64, &str, &str, FeatureId), Error> {
-        let [category, key, key_len, value, value_len, id] = row::<6>(self.section(LOOKUP), index)?;
+        let [tag, key, value] = row::<3>(self.section(LOOKUP), index)?;
+        let category = tag >> 62;
+        let id = tag & ((1 << 62) - 1);
+        let [key, key_len] = unpack(key);
+        let [value, value_len] = unpack(value);
         if category > 3 || id >= self.header.feature_count {
             return Err(invalid("invalid KREF lookup row"));
         }
@@ -605,7 +609,8 @@ impl ReferenceDb {
     }
 
     fn edge(&self, index: usize) -> Result<[u64; 3], Error> {
-        let edge = row::<3>(self.section(GRAPH), index)?;
+        let [owner, other] = row::<2>(self.section(GRAPH), index)?;
+        let edge = [owner >> 63, owner & ((1 << 63) - 1), other];
         if edge[0] > 1
             || edge[1] >= self.header.feature_count
             || edge[2] >= self.header.feature_count
@@ -624,7 +629,7 @@ impl ReferenceDb {
         if feature.0 >= self.header.feature_count {
             return Err(invalid("unknown feature row"));
         }
-        let count = table_len::<3>(self.section(GRAPH))?;
+        let count = table_len::<2>(self.section(GRAPH))?;
         let key = (direction, feature.0);
         let compare = |index| -> Result<Ordering, Error> {
             let [direction, owner, _] = self.edge(index)?;
@@ -855,7 +860,7 @@ impl ReferenceDb {
             last_lookup = Some(entry);
         }
         let mut previous_edge = None;
-        for index in 0..table_len::<3>(self.section(GRAPH))? {
+        for index in 0..table_len::<2>(self.section(GRAPH))? {
             let entry = self.edge(index)?;
             if previous_edge.is_some_and(|last| last >= entry) {
                 return Err(invalid("unsorted KREF graph"));
@@ -971,7 +976,7 @@ impl ReferenceDb {
 
         let row_count = self.header.feature_count as usize;
         let lookup_count = self.lookup_count()?;
-        let graph_count = table_len::<3>(self.section(GRAPH))?;
+        let graph_count = table_len::<2>(self.section(GRAPH))?;
         let mut posting_count = 0usize;
         let mut relationship_count = 0usize;
         let mut in_degree = if graph_count == 0 {
@@ -1149,8 +1154,10 @@ pub struct FeatureRef<'a> {
 
 impl<'a> FeatureRef<'a> {
     fn attribute_rows(self) -> impl Iterator<Item = Result<(u64, &'a str, &'a str), Error>> + 'a {
-        (0..self.attributes.len() / 40).map(move |index| {
-            let [key, key_len, value, value_len, group] = row::<5>(self.attributes, index)?;
+        (0..self.attributes.len() / 24).map(move |index| {
+            let [key, value, group] = row::<3>(self.attributes, index)?;
+            let [key, key_len] = unpack(key);
+            let [value, value_len] = unpack(value);
             Ok((
                 group,
                 self.db.text(key, key_len)?,
@@ -1256,8 +1263,7 @@ mod verification_tests {
             let feature = row::<13>(features, 0).unwrap();
             // Replace the first ID posting's key with the same row's kind.
             // "gene" remains between the category start and the second ID, "t".
-            lookup[8..16].copy_from_slice(&feature[4].to_le_bytes());
-            lookup[16..24].copy_from_slice(&feature[5].to_le_bytes());
+            lookup[8..16].copy_from_slice(&pack([feature[4], feature[5]]).unwrap().to_le_bytes());
         });
         let db = ReferenceDb::open(&path).unwrap();
         assert!(db.verify_with_level(VerificationLevel::Checksum).is_ok());
@@ -1271,11 +1277,12 @@ mod verification_tests {
         let path = temp.path().join("bad-graph.kref");
         reference(&path);
         write_section(&path, GRAPH, |_, graph| {
-            for (word, value) in graph
-                .as_chunks_mut::<8>()
-                .0
-                .iter_mut()
-                .zip([0u64, 0, 1, 1, 1, 0])
+            for (word, value) in
+                graph
+                    .as_chunks_mut::<8>()
+                    .0
+                    .iter_mut()
+                    .zip([0u64, 1, 1 << 63 | 1, 0])
             {
                 word.copy_from_slice(&value.to_le_bytes());
             }

@@ -17,16 +17,21 @@ pairs into a UTF-8 string pool.
 | --- | --- |
 | Strings | Interned UTF-8 bytes |
 | Features | Contig, source and type text pairs, start, end, strand byte, phase, score bits, attribute row start and count |
-| Attributes | Key and value text pairs followed by grouping number |
-| Lookup | Category, key pair, value pair, row ID, sorted by decoded keys |
+| Attributes | Packed key, packed value, group number |
+| Lookup | Tagged row ID, packed key, packed value, sorted by decoded keys |
 | Coordinates | Contig pair, start, end, row ID |
-| Graph | Direction, owner row, adjacent row |
+| Graph | Tagged owner row, adjacent row |
 | Contigs | Contig pair, sequence offset and sequence length |
 | Sequences | Flat, case-preserved sequence bytes |
 | Metadata | Assembly and JSON manifest text pairs |
 | Comments | Encounter-ordered text reference pairs |
 | Sequence checksums | One little-endian CRC-32 per 64 KiB sequence block, including the final partial block |
 | Interval maxima | Complete binary max-end tree over 32-row blocks of the coordinate table |
+
+Packed text uses 39 high offset bits and 25 low length bits. The top two
+posting ID bits encode the category. The top graph owner bit encodes direction.
+Coordinates retain their full 64-bit range. Early development snapshots
+with different directories must be rebuilt from source inputs.
 
 The interval tree is empty when there are no coordinate rows. Otherwise its
 leaf count is the smallest power of two covering all blocks, with zero-valued

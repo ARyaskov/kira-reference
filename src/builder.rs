@@ -91,8 +91,8 @@ pub struct ReferenceBuilder {
     pool: Pool,
     contigs: BTreeMap<String, Contig>,
     records: Vec<[u64; 13]>,
-    attributes: Vec<[u64; 5]>,
-    lookup: Vec<[u64; 6]>,
+    attributes: Vec<[u64; 3]>,
+    lookup: Vec<[u64; 3]>,
     names: HashMap<[u64; 2], Vec<u64>>,
     parent_names: Vec<(u64, [u64; 2])>,
     inferred: BTreeMap<(String, bool), Inference>,
@@ -408,22 +408,21 @@ impl ReferenceBuilder {
         let [source_offset, source_len] = self.pool.intern(&feature.source);
         let kind = self.pool.intern(&feature.kind);
         let record = self.records.len() as u64;
-        self.index((1, kind, [0, 0]), record);
+        self.index((1, kind, [0, 0]), record)?;
         let attr_start = self.attributes.len() as u64;
         for (group, attribute) in feature.attributes.iter().enumerate() {
             let key = self.pool.intern(&attribute.key);
             for value in &attribute.values {
                 let val = self.pool.intern(value);
-                self.attributes
-                    .push([key[0], key[1], val[0], val[1], group as u64]);
-                self.index((2, key, val), record);
+                self.attributes.push([pack(key)?, pack(val)?, group as u64]);
+                self.index((2, key, val), record)?;
                 match attribute.key.as_str() {
                     "ID" => {
-                        self.index((0, val, [0, 0]), record);
+                        self.index((0, val, [0, 0]), record)?;
                         self.names.entry(val).or_default().push(record);
                     }
                     key if crate::annotation::is_indexed_alias(key) => {
-                        self.index((3, val, [0, 0]), record);
+                        self.index((3, val, [0, 0]), record)?;
                     }
                     "Parent" => self.parent_names.push((record, val)),
                     _ => {}
@@ -450,9 +449,13 @@ impl ReferenceBuilder {
         Ok(())
     }
 
-    fn index(&mut self, (category, key, value): LookupKey, record: u64) {
+    fn index(&mut self, (category, key, value): LookupKey, record: u64) -> Result<(), Error> {
+        if record >= 1 << 62 {
+            return Err(invalid("KREF row count exceeds posting limit"));
+        }
         self.lookup
-            .push([category, key[0], key[1], value[0], value[1], record]);
+            .push([category << 62 | record, pack(key)?, pack(value)?]);
+        Ok(())
     }
 
     pub fn add_fasta(&mut self, input: impl BufRead) -> Result<(), Error> {
@@ -637,14 +640,14 @@ impl ReferenceBuilder {
         }
         let graph = self.graph()?;
         let mut lookup = std::mem::take(&mut self.lookup);
-        let sort_lookup = |rows: &mut Vec<[u64; 6]>| {
+        let sort_lookup = |rows: &mut Vec<[u64; 3]>| {
             rows.sort_unstable_by(|left, right| {
-                let key = |row: &[u64; 6]| {
+                let key = |row: &[u64; 3]| {
                     (
-                        row[0],
-                        self.pool.get([row[1], row[2]]),
-                        self.pool.get([row[3], row[4]]),
-                        row[5],
+                        row[0] >> 62,
+                        self.pool.get(unpack(row[1])),
+                        self.pool.get(unpack(row[2])),
+                        row[0] & ((1 << 62) - 1),
                     )
                 };
                 key(left).cmp(&key(right))
@@ -689,7 +692,15 @@ impl ReferenceBuilder {
                     ATTRIBUTES => write_table(&mut buffer, &self.attributes)?,
                     LOOKUP => write_table(&mut buffer, &self.lookup)?,
                     COORDINATES => write_table(&mut buffer, &coordinates)?,
-                    GRAPH => write_table(&mut buffer, &graph)?,
+                    GRAPH => {
+                        for rows in graph.chunks(4096) {
+                            let packed = rows
+                                .iter()
+                                .map(|&[direction, owner, other]| [direction << 63 | owner, other])
+                                .collect::<Vec<_>>();
+                            write_table(&mut buffer, &packed)?;
+                        }
+                    }
                     CONTIGS => write_table(&mut buffer, &contigs)?,
                     SEQUENCES => {
                         self.sequence_file.seek(SeekFrom::Start(0))?;
