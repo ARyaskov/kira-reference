@@ -78,6 +78,7 @@ struct Inference {
     interval: Interval,
     strand: Strand,
     gene_parent: Option<String>,
+    original_id: String,
 }
 
 type LookupKey = (u64, [u64; 2], [u64; 2]);
@@ -287,6 +288,7 @@ impl ReferenceBuilder {
         for (id, is_transcript) in [(gene, false), (transcript, true)] {
             let Some(id) = id else { continue };
             let parent = if is_transcript { gene } else { None };
+            let original_id = if is_transcript { raw.unwrap_or(id) } else { id };
             let entry = self
                 .inferred
                 .entry((id.into(), is_transcript))
@@ -295,7 +297,13 @@ impl ReferenceBuilder {
                     interval: feature.interval,
                     strand: feature.strand,
                     gene_parent: parent.map(str::to_owned),
+                    original_id: original_id.into(),
                 });
+            if entry.original_id != original_id {
+                return Err(invalid(format!(
+                    "conflicting original GTF identifiers for {id}"
+                )));
+            }
             if entry.contig != feature.contig || entry.strand != feature.strand {
                 return Err(invalid(format!("inconsistent GTF locus for {id}")));
             }
@@ -339,7 +347,7 @@ impl ReferenceBuilder {
             }
             let mut attributes = vec![Attribute {
                 key: "ID".into(),
-                values: vec![id.clone()],
+                values: vec![id],
             }];
             let id_key = if is_transcript {
                 "transcript_id"
@@ -348,7 +356,7 @@ impl ReferenceBuilder {
             };
             attributes.push(Attribute {
                 key: id_key.into(),
-                values: vec![id],
+                values: vec![entry.original_id],
             });
             if let Some(parent) = entry.gene_parent {
                 attributes.push(Attribute {

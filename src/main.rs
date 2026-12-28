@@ -58,9 +58,9 @@ enum Command {
     },
     /// Parse annotations and validate their structural relationships.
     Validate(Validate),
-    /// Stream normalized GFF3 from plain or compressed annotations.
+    /// Normalize annotations to GFF3, inferring missing GTF parents by default.
     #[command(visible_alias = "convert")]
-    Normalize(AnnotationInput),
+    Normalize(Normalize),
     /// Find physical records by exact biological identifier.
     Get {
         #[command(flatten)]
@@ -269,6 +269,15 @@ impl From<AlphabetArg> for SequenceAlphabet {
 }
 
 #[derive(Args)]
+struct Normalize {
+    #[command(flatten)]
+    input: AnnotationInput,
+    /// Convert records independently without inferring missing GTF parents.
+    #[arg(long)]
+    streaming: bool,
+}
+
+#[derive(Args)]
 struct AnnotationInput {
     annotation: PathBuf,
     #[arg(long, value_enum)]
@@ -300,6 +309,9 @@ struct View {
     kind: Option<String>,
     #[arg(long, value_enum, default_value = "tsv")]
     format: OutputFormat,
+    /// Include structural ancestors and emit each row once in GFF3 output.
+    #[arg(long)]
+    with_parents: bool,
 }
 
 #[derive(Args)]
@@ -574,20 +586,109 @@ fn write_feature(
     Ok(())
 }
 
+fn normalize(command: Normalize, memory_limit: usize, output: &mut dyn Write) -> Result<(), Error> {
+    let (input, format) = annotation_input(&command.input.annotation, command.input.input_format)?;
+    if !command.streaming && format == Format::Gtf {
+        let directory = tempfile::tempdir()?;
+        let reference = directory.path().join("normalization.kref");
+        let mut builder = ReferenceBuilder::new(BuildOptions {
+            memory_limit,
+            ..BuildOptions::default()
+        })?;
+        builder.add_annotation(input, format)?;
+        builder.finish(&reference)?;
+        // SAFETY: the temporary database remains private and unmodified while mapped.
+        let db = unsafe { ReferenceDb::open_mapped(reference)? };
+        let mut rows = ExportRows::new(output, &db, OutputFormat::Gff3, true)?;
+        for id in db.features()? {
+            rows.write(db.feature(id)?)?;
+        }
+        return Ok(());
+    }
+
+    let mut reader = Reader::new(input, format)?;
+    writeln!(output, "##gff-version 3")?;
+    while let Some(entry) = reader.next_entry()? {
+        match entry {
+            Entry::Feature(feature) => feature.write_gff3(&mut *output)?,
+            Entry::Directive(directive) if directive == "##FASTA" => {
+                return Err(error(
+                    "normalize supports annotation-only input. Use build for embedded FASTA.",
+                ));
+            }
+            Entry::Directive(directive) if directive.starts_with("##sequence-region ") => {
+                writeln!(output, "{directive}")?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+struct ExportRows<'a> {
+    output: &'a mut dyn Write,
+    db: &'a ReferenceDb,
+    format: OutputFormat,
+    emitted: Option<BTreeSet<FeatureId>>,
+    pending: Vec<(FeatureId, bool)>,
+}
+
+impl<'a> ExportRows<'a> {
+    fn new(
+        output: &'a mut dyn Write,
+        db: &'a ReferenceDb,
+        format: OutputFormat,
+        with_parents: bool,
+    ) -> Result<Self, Error> {
+        let gff3 = matches!(format, OutputFormat::Gff3);
+        if with_parents && !gff3 {
+            return Err(error("--with-parents requires --format gff3"));
+        }
+        if gff3 {
+            writeln!(output, "##gff-version 3")?;
+        }
+        Ok(Self {
+            output,
+            db,
+            format,
+            emitted: with_parents.then(BTreeSet::new),
+            pending: Vec::new(),
+        })
+    }
+
+    fn write(&mut self, record: FeatureRef<'_>) -> Result<(), Error> {
+        let Some(emitted) = self.emitted.as_mut() else {
+            return write_feature(self.output, record, self.format);
+        };
+        self.pending.push((record.id, false));
+        while let Some((id, parents_done)) = self.pending.pop() {
+            if parents_done {
+                write_feature(self.output, self.db.feature(id)?, self.format)?;
+            } else if emitted.insert(id) {
+                self.pending.push((id, true));
+                let from = self.pending.len();
+                for parent in self.db.parents(id)? {
+                    self.pending.push((parent?, false));
+                }
+                self.pending[from..].reverse();
+            }
+        }
+        Ok(())
+    }
+}
+
 fn emit(
     output: &mut dyn Write,
     db: &ReferenceDb,
     ids: impl IntoIterator<Item = Result<FeatureId, Error>>,
-    format: OutputFormat,
+    view: &View,
     matches: impl Fn(&FeatureRef<'_>) -> bool,
 ) -> Result<(), Error> {
-    if matches!(format, OutputFormat::Gff3) {
-        writeln!(output, "##gff-version 3")?;
-    }
+    let mut rows = ExportRows::new(output, db, view.format, view.with_parents)?;
     for id in ids {
         let feature = db.feature(id?)?;
         if matches(&feature) {
-            write_feature(output, feature, format)?;
+            rows.write(feature)?;
         }
     }
     Ok(())
@@ -599,7 +700,7 @@ fn emit_view(
     ids: impl IntoIterator<Item = Result<FeatureId, Error>>,
     view: &View,
 ) -> Result<(), Error> {
-    emit(output, db, ids, view.format, |record| {
+    emit(output, db, ids, view, |record| {
         view.kind.as_deref().is_none_or(|kind| kind == record.kind)
     })
 }
@@ -634,9 +735,7 @@ fn run_query(output: &mut dyn Write, db: &ReferenceDb, query: Query) -> Result<(
     } else {
         Box::new(db.features()?.map(Ok))
     };
-    if matches!(query.view.format, OutputFormat::Gff3) {
-        writeln!(output, "##gff-version 3")?;
-    }
+    let mut rows = ExportRows::new(output, db, query.view.format, query.view.with_parents)?;
     'records: for id in ids {
         let record = db.feature(id?)?;
         if query
@@ -662,7 +761,7 @@ fn run_query(output: &mut dyn Write, db: &ReferenceDb, query: Query) -> Result<(
                 continue 'records;
             }
         }
-        write_feature(output, record, query.view.format)?;
+        rows.write(record)?;
     }
     Ok(())
 }
@@ -823,25 +922,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             writeln!(output, "ok")?;
         }
         Command::Validate(command) => validate(command, cli.memory_limit, output)?,
-        Command::Normalize(command) => {
-            let (input, format) = annotation_input(&command.annotation, command.input_format)?;
-            let mut reader = Reader::new(input, format)?;
-            writeln!(output, "##gff-version 3")?;
-            while let Some(entry) = reader.next_entry()? {
-                match entry {
-                    Entry::Feature(feature) => feature.write_gff3(&mut *output)?,
-                    Entry::Directive(directive) if directive == "##FASTA" => {
-                        return Err(error(
-                            "normalize supports annotation-only input. Use build for embedded FASTA.",
-                        ));
-                    }
-                    Entry::Directive(directive) if directive.starts_with("##sequence-region ") => {
-                        writeln!(output, "{directive}")?;
-                    }
-                    _ => {}
-                }
-            }
-        }
+        Command::Normalize(command) => normalize(command, cli.memory_limit, output)?,
         Command::Get {
             query,
             version_insensitive,
@@ -923,13 +1004,13 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         }
         Command::Genes(view) => {
             let db = open(&view.database)?;
-            emit(output, &db, db.features()?.map(Ok), view.format, |record| {
+            emit(output, &db, db.features()?.map(Ok), &view, |record| {
                 is_gene(record.kind) && view.kind.as_deref().is_none_or(|kind| record.kind == kind)
             })?;
         }
         Command::Transcripts(view) => {
             let db = open(&view.database)?;
-            emit(output, &db, db.features()?.map(Ok), view.format, |record| {
+            emit(output, &db, db.features()?.map(Ok), &view, |record| {
                 is_transcript(record.kind)
                     && view.kind.as_deref().is_none_or(|kind| record.kind == kind)
             })?;
