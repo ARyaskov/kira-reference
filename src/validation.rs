@@ -82,6 +82,14 @@ pub struct Diagnostic {
     pub warning: bool,
 }
 
+/// Coverage of a rule in its natural unit, such as a CDS model or annotated codon.
+#[derive(Debug, Default, serde::Serialize)]
+pub struct RuleCoverage {
+    pub checked: usize,
+    pub skipped: usize,
+    pub not_applicable: usize,
+}
+
 /// Keeps a bounded diagnostic sample and counts every reported failure.
 #[derive(Debug, Default)]
 pub struct ValidationReport {
@@ -89,11 +97,21 @@ pub struct ValidationReport {
     pub errors: usize,
     pub warnings: usize,
     pub checks: BTreeMap<&'static str, usize>,
+    pub rule_coverage: BTreeMap<&'static str, RuleCoverage>,
 }
 
 impl ValidationReport {
     fn checked(&mut self, name: &'static str) {
         *self.checks.entry(name).or_default() += 1;
+        self.rule_coverage.entry(name).or_default().checked += 1;
+    }
+
+    fn skipped(&mut self, name: &'static str) {
+        self.rule_coverage.entry(name).or_default().skipped += 1;
+    }
+
+    fn not_applicable(&mut self, name: &'static str) {
+        self.rule_coverage.entry(name).or_default().not_applicable += 1;
     }
 
     pub fn error(&mut self, code: &'static str, message: impl Into<String>) {
@@ -152,6 +170,7 @@ impl ValidationReport {
             "warnings": self.warnings,
             "diagnostics": diagnostics,
             "checks": self.checks,
+            "rule_coverage": self.rule_coverage,
             "omitted_diagnostics": self.errors + self.warnings - diagnostics.len(),
         })
     }
@@ -311,7 +330,9 @@ fn validate_transcript(
     report.checked("transcripts");
     let model = TranscriptModel::load(db, id)?;
     let projection = model.projection();
-    if !model.exons.is_empty() {
+    if model.exons.is_empty() {
+        report.skipped("exon_geometry");
+    } else {
         report.checked("exon_geometry");
         // The row pass already reports exon bounds under parent_locus.
         if let Err(error) = &projection
@@ -336,6 +357,9 @@ fn validate_transcript(
             match crate::formats::gene_pred_coding_spans(transcript) {
                 Ok(Some(spans)) if !spans.is_empty() => {
                     report.checked("coding_models");
+                    report.not_applicable("cds_phase");
+                    report.not_applicable("cds_exon_membership");
+                    report.not_applicable("cds_continuity");
                     if db.sequence_len(transcript.contig).is_ok() {
                         match coding_sequence(db, id) {
                             Ok(coding) => validate_coding_bases(&coding, id, report),
@@ -345,6 +369,7 @@ fn validate_transcript(
                         }
                     } else {
                         report.checked("coding_models_without_sequence");
+                        report.skipped("coding_models_with_sequence");
                     }
                 }
                 Err(error) => report.feature("cds_geometry", error.to_string(), id, false),
@@ -353,6 +378,12 @@ fn validate_transcript(
         }
         Ok(models) => {
             let unique_model = models.len() == 1;
+            if !unique_model {
+                for _ in model.codons.iter().filter(|rows| !rows.is_empty()) {
+                    report.skipped("annotated_codon_geometry");
+                    report.skipped("annotated_codon_sequence");
+                }
+            }
             let projection = projection.as_ref().ok().and_then(Option::as_ref);
             for coding in models {
                 report.checked("coding_models");
@@ -414,9 +445,21 @@ fn validate_coding_model(
             adjustment,
         );
     }
+    let within_transcript = cds.iter().all(|&row| model.contains(row));
+    report.checked("cds_transcript_membership");
+    if !within_transcript {
+        report.feature(
+            "cds_locus",
+            "CDS segment falls outside the transcript locus or strand",
+            id,
+            false,
+        );
+    }
     let within_exons = cds.iter().all(|&row| model.covers_cds(row));
     if !model.exons.is_empty() {
         report.checked("cds_exon_membership");
+    } else {
+        report.skipped("cds_exon_membership");
     }
     if !within_exons {
         report.feature(
@@ -427,7 +470,8 @@ fn validate_coding_model(
         );
     }
     let mut internal_gap = false;
-    if within_exons
+    if within_transcript
+        && within_exons
         && !overlapping
         && let Some(projection) = projection
     {
@@ -441,34 +485,73 @@ fn validate_coding_model(
                 profile == ValidationProfile::Ncbi && permits_cds_discontinuity(transcript, cds)?,
             );
         }
+    } else {
+        report.skipped("cds_continuity");
     }
-    if db.sequence_len(transcript.contig).is_err() {
+    if let Some(codons) = codons {
+        for _ in codons.iter().filter(|rows| rows.is_empty()) {
+            report.not_applicable("annotated_codon_geometry");
+            report.not_applicable("annotated_codon_sequence");
+        }
+        validate_codon_geometry(model, cds, projection, codons, report);
+    }
+
+    let has_sequence = db.sequence_len(transcript.contig).is_ok();
+    if !has_sequence {
         report.checked("coding_models_without_sequence");
-        return Ok(());
     }
-    if !phase_ok
+    let invalid_geometry = !phase_ok
         || overlapping
         || internal_gap
+        || !within_transcript
         || !within_exons
-        || (!model.exons.is_empty() && projection.is_none())
-    {
+        || (!model.exons.is_empty() && projection.is_none());
+    if invalid_geometry {
         report.checked("coding_models_with_invalid_geometry");
+    }
+    if invalid_geometry || !has_sequence {
+        skip_coding_bases(report, codons);
         return Ok(());
     }
-    if let Some(codons) = codons
-        && codons.iter().any(|rows| !rows.is_empty())
-        && let Some(projection) = projection
+    match sequence_for_model(db, model, coding, projection) {
+        Ok(coding) => {
+            if let Some(codons) = codons {
+                validate_codon_bases(db, transcript, &coding, codons, report)?;
+            }
+            validate_coding_bases(&coding, id, report);
+        }
+        Err(error) => {
+            skip_coding_bases(report, codons);
+            report.feature("cds_sequence", error.to_string(), id, adjustment);
+        }
+    }
+    Ok(())
+}
+
+fn skip_coding_bases(report: &mut ValidationReport, codons: Option<&[Vec<FeatureRef<'_>>; 2]>) {
+    report.skipped("coding_models_with_sequence");
+    for _ in codons.into_iter().flatten().filter(|rows| !rows.is_empty()) {
+        report.skipped("annotated_codon_sequence");
+    }
+}
+
+fn validate_codon_geometry(
+    model: &TranscriptModel<'_>,
+    cds: &[FeatureRef<'_>],
+    projection: Option<&TranscriptProjection<'_>>,
+    codons: &[Vec<FeatureRef<'_>>; 2],
+    report: &mut ValidationReport,
+) {
+    if let Some(projection) = projection
         && let Some(first) = cds.first()
         && let Some(last) = cds.last()
     {
         let start = projection
-            .genomic_to_transcript(first.interval)
-            .first()
-            .map(|block| block.transcript.start());
+            .project_exon_span(first.interval)
+            .map(Interval::start);
         let end = projection
-            .genomic_to_transcript(last.interval)
-            .last()
-            .map(|block| block.transcript.end());
+            .project_exon_span(last.interval)
+            .map(Interval::end);
         for (index, rows) in codons
             .iter()
             .enumerate()
@@ -477,14 +560,13 @@ fn validate_coding_model(
             let mut codon = Vec::new();
             let mut valid = true;
             for row in rows {
-                valid &= contains(transcript, *row) && transcript.strand == row.strand;
-                let blocks = projection.genomic_to_transcript(row.interval);
-                valid &= blocks
-                    .iter()
-                    .map(|block| block.transcript.len())
-                    .sum::<u64>()
-                    == row.interval.len();
-                codon.extend(blocks.into_iter().map(|block| block.transcript));
+                if model.contains(*row)
+                    && let Some(span) = projection.project_exon_span(row.interval)
+                {
+                    codon.push(span);
+                } else {
+                    valid = false;
+                }
             }
             codon.sort_unstable();
             let window = codon.first().zip(codon.last()).and_then(|(first, last)| {
@@ -505,22 +587,16 @@ fn validate_coding_model(
                 report.feature(
                     "annotated_codon_geometry",
                     "annotated start or stop does not align with its coding boundary",
-                    id,
+                    model.row.id,
                     false,
                 );
             }
         }
-    }
-    match sequence_for_model(db, model, coding, projection) {
-        Ok(coding) => {
-            if let Some(codons) = codons {
-                validate_codon_bases(db, transcript, &coding, codons, report)?;
-            }
-            validate_coding_bases(&coding, id, report);
+    } else {
+        for _ in codons.iter().filter(|rows| !rows.is_empty()) {
+            report.skipped("annotated_codon_geometry");
         }
-        Err(error) => report.feature("cds_sequence", error.to_string(), id, adjustment),
     }
-    Ok(())
 }
 
 fn validate_codon_bases(
@@ -530,23 +606,22 @@ fn validate_codon_bases(
     codons: &[Vec<FeatureRef<'_>>; 2],
     report: &mut ValidationReport,
 ) -> Result<(), Error> {
-    if coding.has_recoding() {
-        return Ok(());
-    }
     let code = coding.genetic_code.unwrap_or_default();
     for (index, rows) in codons
         .iter()
         .enumerate()
         .filter(|(_, rows)| !rows.is_empty())
     {
-        if rows
-            .iter()
-            .any(|row| !contains(transcript, *row) || row.strand != transcript.strand)
+        if coding.has_recoding()
+            || rows
+                .iter()
+                .any(|row| !contains(transcript, *row) || row.strand != transcript.strand)
             || rows
                 .iter()
                 .try_fold(0u64, |length, row| length.checked_add(row.interval.len()))
                 != Some(3)
         {
+            report.skipped("annotated_codon_sequence");
             continue;
         }
         let mut rows = rows.clone();
@@ -581,6 +656,7 @@ fn validate_codon_bases(
 fn validate_coding_bases(coding: &CodingSequence, id: FeatureId, report: &mut ValidationReport) {
     if coding.completeness.internal_gap || coding.has_recoding() {
         report.checked("coding_models_with_exceptions");
+        report.skipped("coding_models_with_sequence");
         report.feature(
             "coding_exception",
             "coding model requires a separate interpreter for a gap or translation exception",

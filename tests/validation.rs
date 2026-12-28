@@ -140,6 +140,15 @@ fn biological_validation_reports_coverage_and_distinguishes_sequence_findings() 
         annotation_only["checks"]["coding_models_without_sequence"],
         1
     );
+    let coverage = &annotation_only["rule_coverage"];
+    assert_eq!(coverage["annotated_codon_geometry"]["checked"], 1);
+    assert_eq!(coverage["annotated_codon_sequence"]["skipped"], 1);
+    assert_eq!(coverage["annotated_codon_sequence"]["not_applicable"], 1);
+    assert_eq!(coverage["coding_models_with_sequence"]["skipped"], 1);
+    assert_eq!(
+        annotation_only["diagnostics"][0]["code"],
+        "annotated_codon_geometry"
+    );
     let combined = run_model(&["--fasta", "source.fa"]);
     assert_eq!(combined["checks"]["coding_models_with_sequence"], 1);
     assert_eq!(combined["checks"]["cds_exon_membership"], 1);

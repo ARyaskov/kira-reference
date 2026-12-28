@@ -59,3 +59,10 @@ Partial codons and unusual sequence patterns are warnings because they
 can be intentional. A gap or recoding exception is also reported as a
 warning and requires a separate interpreter. The report does not certify
 annotations without diagnostics.
+
+Codon placement is checked in transcript coordinates even when the reference
+bases are unavailable. The report keeps the existing `checks` totals and adds
+`rule_coverage` counters for checks performed, checks skipped because a
+prerequisite is absent or invalid, and rules that do not apply. For example,
+a transcript with a misplaced start codon and no FASTA has a geometry
+diagnostic and a skipped codon-sequence check.
