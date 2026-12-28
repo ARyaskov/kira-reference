@@ -1,3 +1,4 @@
+use crate::build_graph::{Graph, GraphBuilder};
 use crate::db::Category;
 use crate::identity::{SequenceDigest, Source};
 use crate::staging::{Sorter, Table};
@@ -98,7 +99,7 @@ struct Inference {
 type LookupKey = (Category, [u64; 2], [u64; 2]);
 
 /// Build a reference from sequential readers. Sequences are spooled to a
-/// temporary file. Row buffers and index sorts spill independently. Names and the graph stay in memory.
+/// temporary file. Row buffers, parent claims, and index sorts spill independently. Names stay in memory.
 pub struct ReferenceBuilder {
     options: BuildOptions,
     hardware: Hardware,
@@ -109,7 +110,8 @@ pub struct ReferenceBuilder {
     attributes: Table<3>,
     lookup: Sorter<3>,
     names: HashMap<[u64; 2], Vec<u64>>,
-    parent_names: Vec<(u64, [u64; 2])>,
+    parent_names: Table<3>,
+    strict_parents: BTreeSet<[u64; 2]>,
     inferred: BTreeMap<(String, bool), Inference>,
     comments: Vec<[u64; 2]>,
     sequence_file: BufWriter<File>,
@@ -139,13 +141,14 @@ impl ReferenceBuilder {
             records: Table::new(options.memory_limit / 16, options.temp_dir.clone()),
             coordinates: Sorter::new(options.memory_limit / 16, options.temp_dir.clone()),
             attributes: Table::new(options.memory_limit / 8, options.temp_dir.clone()),
-            lookup: Sorter::new(options.memory_limit / 4, options.temp_dir.clone()),
+            lookup: Sorter::new(options.memory_limit / 8, options.temp_dir.clone()),
+            parent_names: Table::new(options.memory_limit / 16, options.temp_dir.clone()),
             options,
             hardware,
             pool: Pool::default(),
             contigs: BTreeMap::new(),
             names: HashMap::new(),
-            parent_names: Vec::new(),
+            strict_parents: BTreeSet::new(),
             inferred: BTreeMap::new(),
             comments: Vec::new(),
             sequence_file: BufWriter::with_capacity(128 * 1024, sequence_file),
@@ -181,8 +184,8 @@ impl ReferenceBuilder {
             .saturating_add(self.names.len().saturating_mul(96));
         if self.annotation_cost.saturating_add(metadata) > self.options.memory_limit / 2 {
             return Err(invalid(format!(
-                "annotation construction exceeds the {}-byte staging budget",
-                self.options.memory_limit
+                "annotation dictionaries and metadata exceed the resident half of the {}-byte staging budget ({} charged bytes plus {metadata} estimated metadata bytes)",
+                self.options.memory_limit, self.annotation_cost
             )));
         }
         Ok(())
@@ -216,8 +219,7 @@ impl ReferenceBuilder {
             for (name, _) in self.inferred.keys() {
                 self.previous_ids.insert(self.pool.intern(name));
             }
-            self.previous_ids
-                .extend(self.parent_names.iter().map(|p| p.1));
+            self.previous_ids.append(&mut self.strict_parents);
         }
         self.flags |= 1;
         let mut reader = Reader::new(input, format)?;
@@ -414,8 +416,7 @@ impl ReferenceBuilder {
     }
 
     fn push_feature(&mut self, feature: &Feature) -> Result<(), Error> {
-        // Graph degree, topological worklist and block maxima are resident.
-        self.charge(18)?;
+        self.charge(2)?;
         let contig = self.contig(&feature.contig);
         contig.annotation_start = Some(
             contig
@@ -447,8 +448,10 @@ impl ReferenceBuilder {
                         self.index((Category::Alias, val, [0, 0]), record)?;
                     }
                     "Parent" => {
-                        self.charge(24)?;
-                        self.parent_names.push((record, val))
+                        if self.scope == IdScope::Strict && self.strict_parents.insert(val) {
+                            self.charge(48)?;
+                        }
+                        self.parent_names.push([record, val[0], val[1]])?;
                     }
                     _ => {}
                 }
@@ -555,7 +558,7 @@ impl ReferenceBuilder {
         Ok(())
     }
 
-    fn graph(&mut self) -> Result<Vec<[u64; 3]>, Error> {
+    fn graph(&mut self) -> Result<Graph, Error> {
         for (name, rows) in &self.names {
             if rows.len() == 1 {
                 continue;
@@ -576,50 +579,22 @@ impl ReferenceBuilder {
                 }
             }
         }
-        let mut edges = Vec::new();
-        for (child, name) in std::mem::take(&mut self.parent_names) {
-            let count = self
+        let directory = self.options.temp_dir.as_deref();
+        let budget = self.options.memory_limit / 16;
+        let mut graph = GraphBuilder::new(budget, directory);
+        let parents = std::mem::replace(&mut self.parent_names, Table::new(0, None));
+        parents.consume(|[child, offset, length]| {
+            let name = [offset, length];
+            let matches = self
                 .names
                 .get(&name)
-                .ok_or_else(|| invalid(format!("missing parent {}", self.pool.get(name))))?
-                .len();
-            self.charge(count.saturating_mul(56))?;
-            for &parent in &self.names[&name] {
-                edges.push([0, child, parent]);
-                edges.push([1, parent, child]);
+                .ok_or_else(|| invalid(format!("missing parent {}", self.pool.get(name))))?;
+            for &parent in matches {
+                graph.connect(child, parent)?;
             }
-        }
-        edges.sort_unstable();
-        edges.dedup();
-        let mut degree = vec![0usize; self.records.len()];
-        for &[direction, _, child] in &edges {
-            if direction == 1 {
-                degree[child as usize] += 1;
-            }
-        }
-        let mut ready: Vec<_> = degree
-            .iter()
-            .enumerate()
-            .filter_map(|(row, &count)| (count == 0).then_some(row))
-            .collect();
-        let mut visited = 0;
-        while let Some(parent) = ready.pop() {
-            visited += 1;
-            let start = edges.partition_point(|edge| (edge[0], edge[1]) < (1, parent as u64));
-            for &[_, owner, child] in &edges[start..] {
-                if owner != parent as u64 {
-                    break;
-                }
-                degree[child as usize] -= 1;
-                if degree[child as usize] == 0 {
-                    ready.push(child as usize);
-                }
-            }
-        }
-        if visited != self.records.len() {
-            return Err(invalid("cycle in structural Parent relationships"));
-        }
-        Ok(edges)
+            Ok(())
+        })?;
+        graph.finish(self.records.len(), budget, directory)
     }
 
     /// Publish a new reference atomically. An existing destination is preserved.
@@ -709,15 +684,7 @@ impl ReferenceBuilder {
                     COORDINATES => self
                         .coordinates
                         .write(&mut buffer, coordinate, |row| interval_maxima.add(row[3]))?,
-                    GRAPH => {
-                        for rows in graph.chunks(4096) {
-                            let packed = rows
-                                .iter()
-                                .map(|&[direction, owner, other]| [direction << 63 | owner, other])
-                                .collect::<Vec<_>>();
-                            write_table(&mut buffer, &packed)?;
-                        }
-                    }
+                    GRAPH => graph.write(&mut buffer)?,
                     CONTIGS => write_table(&mut buffer, &contigs)?,
                     SEQUENCES => {
                         self.sequence_file.seek(SeekFrom::Start(0))?;

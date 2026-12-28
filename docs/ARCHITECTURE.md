@@ -31,3 +31,10 @@ resident allocation budget. The operating system pages these snapshots.
 Temporary disk capacity and the operating system page cache are separate from
 the resident allocation budget. Only explicit immutable mapping uses the
 original file as a mapping.
+
+The builder stages unresolved parent claims as fixed-width rows and resolves
+them against the identifier dictionary. It externally sorts and deduplicates
+both directions of the graph before checking for cycles. The cycle check
+can page its indegree and worklist arrays from a private temporary file.
+The string pool, identifier lookup, GTF inference state and strict source
+identifier sets remain resident.

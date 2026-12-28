@@ -66,6 +66,22 @@ impl<const N: usize> Table<N> {
         file.seek(SeekFrom::Start(index as u64 * N as u64 * 8))?;
         Ok(read(file)?)
     }
+    pub fn consume(
+        self,
+        mut observe: impl FnMut([u64; N]) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        if let Some(mut file) = self.file {
+            file.rewind()?;
+            let mut input = BufReader::new(file);
+            for _ in 0..self.flushed {
+                observe(read(&mut input)?)?;
+            }
+        }
+        for row in self.rows {
+            observe(row)?;
+        }
+        Ok(())
+    }
     pub fn write(&mut self, out: &mut impl Write) -> Result<(), Error> {
         if let Some(file) = &mut self.file {
             file.rewind()?;

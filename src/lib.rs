@@ -110,6 +110,7 @@ impl Interval {
 }
 
 mod bgzf;
+mod build_graph;
 mod builder;
 mod db;
 pub mod fai;
