@@ -40,3 +40,11 @@ Reconstruction, validation, and export share the geometry and completeness
 rules. Export preserves the existing CDS coordinates when the model fails
 those checks. An annotated codon with unresolved coding model ownership
 cannot establish an export boundary.
+
+
+For bulk library export, reuse a single `formats::AnnotationExport` for the
+reference. The default cache retains an estimated 64 KiB of conversion plans.
+`with_cache_budget` adjusts the allowance for different workloads. A plan
+stores whole-model decisions and the small set of terminal segment edits.
+The budget applies to retained plans. The current model and its temporary
+conversion state also use memory while a plan is being built.

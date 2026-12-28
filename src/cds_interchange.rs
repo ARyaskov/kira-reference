@@ -7,105 +7,141 @@ use crate::{
     projection::TranscriptProjection,
     transcripts::{
         CodingContext, CodingModel, StopConvention, TranscriptModel, annotated_stop_boundary,
-        associate_codons, resolve_genetic_code,
+        associate_codons, coding_identifier, resolve_genetic_code,
     },
 };
 
-use std::{
-    collections::{BTreeMap, VecDeque},
-    sync::Arc,
-};
+use std::collections::{BTreeMap, VecDeque};
 
 pub(crate) const UNKNOWN_STOP: &str = "kref_cds_stop_unknown";
 pub(crate) const CODON_MODEL: &str = "kref_codon_cds_id";
 
-const CACHED_TRANSCRIPTS: usize = 32;
-const CACHED_ROWS_PER_TRANSCRIPT: usize = 512;
+pub(crate) const DEFAULT_CACHE_BYTES: usize = 64 * 1024;
 
-type ConversionPlan<'db> = BTreeMap<FeatureId, Edit<'db>>;
+#[derive(Default)]
+struct ConversionPlan<'db> {
+    models: BTreeMap<Option<&'db str>, ModelEdit>,
+    tail: BTreeMap<FeatureId, TerminalEdit<'db>>,
+}
 
-enum Edit<'db> {
+enum ModelEdit {
     MixedConvention,
     UnknownStop,
     Include {
-        new_id: Arc<str>,
-        spans: Vec<Interval>,
-    },
-    Exclude {
-        span: Interval,
-        phase: u8,
-        model_id: Option<&'db str>,
-        annotated: bool,
+        new_id: Box<str>,
+        last: FeatureId,
+        spans: Box<[Interval]>,
     },
 }
 
-impl Edit<'_> {
+struct TerminalEdit<'db> {
+    span: Interval,
+    phase: u8,
+    model_id: Option<&'db str>,
+    annotated: bool,
+}
+
+impl ConversionPlan<'_> {
+    fn estimated_bytes(&self) -> usize {
+        // Allow for tree nodes, LRU slots and fragmentation. Identifiers
+        // borrowed from the reference add no retained string allocation.
+        const ENTRY_ALLOWANCE: usize = 512;
+        let model_bytes = self.models.values().fold(0usize, |bytes, edit| {
+            let dynamic = match edit {
+                ModelEdit::Include { new_id, spans, .. } => new_id
+                    .len()
+                    .saturating_add(std::mem::size_of_val(spans.as_ref())),
+                _ => 0,
+            };
+            bytes
+                .saturating_add(ENTRY_ALLOWANCE)
+                .saturating_add(dynamic)
+        });
+        model_bytes
+            .saturating_add(self.tail.len().saturating_mul(ENTRY_ALLOWANCE))
+            .saturating_add(ENTRY_ALLOWANCE)
+    }
+
     fn apply(&self, row: FeatureRef<'_>) -> Result<Vec<Feature>, Error> {
         let mut feature = row.to_owned()?;
-        match self {
-            Self::MixedConvention => Err(crate::BiologicalError::MixedCdsStopConvention
-                .error("CDS segments have conflicting source stop conventions")),
-            Self::UnknownStop => {
-                feature.attributes.push(attribute(UNKNOWN_STOP, "true"));
-                Ok(vec![feature])
-            }
-            Self::Include { new_id, spans } => {
-                if feature.id().is_none() {
-                    let id = feature
-                        .values(crate::annotation::CDS_MODEL_ATTRIBUTE)
-                        .next()
-                        .unwrap_or(new_id)
-                        .to_owned();
-                    feature.attributes.push(attribute("ID", &id));
+        if !self.models.is_empty()
+            && let Some(edit) = self.models.get(&coding_identifier(row)?)
+        {
+            return match edit {
+                ModelEdit::MixedConvention => Err(crate::BiologicalError::MixedCdsStopConvention
+                    .error("CDS segments have conflicting source stop conventions")),
+                ModelEdit::UnknownStop => {
+                    feature.attributes.push(attribute(UNKNOWN_STOP, "true"));
+                    Ok(vec![feature])
                 }
-                include_spans(feature, spans)
-            }
-            Self::Exclude {
-                span,
-                phase,
-                model_id,
-                annotated,
-            } => {
-                let mut output = Vec::new();
-                if *span != feature.interval {
-                    let mut cds = feature.clone();
-                    cds.interval = if row.strand == Strand::Reverse {
-                        Interval::new(span.end(), row.interval.end())?
-                    } else {
-                        Interval::new(row.interval.start(), span.start())?
-                    };
-                    output.push(cds);
-                }
-                if !annotated {
-                    feature.kind = "stop_codon".into();
-                    feature.interval = *span;
-                    feature.phase = Some(*phase);
-                    feature.attributes.retain(|attr| {
-                        !matches!(attr.key.as_str(), "ID" | "kref_cds_id" | "protein_id")
-                    });
-                    if let Some(id) = model_id {
-                        feature.attributes.push(attribute(CODON_MODEL, id));
+                ModelEdit::Include {
+                    new_id,
+                    last,
+                    spans,
+                } => {
+                    if feature.id().is_none() {
+                        let id = feature
+                            .values(crate::annotation::CDS_MODEL_ATTRIBUTE)
+                            .next()
+                            .unwrap_or(new_id)
+                            .to_owned();
+                        feature.attributes.push(attribute("ID", &id));
                     }
-                    output.push(feature);
+                    include_spans(feature, if row.id == *last { spans } else { &[] })
                 }
-                Ok(output)
-            }
+            };
         }
+        let Some(edit) = self.tail.get(&row.id) else {
+            return Ok(vec![feature]);
+        };
+        let mut output = Vec::new();
+        if edit.span != feature.interval {
+            let mut cds = feature.clone();
+            cds.interval = if row.strand == Strand::Reverse {
+                Interval::new(edit.span.end(), row.interval.end())?
+            } else {
+                Interval::new(row.interval.start(), edit.span.start())?
+            };
+            output.push(cds);
+        }
+        if !edit.annotated {
+            feature.kind = "stop_codon".into();
+            feature.interval = edit.span;
+            feature.phase = Some(edit.phase);
+            feature
+                .attributes
+                .retain(|attr| !matches!(attr.key.as_str(), "ID" | "kref_cds_id" | "protein_id"));
+            if let Some(id) = edit.model_id {
+                feature.attributes.push(attribute(CODON_MODEL, id));
+            }
+            output.push(feature);
+        }
+        Ok(output)
     }
+}
+
+struct CachedPlan<'db> {
+    key: (OwnerIdentity<'db>, StopConvention),
+    plan: ConversionPlan<'db>,
+    bytes: usize,
 }
 
 pub(crate) struct ConversionCache<'db> {
     db: &'db ReferenceDb,
-    plans: VecDeque<((OwnerIdentity<'db>, StopConvention), ConversionPlan<'db>)>,
+    plans: VecDeque<CachedPlan<'db>>,
+    budget: usize,
+    retained: usize,
     #[cfg(test)]
     built_plans: usize,
 }
 
 impl<'db> ConversionCache<'db> {
-    pub(crate) fn new(db: &'db ReferenceDb) -> Self {
+    pub(crate) fn new(db: &'db ReferenceDb, budget: usize) -> Self {
         Self {
             db,
             plans: VecDeque::new(),
+            budget,
+            retained: 0,
             #[cfg(test)]
             built_plans: 0,
         }
@@ -125,23 +161,26 @@ impl<'db> ConversionCache<'db> {
             return Ok(vec![row.to_owned()?]);
         }
         let key = (owner_identity(owner)?, target);
-        let plan = if let Some(index) = self.plans.iter().position(|(entry, _)| *entry == key) {
-            self.plans.remove(index).unwrap().1
-        } else {
-            #[cfg(test)]
-            {
-                self.built_plans += 1;
+        if let Some(index) = self.plans.iter().position(|entry| entry.key == key) {
+            let cached = self.plans.remove(index).unwrap();
+            let result = cached.plan.apply(row);
+            self.plans.push_front(cached);
+            return result;
+        }
+        #[cfg(test)]
+        {
+            self.built_plans += 1;
+        }
+        let plan = build_plan(self.db, owner, target)?;
+        let result = plan.apply(row);
+        let bytes = plan.estimated_bytes();
+        if let Some(remaining) = self.budget.checked_sub(bytes) {
+            while self.retained > remaining {
+                let discarded = self.plans.pop_back().expect("retained cache accounting");
+                self.retained -= discarded.bytes;
             }
-            build_plan(self.db, owner, target)?
-        };
-        let result = plan
-            .get(&row.id)
-            .map_or_else(|| Ok(vec![row.to_owned()?]), |edit| edit.apply(row));
-        if plan.len() <= CACHED_ROWS_PER_TRANSCRIPT {
-            if self.plans.len() == CACHED_TRANSCRIPTS {
-                self.plans.pop_back();
-            }
-            self.plans.push_front((key, plan));
+            self.plans.push_front(CachedPlan { key, plan, bytes });
+            self.retained += bytes;
         }
         result
     }
@@ -152,19 +191,14 @@ fn build_plan<'db>(
     owner: FeatureRef<'db>,
     target: StopConvention,
 ) -> Result<ConversionPlan<'db>, Error> {
-    let mut plan = ConversionPlan::new();
+    let mut plan = ConversionPlan::default();
     let model = TranscriptModel::load(db, owner.id)?;
     let models = model.coding_models()?;
     let mut pending = Vec::new();
     for (ordinal, coding) in models.iter().enumerate() {
         match coding.stop_convention(db)? {
             StopConvention::Mixed => {
-                plan.extend(
-                    coding
-                        .segments
-                        .iter()
-                        .map(|row| (row.id, Edit::MixedConvention)),
-                );
+                plan.models.insert(coding.id, ModelEdit::MixedConvention);
             }
             StopConvention::Unknown => {}
             source if source == target => {}
@@ -205,43 +239,35 @@ fn build_plan<'db>(
                 None
             };
             match added {
-                None => plan.extend(
-                    coding
-                        .segments
-                        .iter()
-                        .map(|row| (row.id, Edit::UnknownStop)),
-                ),
+                None => {
+                    plan.models.insert(coding.id, ModelEdit::UnknownStop);
+                }
                 Some(spans) if spans.is_empty() => {}
                 Some(spans) => {
-                    let Some(first) = coding.segments.first() else {
+                    let (Some(first), Some(last)) =
+                        (coding.segments.first(), coding.segments.last())
+                    else {
                         continue;
                     };
-                    let last = coding.segments.last().unwrap().id;
-                    let id = new_split_id(db, first.id)?;
-                    for row in &coding.segments {
-                        let spans = if row.id == last {
-                            spans.clone()
-                        } else {
-                            Vec::new()
-                        };
-                        plan.insert(
-                            row.id,
-                            Edit::Include {
-                                new_id: id.clone(),
-                                spans,
-                            },
-                        );
-                    }
+                    plan.models.insert(
+                        coding.id,
+                        ModelEdit::Include {
+                            new_id: new_split_id(db, first.id)?,
+                            last: last.id,
+                            spans: spans.into_boxed_slice(),
+                        },
+                    );
                 }
             }
         } else {
-            plan.extend(removed_stop(db, &model, coding, stops, phase)?);
+            plan.tail
+                .extend(removed_stop(db, &model, coding, stops, phase)?);
         }
     }
     Ok(plan)
 }
 
-fn new_split_id(db: &ReferenceDb, first: FeatureId) -> Result<Arc<str>, Error> {
+fn new_split_id(db: &ReferenceDb, first: FeatureId) -> Result<Box<str>, Error> {
     let prefix = format!("kref-stop-CDS:{}", first.0);
     let mut id = prefix.clone();
     let mut suffix = 1;
@@ -315,7 +341,7 @@ fn removed_stop<'db>(
     coding: &CodingModel<'db>,
     stop_rows: &[FeatureRef<'_>],
     initial_phase: u8,
-) -> Result<Vec<(FeatureId, Edit<'db>)>, Error> {
+) -> Result<Vec<(FeatureId, TerminalEdit<'db>)>, Error> {
     let mut remaining = 3;
     let mut tail = Vec::new();
     for segment in coding.segments.iter().rev() {
@@ -361,7 +387,7 @@ fn removed_stop<'db>(
             previous += span.len();
             (
                 id,
-                Edit::Exclude {
+                TerminalEdit {
                     span,
                     phase,
                     model_id,
@@ -411,7 +437,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("models.kref");
         let mut gtf = String::new();
-        for n in 0..=CACHED_TRANSCRIPTS {
+        for n in 0..34 {
             let attrs = format!("gene_id \"g{n}\"; transcript_id \"t{n}\";");
             for (kind, start, end, phase) in [
                 ("exon", 1, 9, "."),
@@ -426,7 +452,7 @@ mod tests {
         builder.add_annotation(gtf.as_bytes(), Format::Gtf).unwrap();
         builder.finish(&path).unwrap();
         let db = ReferenceDb::open(&path).unwrap();
-        let mut cache = ConversionCache::new(&db);
+        let mut cache = ConversionCache::new(&db, DEFAULT_CACHE_BYTES);
         let select = |n: usize, start| {
             let name = format!("t{n}");
             let owner = db
@@ -461,13 +487,75 @@ mod tests {
         assert_eq!(cache.built_plans, 2);
         assert_eq!(a[0].id(), c[0].id());
         assert_eq!(c[0].interval.end(), 9);
-        for n in 2..=CACHED_TRANSCRIPTS {
+        for n in 2..34 {
             let (row, owner) = select(n, 3);
             cache.convert(row, owner, StopConvention::Included).unwrap();
         }
-        assert_eq!(cache.plans.len(), CACHED_TRANSCRIPTS);
-        let (row, owner) = select(1, 3);
-        cache.convert(row, owner, StopConvention::Included).unwrap();
-        assert_eq!(cache.built_plans, CACHED_TRANSCRIPTS + 2);
+        assert_eq!(cache.plans.len(), 34);
+        for n in 0..34 {
+            let (row, owner) = select(n, 3);
+            cache.convert(row, owner, StopConvention::Included).unwrap();
+        }
+        assert_eq!(cache.built_plans, 34);
+
+        let (row, owner) = select(0, 3);
+        let one_plan_bytes = build_plan(&db, owner, StopConvention::Included)
+            .unwrap()
+            .estimated_bytes();
+        let mut constrained = ConversionCache::new(&db, one_plan_bytes);
+        constrained
+            .convert(row, owner, StopConvention::Included)
+            .unwrap();
+        let (second_row, second_owner) = select(1, 3);
+        constrained
+            .convert(second_row, second_owner, StopConvention::Included)
+            .unwrap();
+        assert_eq!(constrained.plans.len(), 1);
+        assert!(constrained.retained <= one_plan_bytes);
+        constrained
+            .convert(row, owner, StopConvention::Included)
+            .unwrap();
+        assert_eq!(constrained.built_plans, 3);
+    }
+
+    #[test]
+    fn long_cds_uses_one_compact_plan_on_both_sides_of_the_old_row_limit() {
+        for count in [512, 513] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("long.kref");
+            let attrs = "gene_id \"g\"; transcript_id \"t\";";
+            let mut gtf = format!("c\ts\texon\t1\t{}\t.\t+\t.\t{attrs}\n", count * 3);
+            for i in 0..count {
+                writeln!(
+                    gtf,
+                    "c\ts\tCDS\t{}\t{}\t.\t+\t0\t{attrs}",
+                    i * 3 + 1,
+                    i * 3 + 3
+                )
+                .unwrap();
+            }
+            let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+            builder.add_annotation(gtf.as_bytes(), Format::Gtf).unwrap();
+            builder.finish(&path).unwrap();
+            let db = ReferenceDb::open(&path).unwrap();
+            let owner_id = db.lookup(Lookup::Id("t")).unwrap().next().unwrap().unwrap();
+            let owner = db.feature(owner_id).unwrap();
+            let mut cache = ConversionCache::new(&db, DEFAULT_CACHE_BYTES);
+            let mut checked = 0;
+            for id in db.children(owner_id).unwrap() {
+                let row = db.feature(id.unwrap()).unwrap();
+                if row.kind != "CDS" {
+                    continue;
+                }
+                let converted = cache.convert(row, owner, StopConvention::Included).unwrap();
+                assert_eq!(converted[0].values(UNKNOWN_STOP).next(), Some("true"));
+                assert_eq!(converted[0].interval, row.interval);
+                checked += 1;
+            }
+            assert_eq!(checked, count);
+            assert_eq!(cache.built_plans, 1);
+            assert_eq!(cache.plans[0].plan.models.len(), 1);
+            assert!(cache.plans[0].plan.tail.is_empty());
+        }
     }
 }

@@ -164,6 +164,7 @@ impl GeneticCode {
 pub struct GeneticCodeResolver {
     contigs: BTreeMap<String, GeneticCode>,
     legacy_stop_convention: StopConvention,
+    stop_dialects: [bool; 2],
     annotation_rows: Option<Vec<crate::annotation::AnnotationRows>>,
 }
 
@@ -214,8 +215,27 @@ impl GeneticCodeResolver {
         {
             return Err(invalid("invalid annotation source row ranges"));
         }
+        let stop_dialects = match &manifest.annotation_rows {
+            Some(ranges) => {
+                use crate::annotation::Format;
+                let mut present = [false; 2];
+                for range in ranges {
+                    match range.format {
+                        Format::Gff3 => present[0] = true,
+                        Format::Gtf => present[1] = true,
+                        _ => {}
+                    }
+                }
+                present
+            }
+            None => [
+                stop_convention == StopConvention::Included,
+                stop_convention == StopConvention::Separate,
+            ],
+        };
         Ok(Self {
             contigs,
+            stop_dialects,
             legacy_stop_convention: stop_convention,
             annotation_rows: manifest.annotation_rows,
         })
@@ -250,15 +270,10 @@ impl GeneticCodeResolver {
     }
 
     pub(crate) fn may_convert_stop_conventions(&self, target: StopConvention) -> bool {
-        match &self.annotation_rows {
-            Some(rows) => rows.iter().any(|source| {
-                let convention = self.stop_convention(FeatureId(source.start));
-                convention != StopConvention::Unknown && convention != target
-            }),
-            None => {
-                self.legacy_stop_convention != StopConvention::Unknown
-                    && self.legacy_stop_convention != target
-            }
+        match target {
+            StopConvention::Included => self.stop_dialects[1],
+            StopConvention::Separate => self.stop_dialects[0],
+            _ => self.stop_dialects.iter().any(|present| *present),
         }
     }
 

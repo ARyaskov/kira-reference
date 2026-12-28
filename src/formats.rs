@@ -592,9 +592,15 @@ pub struct AnnotationExport<'db> {
 
 impl<'db> AnnotationExport<'db> {
     pub fn new(db: &'db ReferenceDb) -> Self {
+        Self::with_cache_budget(db, crate::cds_interchange::DEFAULT_CACHE_BYTES)
+    }
+
+    /// Retain recent conversion plans within an estimated byte budget.
+    /// A zero budget keeps only the conversion plan for the current row.
+    pub fn with_cache_budget(db: &'db ReferenceDb, bytes: usize) -> Self {
         Self {
             db,
-            conversions: ConversionCache::new(db),
+            conversions: ConversionCache::new(db, bytes),
         }
     }
 
@@ -642,6 +648,7 @@ impl<'db> AnnotationExport<'db> {
 }
 
 /// Write one reference record in GFF3, incorporating proven GTF stop spans.
+/// Reuse an [AnnotationExport] across rows to share conversion plans.
 pub fn write_gff3_from_reference(
     db: &ReferenceDb,
     row: FeatureRef<'_>,
