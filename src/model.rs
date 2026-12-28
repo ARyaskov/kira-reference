@@ -70,18 +70,8 @@ pub struct GeneMap<'a> {
 }
 
 fn identifier<'a>(row: FeatureRef<'a>, key: &'a str) -> Result<&'a str, Error> {
-    let mut values = row.values(key);
-    let value = values
-        .next()
-        .transpose()?
-        .ok_or_else(|| invalid(format!("missing {key} at row {}", row.id.0)))?;
-    if value.is_empty() || value.contains(['\t', '\r', '\n']) || values.next().is_some() {
-        return Err(invalid(format!(
-            "invalid or ambiguous {key} at row {}",
-            row.id.0
-        )));
-    }
-    Ok(value)
+    crate::interop::individual_group(row, key)?
+        .ok_or_else(|| invalid(format!("missing {key} at row {}", row.id.0)))
 }
 
 impl ReferenceDb {

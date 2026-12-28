@@ -128,3 +128,42 @@ fn explicit_gene_bridges_disjoint_transcripts_and_preserves_namespaced_labels() 
         [("1:t1", "1:g"), ("1:t2", "1:g")]
     );
 }
+
+#[test]
+fn gene_map_and_saf_resolve_identical_repeated_labels_once() {
+    let input = concat!(
+        "x\ts\tgene\t1\t6\t.\t+\t.\tgene_id \"g\"; gene_id \"g\";\n",
+        "x\ts\ttranscript\t1\t6\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\"; transcript_id \"t\";\n",
+        "x\ts\texon\t1\t6\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n",
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ref");
+    let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    b.add_annotation(input.as_bytes(), Format::Gtf).unwrap();
+    b.finish(&path).unwrap();
+    let db = ReferenceDb::open(path).unwrap();
+    assert_eq!(
+        db.source_gene_map()
+            .unwrap()
+            .pairs
+            .into_iter()
+            .collect::<Vec<_>>(),
+        [("t", "g")]
+    );
+    let mut saf = Vec::new();
+    kira_reference::interop::write_saf(&db, "exon", "gene_id", &mut saf).unwrap();
+    assert_eq!(
+        std::str::from_utf8(&saf).unwrap().lines().nth(1),
+        Some("g\tx\t1\t6\t+")
+    );
+    let mut bad = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    assert!(
+        bad.add_annotation(
+            input
+                .replacen("gene_id \"g\"", "gene_id \"other\"", 1)
+                .as_bytes(),
+            Format::Gtf
+        )
+        .is_err()
+    );
+}
