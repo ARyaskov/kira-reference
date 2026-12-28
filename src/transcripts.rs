@@ -292,7 +292,6 @@ impl CdsCompleteness {
     }
 
     fn add_tags(&mut self, row: FeatureRef<'_>) -> Result<(), Error> {
-        self.unspecified_partial |= row.values("partial").next().transpose()? == Some("true");
         for value in row.values("tag") {
             match value? {
                 "cds_start_NF" => self.five_prime_partial = true,

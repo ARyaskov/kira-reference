@@ -716,3 +716,44 @@ fn coding_exceptions_are_scoped_to_their_model_and_gene() {
             })
     );
 }
+
+#[test]
+fn transcript_partial_attribute_does_not_disable_complete_cds_initiation() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("models.gff3"),
+        concat!(
+            "c\ts\tmRNA\t1\t12\t.\t+\t.\tID=partial_tx;partial=true;start_range=.,1\n",
+            "c\ts\tCDS\t4\t12\t.\t+\t0\tParent=partial_tx\n",
+            "c\ts\tmRNA\t1\t12\t.\t+\t.\tID=partial_cds\n",
+            "c\ts\tCDS\t4\t12\t.\t+\t0\tParent=partial_cds;partial=true\n",
+            "##FASTA\n>c\nNNNCTGAAATAA\n",
+        ),
+    )
+    .unwrap();
+    stdout(
+        path,
+        &["build", "--annotation", "models.gff3", "--out", "ref.kref"],
+    );
+    assert_eq!(
+        stdout(path, &["translate", "ref.kref", "--id", "partial_tx"]),
+        ">partial_tx\nMK*\n",
+    );
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "translate",
+                "ref.kref",
+                "--id",
+                "partial_tx",
+                "--allow-partial"
+            ],
+        ),
+        ">partial_tx\nMK*\n",
+    );
+    let partial = run(path, &["translate", "ref.kref", "--id", "partial_cds"]);
+    assert!(!partial.status.success());
+    assert!(String::from_utf8_lossy(&partial.stderr).contains("partial CDS requires"));
+}
