@@ -13,19 +13,28 @@ pub(crate) fn word_count(rows: usize) -> usize {
     if rows == 0 { 0 } else { 2 * leaf_base(rows) }
 }
 
-pub(crate) fn build(rows: &[[u64; 5]]) -> Vec<[u64; 1]> {
-    if rows.is_empty() {
-        return Vec::new();
+pub(crate) struct Maxima {
+    tree: Vec<[u64; 1]>,
+    seen: usize,
+}
+impl Maxima {
+    pub fn new(count: usize) -> Self {
+        Self {
+            tree: vec![[0]; word_count(count)],
+            seen: 0,
+        }
     }
-    let leaves = leaf_base(rows.len());
-    let mut tree = vec![[0]; word_count(rows.len())];
-    for (index, chunk) in rows.chunks(BLOCK_ROWS).enumerate() {
-        tree[leaves + index][0] = chunk.iter().map(|row| row[3]).max().unwrap_or(0);
+    pub fn add(&mut self, end: u64) {
+        let leaf = self.tree.len() / 2 + self.seen / BLOCK_ROWS;
+        self.tree[leaf][0] = self.tree[leaf][0].max(end);
+        self.seen += 1;
     }
-    for index in (1..leaves).rev() {
-        tree[index][0] = tree[2 * index][0].max(tree[2 * index + 1][0]);
+    pub fn finish(&mut self) -> &[[u64; 1]] {
+        for i in (1..self.tree.len() / 2).rev() {
+            self.tree[i][0] = self.tree[i * 2][0].max(self.tree[i * 2 + 1][0]);
+        }
+        &self.tree
     }
-    tree
 }
 
 struct Node {
@@ -99,7 +108,11 @@ mod tests {
     fn landmark_only_keeps_its_own_block_and_hits_remain_ordered() {
         let mut rows: Vec<_> = (0..1024).map(|i| [0, 0, i * 2, i * 2 + 1, i]).collect();
         rows[0][3] = 2048;
-        let tree = build(&rows);
+        let mut maxima = Maxima::new(rows.len());
+        for row in &rows {
+            maxima.add(row[3]);
+        }
+        let tree = maxima.finish();
         let mut forward = Cursor::new(rows.len(), 0..1023, false);
         let mut visited = 0;
         let mut read_max = |i: usize| {

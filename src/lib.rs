@@ -132,3 +132,4 @@ mod interval_index;
 pub use db::VerificationLevel;
 mod planner;
 pub use planner::QueryPlan;
+mod staging;

@@ -1,4 +1,5 @@
 use crate::identity::{SequenceDigest, Source};
+use crate::staging::{Sorter, Table};
 use crate::{
     Error, Hardware, Interval,
     annotation::{Attribute, Entry, Feature, Format, Reader, Strand, read_line},
@@ -47,6 +48,7 @@ struct Contig {
     sequence_start: u64,
     sequence_len: Option<u64>,
     annotation_end: u64,
+    annotation_start: Option<u64>,
     declared_region: Option<Interval>,
 }
 
@@ -67,6 +69,17 @@ impl Pool {
         location
     }
 
+    fn posting(&self, row: &[u64; 3]) -> (u64, &str, &str, u64) {
+        (
+            row[0] >> 62,
+            self.get(unpack(row[1])),
+            self.get(unpack(row[2])),
+            row[0] & ((1 << 62) - 1),
+        )
+    }
+    fn coordinate(&self, row: &[u64; 5]) -> (&str, u64, u64, u64) {
+        (self.get([row[0], row[1]]), row[2], row[3], row[4])
+    }
     fn get(&self, [offset, len]: [u64; 2]) -> &str {
         std::str::from_utf8(&self.bytes[offset as usize..(offset + len) as usize]).unwrap()
     }
@@ -84,15 +97,16 @@ struct Inference {
 type LookupKey = (u64, [u64; 2], [u64; 2]);
 
 /// Build a reference from sequential readers. Sequences are spooled to a
-/// temporary file. Annotation rows and index construction state remain in RAM.
+/// temporary file. Row buffers and index sorts spill independently. Names and the graph stay in memory.
 pub struct ReferenceBuilder {
     options: BuildOptions,
     hardware: Hardware,
     pool: Pool,
     contigs: BTreeMap<String, Contig>,
-    records: Vec<[u64; 13]>,
-    attributes: Vec<[u64; 3]>,
-    lookup: Vec<[u64; 3]>,
+    records: Table<13>,
+    coordinates: Sorter<5>,
+    attributes: Table<3>,
+    lookup: Sorter<3>,
     names: HashMap<[u64; 2], Vec<u64>>,
     parent_names: Vec<(u64, [u64; 2])>,
     inferred: BTreeMap<(String, bool), Inference>,
@@ -121,13 +135,14 @@ impl ReferenceBuilder {
             tempfile::tempfile()?
         };
         Ok(Self {
+            records: Table::new(options.memory_limit / 16, options.temp_dir.clone()),
+            coordinates: Sorter::new(options.memory_limit / 16, options.temp_dir.clone()),
+            attributes: Table::new(options.memory_limit / 8, options.temp_dir.clone()),
+            lookup: Sorter::new(options.memory_limit / 4, options.temp_dir.clone()),
             options,
             hardware,
             pool: Pool::default(),
             contigs: BTreeMap::new(),
-            records: Vec::new(),
-            attributes: Vec::new(),
-            lookup: Vec::new(),
             names: HashMap::new(),
             parent_names: Vec::new(),
             inferred: BTreeMap::new(),
@@ -155,7 +170,15 @@ impl ReferenceBuilder {
 
     fn charge(&mut self, bytes: usize) -> Result<(), Error> {
         self.annotation_cost = self.annotation_cost.saturating_add(bytes);
-        if self.annotation_cost > self.options.memory_limit {
+        let metadata = self
+            .pool
+            .bytes
+            .len()
+            .saturating_mul(2)
+            .saturating_add(self.pool.offsets.len().saturating_mul(64))
+            .saturating_add(self.inferred.len().saturating_mul(224))
+            .saturating_add(self.names.len().saturating_mul(96));
+        if self.annotation_cost.saturating_add(metadata) > self.options.memory_limit / 2 {
             return Err(invalid(format!(
                 "annotation construction exceeds the {}-byte staging budget",
                 self.options.memory_limit
@@ -336,7 +359,7 @@ impl ReferenceBuilder {
                 .get(id.as_str())
                 .and_then(|id| self.names.get(id))
             {
-                let row = self.records[rows[0] as usize];
+                let row = self.records.get(rows[0] as usize)?;
                 let actual_kind = self.pool.get([row[4], row[5]]);
                 if actual_kind != kind && !(is_transcript && actual_kind == "mRNA") {
                     return Err(invalid(format!(
@@ -390,19 +413,16 @@ impl ReferenceBuilder {
     }
 
     fn push_feature(&mut self, feature: &Feature) -> Result<(), Error> {
-        let text_bytes = feature.attributes.iter().fold(
-            feature.contig.len() + feature.kind.len() + feature.source.len(),
-            |total, attribute| {
-                attribute
-                    .values
-                    .iter()
-                    .fold(total + attribute.key.len(), |total, value| {
-                        total.saturating_add(value.len()).saturating_add(144)
-                    })
-            },
-        );
-        self.charge(text_bytes.saturating_mul(4).saturating_add(448))?;
+        // Graph degree, topological worklist and block maxima are resident.
+        self.charge(18)?;
         let contig = self.contig(&feature.contig);
+        contig.annotation_start = Some(
+            contig
+                .annotation_start
+                .map_or(feature.interval.start(), |v| {
+                    v.min(feature.interval.start())
+                }),
+        );
         contig.annotation_end = contig.annotation_end.max(feature.interval.end());
         let [contig_offset, contig_len] = contig.name;
         let [source_offset, source_len] = self.pool.intern(&feature.source);
@@ -414,7 +434,8 @@ impl ReferenceBuilder {
             let key = self.pool.intern(&attribute.key);
             for value in &attribute.values {
                 let val = self.pool.intern(value);
-                self.attributes.push([pack(key)?, pack(val)?, group as u64]);
+                self.attributes
+                    .push([pack(key)?, pack(val)?, group as u64])?;
                 self.index((2, key, val), record)?;
                 match attribute.key.as_str() {
                     "ID" => {
@@ -424,13 +445,26 @@ impl ReferenceBuilder {
                     key if crate::annotation::is_indexed_alias(key) => {
                         self.index((3, val, [0, 0]), record)?;
                     }
-                    "Parent" => self.parent_names.push((record, val)),
+                    "Parent" => {
+                        self.charge(24)?;
+                        self.parent_names.push((record, val))
+                    }
                     _ => {}
                 }
             }
         }
         let phase = feature.phase.map_or(3, u64::from);
         let strand = feature.strand.symbol() as u64;
+        self.coordinates.push(
+            [
+                contig_offset,
+                contig_len,
+                feature.interval.start(),
+                feature.interval.end(),
+                record,
+            ],
+            |row| self.pool.coordinate(row),
+        )?;
         self.records.push([
             contig_offset,
             contig_len,
@@ -445,7 +479,7 @@ impl ReferenceBuilder {
             feature.score.map_or(u64::MAX, f64::to_bits),
             attr_start,
             self.attributes.len() as u64 - attr_start,
-        ]);
+        ])?;
         Ok(())
     }
 
@@ -454,7 +488,9 @@ impl ReferenceBuilder {
             return Err(invalid("KREF row count exceeds posting limit"));
         }
         self.lookup
-            .push([category << 62 | record, pack(key)?, pack(value)?]);
+            .push([category << 62 | record, pack(key)?, pack(value)?], |row| {
+                self.pool.posting(row)
+            })?;
         Ok(())
     }
 
@@ -520,10 +556,13 @@ impl ReferenceBuilder {
 
     fn graph(&mut self) -> Result<Vec<[u64; 3]>, Error> {
         for (name, rows) in &self.names {
-            let first = self.records[rows[0] as usize];
+            if rows.len() == 1 {
+                continue;
+            }
+            let first = self.records.get(rows[0] as usize)?;
             let mut coordinates = BTreeSet::new();
             for &row in rows {
-                let row = self.records[row as usize];
+                let row = self.records.get(row as usize)?;
                 if row[..2] != first[..2]
                     || row[4..6] != first[4..6]
                     || row[8] != first[8]
@@ -543,7 +582,7 @@ impl ReferenceBuilder {
                 .get(&name)
                 .ok_or_else(|| invalid(format!("missing parent {}", self.pool.get(name))))?
                 .len();
-            self.charge(count.saturating_mul(128))?;
+            self.charge(count.saturating_mul(56))?;
             for &parent in &self.names[&name] {
                 edges.push([0, child, parent]);
                 edges.push([1, parent, child]);
@@ -582,22 +621,6 @@ impl ReferenceBuilder {
         Ok(edges)
     }
 
-    fn coordinate_index(&self) -> Vec<[u64; 5]> {
-        let mut index: Vec<_> = self
-            .records
-            .iter()
-            .enumerate()
-            .map(|(id, row)| [row[0], row[1], row[6], row[7], id as u64])
-            .collect();
-        index.sort_unstable_by(|left, right| {
-            self.pool
-                .get([left[0], left[1]])
-                .cmp(self.pool.get([right[0], right[1]]))
-                .then(left[2..5].cmp(&right[2..5]))
-        });
-        index
-    }
-
     /// Publish a new reference atomically. An existing destination is preserved.
     pub fn finish(mut self, destination: impl AsRef<Path>) -> Result<(), Error> {
         if self.failed || self.flags == 0 {
@@ -626,49 +649,40 @@ impl ReferenceBuilder {
                 )));
             }
             contigs.push([contig.name[0], contig.name[1], contig.sequence_start, len]);
-        }
-        for row in &self.records {
-            let name = self.pool.get([row[0], row[1]]);
-            if self.contigs[name]
-                .declared_region
-                .is_some_and(|region| row[6] < region.start() || row[7] > region.end())
-            {
+            if contig.declared_region.is_some_and(|region| {
+                contig
+                    .annotation_start
+                    .is_some_and(|start| start < region.start())
+                    || contig.annotation_end > region.end()
+            }) {
                 return Err(invalid(format!(
                     "feature outside declared sequence-region for {name}"
                 )));
             }
         }
         let graph = self.graph()?;
-        let mut lookup = std::mem::take(&mut self.lookup);
-        let sort_lookup = |rows: &mut Vec<[u64; 3]>| {
-            rows.sort_unstable_by(|left, right| {
-                let key = |row: &[u64; 3]| {
-                    (
-                        row[0] >> 62,
-                        self.pool.get(unpack(row[1])),
-                        self.pool.get(unpack(row[2])),
-                        row[0] & ((1 << 62) - 1),
-                    )
-                };
-                key(left).cmp(&key(right))
-            });
-            rows.dedup();
+        drop(self.names);
+        drop(self.pool.offsets);
+        let pool = Pool {
+            bytes: self.pool.bytes,
+            offsets: HashMap::new(),
         };
-        let coordinates = if self.threads > 1 {
-            std::thread::scope(|scope| {
-                let worker =
-                    std::thread::Builder::new().spawn_scoped(scope, || self.coordinate_index())?;
-                sort_lookup(&mut lookup);
+        let coordinate = |row: &[u64; 5]| pool.coordinate(row);
+        let posting = |row: &[u64; 3]| pool.posting(row);
+        if self.threads > 1 {
+            std::thread::scope(|scope| -> Result<(), Error> {
+                let worker = std::thread::Builder::new()
+                    .spawn_scoped(scope, || self.coordinates.prepare(coordinate))?;
+                self.lookup.prepare(posting)?;
                 worker
                     .join()
-                    .map_err(|_| invalid("coordinate worker failed"))
-            })?
+                    .map_err(|_| invalid("coordinate worker failed"))?
+            })?;
         } else {
-            sort_lookup(&mut lookup);
-            self.coordinate_index()
-        };
-        self.lookup = lookup;
-        let interval_maxima = interval_index::build(&coordinates);
+            self.coordinates.prepare(coordinate)?;
+            self.lookup.prepare(posting)?;
+        }
+        let mut interval_maxima = interval_index::Maxima::new(self.records.len());
         let destination = destination.as_ref();
         let directory = destination
             .parent()
@@ -687,11 +701,13 @@ impl ReferenceBuilder {
                 offset += padding;
                 let mut buffer = SectionWriter::new(&mut output);
                 match index {
-                    STRINGS => buffer.write_all(&self.pool.bytes)?,
-                    FEATURES => write_table(&mut buffer, &self.records)?,
-                    ATTRIBUTES => write_table(&mut buffer, &self.attributes)?,
-                    LOOKUP => write_table(&mut buffer, &self.lookup)?,
-                    COORDINATES => write_table(&mut buffer, &coordinates)?,
+                    STRINGS => buffer.write_all(&pool.bytes)?,
+                    FEATURES => self.records.write(&mut buffer)?,
+                    ATTRIBUTES => self.attributes.write(&mut buffer)?,
+                    LOOKUP => self.lookup.write(&mut buffer, posting, |_| {})?,
+                    COORDINATES => self
+                        .coordinates
+                        .write(&mut buffer, coordinate, |row| interval_maxima.add(row[3]))?,
                     GRAPH => {
                         for rows in graph.chunks(4096) {
                             let packed = rows
@@ -718,7 +734,7 @@ impl ReferenceBuilder {
                     }
                     METADATA => write_table(&mut buffer, &[metadata, identity])?,
                     COMMENTS => write_table(&mut buffer, &self.comments)?,
-                    INTERVAL_MAXIMA => write_table(&mut buffer, &interval_maxima)?,
+                    INTERVAL_MAXIMA => write_table(&mut buffer, interval_maxima.finish())?,
                     SEQUENCE_CHECKSUMS => buffer.write_all(&sequence_checksums)?,
                     _ => unreachable!(),
                 }
