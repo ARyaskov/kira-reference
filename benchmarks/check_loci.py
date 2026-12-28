@@ -13,7 +13,7 @@ from compare_panel import digest
 from validate_real import json_signature, read_gtf
 
 
-def run(before, after, panel, source):
+def run(before, after, panel, source, legacy=False):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         gtf = root / "loci.gtf"
@@ -34,7 +34,7 @@ def run(before, after, panel, source):
                 [binary, "validate", gtf, "--profile", "biological", "--report", "-", "--fasta",
                  panel / "chr22.fa.gz"]))
             row["diagnostics"] = Counter(item["code"] for item in validation["diagnostics"])
-            if row["diagnostics"]["internal_stop"] != (2 if side == "after" else 0):
+            if row["diagnostics"]["internal_stop"] != (0 if legacy and side == "before" else 2):
                 raise ValueError("unexpected partial-tail diagnostics")
             # The bare label is the gene ID in both of these GTF records.
             for tx in names:
@@ -42,7 +42,7 @@ def run(before, after, panel, source):
                                          text=True, capture_output=True)
                 row[tx] = dict(exit=product.returncode, message=product.stderr.strip(),
                                suffix="".join(product.stdout.splitlines()[1:])[-4:])
-                if side == "after" and (not product.returncode or "internal stop" not in product.stderr):
+                if (not legacy or side == "after") and (not product.returncode or "internal stop" not in product.stderr):
                     raise ValueError(f"missing internal stop for {tx}")
             db.unlink()
             for mode in ("source", "shared"):
@@ -74,6 +74,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("before", "after", "panel", "source", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--legacy", action="store_true", help="expect the pre-round-five tail bug in the baseline")
     args = parser.parse_args()
-    report = run(args.before, args.after, args.panel, args.source)
+    report = run(args.before, args.after, args.panel, args.source, args.legacy)
     args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")

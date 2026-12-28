@@ -50,3 +50,29 @@ class RefSeqPanel(unittest.TestCase):
             path.write_bytes(header)
             with self.assertRaises(ValueError):
                 data_sections(path)
+
+
+class ReviewedPanel(unittest.TestCase):
+    def test_shared_regressions_cannot_pass_by_agreement(self):
+        import json
+        import copy
+        from refseq import require_reviewed_panel
+        panel = json.loads(Path(__file__).with_name("validation-round5.json").read_text())
+        for pair in panel["datasets"].values():
+            pair["before"] = pair["after"]
+        require_reviewed_panel(panel)
+        for field in ("protein", "count", "coverage", "digest", "rotated"):
+            changed = copy.deepcopy(panel)
+            row = changed["datasets"]["chr22"]["after"]
+            if field == "protein":
+                row["refseq"]["differences"][0]["observed"] = "K"
+            if field == "count":
+                row["refseq"]["counts"]["matched"] -= 1
+            if field == "coverage":
+                changed["datasets"]["gencode"]["after"]["audit"]["provider"]["protein"]["matched"] -= 1
+            if field == "digest":
+                changed["refseq_inputs"]["links"] = "invalid"
+            if field == "rotated":
+                changed["datasets"]["chrM"]["after"]["rotated"].popitem()
+            with self.assertRaises(ValueError, msg=field):
+                require_reviewed_panel(changed)

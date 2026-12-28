@@ -10,6 +10,7 @@ import struct
 import sys
 
 import refseq
+import native_mito
 import rotated_mito
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
@@ -108,6 +109,17 @@ def compare(args):
                         raise ValueError("slice checksum mismatch")
                 if probe["id_index"]["native"]["checksum"] != before["probe"]["id_index"]["native"]["checksum"]:
                     raise ValueError("ID posting checksum mismatch")
+    if args.reviewed:
+        refseq.require_reviewed_panel(result)
+        if not args.native_mito:
+            raise ValueError("reviewed comparisons require the native mitochondrial GFF3")
+    if args.native_mito:
+        if digest(args.native_mito) != native_mito.SHA256:
+            raise ValueError("unreviewed native RefSeq GFF3")
+        for side, tools in paths.items():
+            result["datasets"]["chrM"][side]["native"] = native_mito.audit(
+                tools["binary"], args.native_mito, read_genomes(args.data / "chrM.fa.gz")["chrM"],
+                dict(fasta_records(args.data / "chrM.pep")))
     return result
 
 
@@ -118,6 +130,8 @@ if __name__ == "__main__":
             parser.add_argument(f"{side}_{program}", type=Path)
     parser.add_argument("data", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--native-mito", type=Path)
+    parser.add_argument("--reviewed", action="store_true", help="require reviewed coverage and exact provider outcomes")
     parser.add_argument("--refseq-links", type=Path)
     parser.add_argument("--refseq-proteins", type=Path)
     options = parser.parse_args()

@@ -65,3 +65,22 @@ def audit(batch, db, links, proteins, fasta_records):
         if proc.wait():
             raise ValueError("batch RefSeq observation failed")
     return report
+
+
+def require_reviewed_panel(panel):
+    """Freeze independent outcomes as well as requiring before/after parity."""
+    from pathlib import Path
+    reviewed = json.loads(Path(__file__).with_name("validation-round5.json").read_text())
+    for key in ("inputs", "refseq_inputs"):
+        if panel.get(key) != reviewed[key]:
+            raise ValueError(f"unreviewed {key}")
+    for name, prior in reviewed["datasets"].items():
+        expected = prior["after"]
+        for side in ("before", "after"):
+            current = panel["datasets"][name][side]
+            for key in ("refseq", "rotated"):
+                if current.get(key) != expected.get(key):
+                    raise ValueError(f"unreviewed {name}/{side}/{key}")
+            for key in ("models", "provider", "region_comparisons"):
+                if current["audit"][key] != expected["audit"][key]:
+                    raise ValueError(f"unreviewed {name}/{side}/{key}")

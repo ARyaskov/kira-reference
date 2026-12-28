@@ -145,6 +145,6 @@ python3 -B benchmarks/compare_panel.py \
 python3 -B benchmarks/recheck_panel.py \
   before/kira-reference before/kref-probe after/kira-reference after/kref-probe \
   panel first.json second.json
-python3 -B benchmarks/check_loci.py before/kira-reference after/kira-reference \
+python3 -B benchmarks/check_loci.py --legacy before/kira-reference after/kira-reference \
   panel hg38.ncbiRefSeq.gtf.gz loci.json
 ```
