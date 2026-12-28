@@ -18,6 +18,34 @@ SUITES = {
 }
 
 
+EXTERNAL_TESTS = {
+    "uncapped_window_duplicate_depth_matches_bcftools",
+    "cross_window_depth_and_allele_depth_match_bcftools",
+    "exported_bam_survives_independent_md_and_cram_checks",
+}
+
+
+def check_external_results(output):
+    passed = {line.split()[1] for line in output.splitlines()
+              if line.startswith("test ") and line.endswith(" ... ok")}
+    missing = EXTERNAL_TESTS - passed
+    if missing:
+        raise ValueError(f"missing independent comparisons: {sorted(missing)}")
+
+
+def run_external(package, flags, env):
+    for name in ("samtools", "bcftools"):
+        command = env.get(name.upper(), name)
+        version = subprocess.check_output([command, "--version"], text=True, errors="replace")
+        print(version.splitlines()[0], flush=True)
+    command = ["cargo", "test", "--locked", *flags, "--features", "kref",
+               "--test", "solid_depth_windows", "--", "--ignored", "--exact",
+               "--format", "pretty", *sorted(EXTERNAL_TESTS)]
+    output = subprocess.check_output(command, cwd=package, env=env, text=True)
+    print(output, flush=True)
+    check_external_results(output)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", choices=PROJECTS)
@@ -25,7 +53,11 @@ def main():
     parser.add_argument("--published", action="store_true")
     parser.add_argument("--locked-consumers", action="store_true")
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--external-tools", action="store_true",
+                        help="require the independent SAMtools and BCFtools checks for kira-bio-tools")
     args = parser.parse_args()
+    if args.external_tools and args.project != "kira-bio-tools":
+        parser.error("--external-tools applies to kira-bio-tools only")
     if args.locked_consumers:
         revisions = json.loads(Path(__file__).with_name("consumers.json").read_text())
         child = {"kira-count": "kira-bam", "kira-bio-tools": "kira-ls-aligner"}.get(args.project)
@@ -52,6 +84,8 @@ def main():
                         ["test", "--features", "kref", *SUITES[args.project]]):
             subprocess.run(["cargo", command[0], "--locked", *flags, *command[1:]],
                            cwd=package, env=env, check=True)
+        if args.external_tools:
+            run_external(package, flags, env)
 
 
 if __name__ == "__main__":

@@ -116,8 +116,17 @@ jobs:
           ref: ${{ fromJSON(steps.pins.outputs.projects)['kira-bio-tools'] }}
           path: kira-bio-tools
           persist-credentials: false
+      - name: Build independent reference tools
+        if: matrix.project == 'kira-bio-tools'
+        working-directory: kira-reference
+        run: bash integrations/build-oracles.sh "$RUNNER_TEMP/kref-oracles" >> "$GITHUB_ENV"
       - name: Check pinned sources and all feature states
-        run: python3 -B integrations/check.py "${{ matrix.project }}" --locked-consumers
+        run: |
+          flags=()
+          if [[ "${{ matrix.project }}" == kira-bio-tools ]]; then
+            flags+=(--external-tools)
+          fi
+          python3 -B integrations/check.py "${{ matrix.project }}" --locked-consumers "${flags[@]}"
         working-directory: kira-reference
       - name: Require unpatched crates.io dependencies
         if: github.event_name == 'workflow_dispatch' && inputs.published

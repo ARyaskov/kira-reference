@@ -81,3 +81,14 @@ Do not ship a rehearsal lockfile as proof of registry availability.
 | Current bundled reader | Yes | Yes |
 
 The optional exact ID index is transient. It adds no on-disk flag.
+
+### Independent checks for the pileup adapter
+
+Run `python3 -B integrations/check.py kira-bio-tools --locked-consumers --external-tools`
+to require the two depth comparisons and the independent BAM, MD and CRAM
+round trip. Missing executables and filtered or ignored cases fail the run.
+The runner uses `SAMTOOLS` and `BCFTOOLS` or resolves the names on PATH.
+The Linux consumer job builds both tools from checksum-pinned 1.25 archives
+using `integrations/build-oracles.sh`. The script requires Bash 5, a C build
+environment, curl, shasum, and zlib, bzip2 and liblzma development headers.
+A successful local bundle test does not establish remote revision availability.

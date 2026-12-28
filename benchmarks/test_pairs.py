@@ -41,3 +41,46 @@ class ComparisonEvidence(unittest.TestCase):
                 self.assertEqual(pair[side]["returncode"], 0)
                 self.assertEqual(pair[side]["sha256"], record["sha256"])
                 self.assertGreater(pair[side]["bytes"], 0)
+
+
+class RoundSeven(unittest.TestCase):
+    def test_byte_identity_and_scoped_commands(self):
+        def read(suffix):
+            return json.loads(Path(__file__).with_name(f"validation-round7{suffix}.json").read_text())
+
+        panel = read("")
+        timings = read("-recheck")
+        self.assertEqual(len(timings), 5)
+        for name, pair in panel["datasets"].items():
+            self.assertEqual(pair["before"]["audit"]["sha256"], pair["after"]["audit"]["sha256"])
+            self.assertEqual(pair["before"]["data_sections"], pair["after"]["data_sections"])
+            for result in timings:
+                for row in result[name].values():
+                    for op in ("build", "verify"):
+                        self.assertEqual(row[op]["returncode"], 0)
+                        self.assertGreater(row[op]["peak_mib"], 0)
+        scoped = read("-scoped")
+        self.assertEqual(scoped["shared_database"], panel["datasets"]["chr22"]["before"]["audit"]["sha256"]["kref"])
+        export = read("-export")
+        self.assertEqual(len(scoped["pairs"]), 5)
+        self.assertEqual(len(export["pairs"]), 5)
+        digests = {}
+        for side in ("before", "after"):
+            binary = panel["tools"][side]["binary"]
+            self.assertEqual(scoped["tools"][side], binary)
+            self.assertEqual(export[side], binary)
+            for pair in export["pairs"]:
+                self.assertEqual(pair[side]["sha256"], export["sha256"])
+                self.assertGreater(pair[side]["bytes"], 0)
+            for pair in scoped["pairs"]:
+                self.assertEqual(set(pair), {"get", "children", "region", "translate", "many_contigs"})
+                for name, rows in pair.items():
+                    row = rows[side]
+                    self.assertEqual(row["returncode"], 0)
+                    sha = row["file_sha256" if name == "many_contigs" else "sha256"]
+                    self.assertEqual(sha, digests.setdefault(name, sha))
+        count = read("-count")
+        self.assertEqual(set(count), set(panel["datasets"]))
+        for pair in count.values():
+            self.assertEqual(pair["before"]["index_sha256"], pair["after"]["index_sha256"])
+            self.assertEqual(pair["before"]["count"]["output_sha256"], pair["after"]["count"]["output_sha256"])
