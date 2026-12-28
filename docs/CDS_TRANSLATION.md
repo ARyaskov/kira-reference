@@ -28,7 +28,7 @@ membership cannot be resolved.
 
 Translation skips initial phase bases once and retains the codons split across
 internal segment boundaries. It checks the initiation codon for a complete model.
-The output uses `X` for an ambiguous codon and `*` for an encoded terminal stop.
+All IUPAC expansions that agree yield their shared amino acid or stop (`*`). Mixed outcomes yield X. The validator flags possible internal stops separately.
 It rejects internal stops. A separately annotated GTF stop codon is omitted
 from CDS and protein output. `--allow-partial` permits annotated partial models
 and incomplete edge codons, emitting the complete codons. Explicit translation

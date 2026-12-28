@@ -767,6 +767,17 @@ fn validate_coding_bases(coding: &CodingSequence, id: FeatureId, report: &mut Va
     }
     if codons[..codons.len() - 1]
         .iter()
+        .any(|&codon| code.classify_codon(codon) == crate::transcripts::CodonOutcome::PossibleStop)
+    {
+        report.feature(
+            "possible_internal_stop",
+            "ambiguous codon may encode an internal stop",
+            id,
+            true,
+        );
+    }
+    if codons[..codons.len() - 1]
+        .iter()
         .any(|&codon| code.amino_acid(codon) == b'*')
     {
         report.feature(

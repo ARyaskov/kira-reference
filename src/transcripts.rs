@@ -35,28 +35,101 @@ impl GeneticCode {
             Self::VertebrateMitochondrial => 2,
         }
     }
+}
+/// The set of translations of an IUPAC triplet under one genetic code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodonOutcome {
+    AminoAcid(u8),
+    Stop,
+    PossibleStop,
+    Unknown,
+}
 
-    pub(crate) fn amino_acid(self, codon: [u8; 3]) -> u8 {
-        let first = codon[0].to_ascii_uppercase();
-        let second = codon[1].to_ascii_uppercase();
-        let third = codon[2].to_ascii_uppercase();
-        let index = |base| b"TCAG".iter().position(|&symbol| symbol == base);
-        if let (Some(a), Some(b), Some(c)) = (index(first), index(second), index(third)) {
-            // The NCBI tables enumerate codons with T, C, A and G in each position.
-            let table = match self {
-                Self::Standard => {
-                    b"FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"
+fn base_mask(base: u8) -> usize {
+    match base.to_ascii_uppercase() {
+        b'T' => 1,
+        b'C' => 2,
+        b'A' => 4,
+        b'G' => 8,
+        b'Y' => 3,
+        b'W' => 5,
+        b'M' => 6,
+        b'H' => 7,
+        b'K' => 9,
+        b'S' => 10,
+        b'B' => 11,
+        b'R' => 12,
+        b'D' => 13,
+        b'V' => 14,
+        b'N' => 15,
+        _ => 0,
+    }
+}
+
+const fn expand(table: &[u8; 64]) -> [CodonOutcome; 4096] {
+    use CodonOutcome::*;
+    let mut out = [Unknown; 4096];
+    let mut index = 0usize;
+    while index < out.len() {
+        let a = index >> 8;
+        let b = (index >> 4) & 15;
+        let c = index & 15;
+        if a != 0 && b != 0 && c != 0 {
+            // Split one ambiguous position into two previously computed subproblems.
+            let split = if !a.is_power_of_two() {
+                a << 8
+            } else if !b.is_power_of_two() {
+                b << 4
+            } else if !c.is_power_of_two() {
+                c
+            } else {
+                0
+            };
+            out[index] = if split == 0 {
+                let symbol = table[(a.trailing_zeros() * 16
+                    + b.trailing_zeros() * 4
+                    + c.trailing_zeros()) as usize];
+                if symbol == b'*' {
+                    Stop
+                } else {
+                    AminoAcid(symbol)
                 }
-                Self::VertebrateMitochondrial => {
-                    b"FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNKKSS**VVVVAAAADDEEGGGG"
+            } else {
+                let bit = split.isolate_lowest_one();
+                match (out[index - bit], out[index - split + bit]) {
+                    (Stop, Stop) => Stop,
+                    (PossibleStop | Stop, _) | (_, PossibleStop | Stop) => PossibleStop,
+                    (AminoAcid(x), AminoAcid(y)) if x == y => AminoAcid(x),
+                    _ => Unknown,
                 }
             };
-            table[a * 16 + b * 4 + c]
-        } else {
-            b'X'
         }
+        index += 1;
+    }
+    out
+}
+
+impl GeneticCode {
+    pub fn classify_codon(self, codon: [u8; 3]) -> CodonOutcome {
+        static STANDARD: [CodonOutcome; 4096] =
+            expand(b"FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG");
+        static MITO: [CodonOutcome; 4096] =
+            expand(b"FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNKKSS**VVVVAAAADDEEGGGG");
+        let [a, b, c] = codon.map(base_mask);
+        let table = match self {
+            Self::Standard => &STANDARD,
+            Self::VertebrateMitochondrial => &MITO,
+        };
+        table[a * 256 + b * 16 + c]
     }
 
+    pub(crate) fn amino_acid(self, codon: [u8; 3]) -> u8 {
+        match self.classify_codon(codon) {
+            CodonOutcome::AminoAcid(symbol) => symbol,
+            CodonOutcome::Stop => b'*',
+            _ => b'X',
+        }
+    }
     pub(crate) fn is_start(self, codon: [u8; 3]) -> bool {
         let codon = codon.map(|base| base.to_ascii_uppercase());
         match self {
@@ -628,7 +701,7 @@ impl CodingSequence {
         &self.exceptions
     }
 
-    /// Translate complete triplets. Stops are represented by '*', ambiguous
+    /// Translate complete triplets. Stops are represented by '*', unresolved
     /// codons by 'X'. A separately annotated GTF stop codon is not appended.
     pub fn translate(&self, options: TranslationOptions) -> Result<Vec<u8>, Error> {
         if !self.exceptions.is_empty() {

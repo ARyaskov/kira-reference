@@ -156,6 +156,15 @@ def canonicalize_provider(sequences, *, protein):
     return seen
 
 
+def resolve_triplet(code, codon):
+    from itertools import product
+    choices = dict(zip(b"TCAGYWMHKSBRDVN",
+                       (b"T", b"C", b"A", b"G", b"TC", b"TA", b"CA", b"TCA",
+                        b"TG", b"CG", b"TCG", b"AG", b"TAG", b"CAG", b"TCAG")))
+    amino = {code[bytes(bases)] for bases in product(*(choices[b] for b in codon))}
+    return amino.pop() if len(amino) == 1 else "X"
+
+
 def expected_model(genome, rows, genetic_code=None):
     declared = [row for row in rows if row.kind in {"transcript", "mRNA", "lnc_RNA", "ncRNA", "tRNA", "rRNA"}]
     if len(declared) != 1:
@@ -223,7 +232,7 @@ def expected_model(genome, rows, genetic_code=None):
     elif triplets[0] not in starts:
         result["protein"] = None, "unsupported_start"
     else:
-        protein = "M" + "".join(code.get(codon, "X") for codon in triplets[1:])
+        protein = "M" + "".join(code.get(codon) or resolve_triplet(code, codon) for codon in triplets[1:])
         result["protein"] = (None, "internal_stop") if "*" in protein[:-1] else (protein.encode("ascii"), "")
     return result
 
