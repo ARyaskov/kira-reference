@@ -481,7 +481,14 @@ fn map_gtf_relationships(feature: &mut Feature) -> Result<(), Error> {
         ));
     }
     let gene = identifier(feature, "gene_id")?;
-    let transcript = identifier(feature, "transcript_id")?;
+    let mut transcript = identifier(feature, "transcript_id")?;
+    // UCSC RefSeq can assign the same label to a gene and its transcript.
+    // Keep the original attributes and disambiguate only structural links.
+    if let Some(tx) = &transcript
+        && gene.as_ref() == Some(tx)
+    {
+        transcript = Some(format!("transcript:{tx}"));
+    }
     let (id, parent) = match feature.kind.as_str() {
         "gene" => (gene, None),
         "transcript" | "mRNA" => (transcript, gene),

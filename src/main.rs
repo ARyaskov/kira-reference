@@ -126,6 +126,8 @@ struct Build {
     /// Use two workers for independent index sorts.
     #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u32).range(1..=2))]
     threads: u32,
+    #[arg(long, value_enum, default_value = "strict")]
+    id_scope: kira_reference::IdScope,
 }
 
 #[derive(Args)]
@@ -339,6 +341,7 @@ fn build(command: &Build, memory_limit: usize) -> Result<(), Error> {
         memory_limit,
         temp_dir: command.tmp_dir.clone(),
     })?;
+    builder.set_id_scope(command.id_scope)?;
     builder.set_threads(command.threads as usize);
     for path in &command.annotation {
         let result = annotation_input(path, command.input_format)
@@ -573,6 +576,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 out: command.output,
                 tmp_dir: None,
                 threads: 1,
+                id_scope: kira_reference::IdScope::Strict,
             },
             cli.memory_limit,
         )?,
@@ -603,6 +607,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                     out: directory.path().join("validation.kref"),
                     tmp_dir: None,
                     threads: 1,
+                    id_scope: kira_reference::IdScope::Strict,
                 },
                 cli.memory_limit,
             )?;

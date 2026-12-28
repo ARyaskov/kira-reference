@@ -115,7 +115,7 @@ pub mod fai;
 pub mod input;
 mod storage;
 
-pub use builder::{BuildOptions, ReferenceBuilder};
+pub use builder::{BuildOptions, IdScope, ReferenceBuilder};
 pub use db::{FeatureId, FeatureRef, Lookup, ReferenceDb, ReferenceHeader};
 
 pub mod projection;

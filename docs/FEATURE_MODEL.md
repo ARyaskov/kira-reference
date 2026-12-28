@@ -11,3 +11,9 @@ GFF3 records sharing an ID must have compatible contig, type, and strand and
 distinct coordinates. This is a conservative multipart policy. Alias
 lookups return every matching row, and symbols can be non-unique. Version
 suffixes remain part of exact IDs.
+
+Each annotation input has its own ID scope. The default `--id-scope strict`
+rejects collisions and links between files. Select `shared` for shards of one
+annotation or `namespaced` to prefix identifiers with the one-based input number.
+UCSC GTF rows with identical gene and transcript labels use a structural
+`transcript:` prefix on the transcript while retaining the input attributes.

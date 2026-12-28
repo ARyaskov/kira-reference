@@ -11,6 +11,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Scope of structural identifiers across annotation inputs.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, clap::ValueEnum)]
+pub enum IdScope {
+    #[default]
+    Strict,
+    Namespaced,
+    Shared,
+}
+
 /// Build options for an immutable reference generation.
 #[derive(Clone, Debug)]
 pub struct BuildOptions {
@@ -91,6 +100,9 @@ pub struct ReferenceBuilder {
     annotation_cost: usize,
     failed: bool,
     threads: usize,
+    scope: IdScope,
+    source: usize,
+    previous_ids: BTreeSet<[u64; 2]>,
 }
 
 impl ReferenceBuilder {
@@ -119,6 +131,9 @@ impl ReferenceBuilder {
             annotation_cost: 0,
             failed: false,
             threads: 1,
+            source: 0,
+            scope: IdScope::Strict,
+            previous_ids: BTreeSet::new(),
         })
     }
 
@@ -138,6 +153,14 @@ impl ReferenceBuilder {
         Ok(())
     }
 
+    pub fn set_id_scope(&mut self, scope: IdScope) -> Result<(), Error> {
+        if self.source != 0 {
+            return Err(invalid("set identifier scope before adding annotations"));
+        }
+        self.scope = scope;
+        Ok(())
+    }
+
     pub fn add_annotation(&mut self, input: impl BufRead, format: Format) -> Result<(), Error> {
         let result = self.read_annotation(input, format);
         self.failed |= result.is_err();
@@ -145,11 +168,42 @@ impl ReferenceBuilder {
     }
 
     fn read_annotation(&mut self, input: impl BufRead, format: Format) -> Result<(), Error> {
+        self.source += 1;
+        if self.scope == IdScope::Strict && self.source > 1 {
+            self.previous_ids.extend(self.names.keys().copied());
+            for (name, _) in self.inferred.keys() {
+                self.previous_ids.insert(self.pool.intern(name));
+            }
+            self.previous_ids
+                .extend(self.parent_names.iter().map(|p| p.1));
+        }
         self.flags |= 1;
         let mut reader = Reader::new(input, format)?;
         while let Some(entry) = reader.next_entry()? {
             match entry {
-                Entry::Feature(feature) => {
+                Entry::Feature(mut feature) => {
+                    for attr in &mut feature.attributes {
+                        if matches!(attr.key.as_str(), "ID" | "Parent" | "Derives_from")
+                            || (format == Format::Gtf
+                                && matches!(attr.key.as_str(), "gene_id" | "transcript_id"))
+                        {
+                            for value in &mut attr.values {
+                                if self.scope == IdScope::Namespaced {
+                                    *value = format!("{}:{value}", self.source);
+                                } else if !self.previous_ids.is_empty()
+                                    && self
+                                        .pool
+                                        .offsets
+                                        .get(value)
+                                        .is_some_and(|k| self.previous_ids.contains(k))
+                                {
+                                    return Err(invalid(format!(
+                                        "identifier {value} spans independent sources; select shared or namespaced scope"
+                                    )));
+                                }
+                            }
+                        }
+                    }
                     if format == Format::Gtf {
                         self.record_gtf_inference(&feature)?;
                     }
@@ -207,7 +261,12 @@ impl ReferenceBuilder {
 
     fn record_gtf_inference(&mut self, feature: &Feature) -> Result<(), Error> {
         let gene = feature.values("gene_id").next();
-        let transcript = feature.values("transcript_id").next();
+        let raw = feature.values("transcript_id").next();
+        let transcript = match feature.kind.as_str() {
+            "gene" => None,
+            "transcript" | "mRNA" => feature.id(),
+            _ => raw.and_then(|_| feature.values("Parent").next()),
+        };
         for (id, is_transcript) in [(gene, false), (transcript, true)] {
             let Some(id) = id else { continue };
             let parent = if is_transcript { gene } else { None };
