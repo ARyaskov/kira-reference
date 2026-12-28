@@ -563,3 +563,66 @@ fn checked_faidx_rejects_late_shifted_and_missing_gzi_entries() {
         assert!(String::from_utf8_lossy(&rejected.stderr).contains("GZI offsets disagree"));
     }
 }
+
+#[test]
+fn unwrapped_reference_longer_than_sixteen_mib_is_streamed_end_to_end() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    let length = 16 * 1024 * 1024 + 4;
+    let mut unwrapped = fs::File::create(path.join("long.fa")).unwrap();
+    unwrapped.write_all(b">x\r\n").unwrap();
+    let chunk = vec![b'A'; 64 * 1024];
+    for _ in 0..length / chunk.len() {
+        unwrapped.write_all(&chunk).unwrap();
+    }
+    // A mixed-case, unterminated final fragment makes off-by-one errors visible.
+    unwrapped.write_all(b"cGTn").unwrap();
+    drop(unwrapped);
+
+    stdout(path, &["index", "--fasta", "long.fa", "--out", "long.fai"]);
+    assert_eq!(
+        fs::read_to_string(path.join("long.fai")).unwrap(),
+        format!("x\t{length}\t4\t{length}\t{length}\n")
+    );
+    let region = format!("x:{}-{length}", length - 4);
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "faidx",
+                "--fasta",
+                "long.fa",
+                "--fai",
+                "long.fai",
+                "--check-fai",
+                "--region",
+                &region
+            ]
+        ),
+        format!(">{region}\nAcGTn\n")
+    );
+    stdout(path, &["build", "--fasta", "long.fa", "--out", "long.kref"]);
+    assert_eq!(
+        stdout(path, &["verify", "long.kref", "--fasta", "long.fa"]),
+        "ok\n"
+    );
+    assert_eq!(
+        stdout(path, &["sequence", "long.kref", "--region", &region]),
+        format!(">{region}\nAcGTn\n")
+    );
+    fs::write(path.join("features.gff3"), "##gff-version 3\n").unwrap();
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "validate",
+                "features.gff3",
+                "--fasta",
+                "long.fa",
+                "--profile",
+                "syntax"
+            ]
+        ),
+        "ok\n"
+    );
+}

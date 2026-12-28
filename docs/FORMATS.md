@@ -50,3 +50,8 @@ pass verifies the FAI geometry and every compressed and uncompressed
 offset in the GZI. Verification consumes the full BGZF stream before
 emitting the requested sequence. The default path checks the offsets
 encountered when seeking to the requested span.
+
+FASTA reads stream fragments independently of line length. FAI construction
+still requires consistent wrapping within each sequence and records its raw
+line width, including LF or CRLF. An unwrapped chromosome and a final line
+without a terminator are supported. FASTA header lengths remain bounded.

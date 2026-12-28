@@ -11,7 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::BufRead;
 
 use crate::Hardware;
-use crate::annotation::{Entry, Format, Reader, read_line};
+use crate::annotation::{Entry, Format, Reader};
+use crate::fasta::{self, Event};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum ValidationProfile {
@@ -65,7 +66,7 @@ impl SequenceAlphabet {
         let base = symbol.to_ascii_uppercase();
         let shared = b"ACGRYSWKMBDHVN".contains(&base);
         match self {
-            Self::Permissive => crate::fai::sequence_symbol(symbol),
+            Self::Permissive => fasta::sequence_symbol(symbol),
             Self::Dna => shared || base == b'T',
             Self::Rna => shared || base == b'U',
             Self::Protein => base.is_ascii_uppercase() || base == b'*',
@@ -772,45 +773,48 @@ pub fn validate_syntax(
     Ok(())
 }
 
-/// Scan FASTA syntax using the same bounded line reader as reference construction.
+/// Scan FASTA syntax with bounded sequence fragments.
 pub fn validate_fasta_syntax(
-    mut input: impl BufRead,
+    input: impl BufRead,
     alphabet: SequenceAlphabet,
     report: &mut ValidationReport,
 ) -> Result<(), Error> {
-    let hardware = Hardware::detect()?;
-    let mut line = Vec::new();
     let mut header = false;
-    let mut line_number = 0;
-    while read_line(&mut input, &mut line, 16 * 1024 * 1024, hardware)? {
-        line_number += 1;
-        if let Some(value) = line.strip_prefix(b">") {
-            let name = std::str::from_utf8(value)
-                .ok()
-                .and_then(|value| value.split_ascii_whitespace().next());
-            if name.is_none() {
-                report.error(
-                    "fasta_header",
-                    format!("invalid FASTA header on line {line_number}"),
-                );
+    let mut missing_header_line = None;
+    let mut invalid_symbol_line = None;
+    fasta::scan(input, Hardware::detect()?, |event| {
+        match event {
+            Event::Header { text, line, .. } => {
+                if fasta::header_name(text).is_err() {
+                    report.error(
+                        "fasta_header",
+                        format!("invalid FASTA header on line {line}"),
+                    );
+                }
+                header = true;
             }
-            header = true;
-        } else if !line.is_empty() {
-            if !header {
-                report.error(
-                    "fasta_header",
-                    format!("sequence before FASTA header on line {line_number}"),
-                );
+            Event::Bases { bytes, line } => {
+                if !header && missing_header_line != Some(line) {
+                    missing_header_line = Some(line);
+                    report.error(
+                        "fasta_header",
+                        format!("sequence before FASTA header on line {line}"),
+                    );
+                }
+                if invalid_symbol_line != Some(line)
+                    && bytes.iter().any(|&byte| !alphabet.accepts(byte))
+                {
+                    invalid_symbol_line = Some(line);
+                    report.error(
+                        "sequence_alphabet",
+                        format!("disallowed sequence symbol on FASTA line {line}"),
+                    );
+                }
             }
-            if line.iter().any(|&byte| !alphabet.accepts(byte)) {
-                report.error(
-                    "sequence_alphabet",
-                    format!("disallowed sequence symbol on FASTA line {line_number}"),
-                );
-            }
+            Event::SequenceLine { .. } => {}
         }
-        line.clear();
-    }
+        Ok(())
+    })?;
     if !header {
         report.error("fasta_header", "FASTA input contains no records");
     }

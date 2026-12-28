@@ -4,7 +4,8 @@ use crate::identity::{SequenceDigest, Source};
 use crate::staging::{Sorter, Table};
 use crate::{
     Error, Hardware, Interval,
-    annotation::{Attribute, Entry, Feature, Format, Reader, Strand, read_line},
+    annotation::{Attribute, Entry, Feature, Format, Reader, Strand},
+    fasta::{self, Event},
     interval_index, invalid,
     storage::*,
 };
@@ -623,51 +624,51 @@ impl ReferenceBuilder {
         result
     }
 
-    fn read_fasta(&mut self, mut input: impl BufRead) -> Result<(), Error> {
+    fn read_fasta(&mut self, input: impl BufRead) -> Result<(), Error> {
         self.flags |= 2;
-        let mut line = Vec::new();
         let mut name: Option<String> = None;
         let mut start = self.sequence_length;
         let mut hash = SequenceDigest::default();
-        while read_line(&mut input, &mut line, 16 * 1024 * 1024, self.hardware)? {
-            if let Some(header) = line.strip_prefix(b">") {
-                if let Some(previous) = &name {
-                    self.sequences.push(
-                        std::mem::take(&mut hash).finish(previous, self.sequence_length - start),
-                    );
-                    self.contigs.get_mut(previous).unwrap().sequence_len =
-                        Some(self.sequence_length - start);
+        let mut scratch = Vec::new();
+        fasta::scan(input, self.hardware, |event| {
+            match event {
+                Event::Header { text, .. } => {
+                    if let Some(previous) = &name {
+                        self.sequences.push(
+                            std::mem::take(&mut hash)
+                                .finish(previous, self.sequence_length - start),
+                        );
+                        self.contigs.get_mut(previous).unwrap().sequence_len =
+                            Some(self.sequence_length - start);
+                    }
+                    let id = fasta::header_name(text)?;
+                    start = self.sequence_length;
+                    self.charge(id.len().saturating_mul(5).saturating_add(160))?;
+                    let contig = self.contig(id);
+                    if contig.sequence_len.is_some() {
+                        return Err(invalid(format!("duplicate FASTA identifier {id}")));
+                    }
+                    contig.sequence_start = start;
+                    name = Some(id.into());
                 }
-                let header = std::str::from_utf8(header)
-                    .map_err(|_| invalid("FASTA header must be UTF-8"))?;
-                let id = header
-                    .split_ascii_whitespace()
-                    .next()
-                    .ok_or_else(|| invalid("missing FASTA identifier"))?;
-                start = self.sequence_length;
-                self.charge(id.len().saturating_mul(5).saturating_add(160))?;
-                let contig = self.contig(id);
-                if contig.sequence_len.is_some() {
-                    return Err(invalid(format!("duplicate FASTA identifier {id}")));
+                Event::Bases { bytes, .. } => {
+                    if name.is_none() {
+                        return Err(invalid("FASTA sequence precedes its header"));
+                    }
+                    if !bytes.iter().copied().all(fasta::sequence_symbol) {
+                        return Err(invalid("invalid FASTA sequence character"));
+                    }
+                    self.sequence_file.write_all(bytes)?;
+                    hash.update_fragment(bytes, &mut scratch);
+                    self.sequence_length = self
+                        .sequence_length
+                        .checked_add(bytes.len() as u64)
+                        .ok_or_else(|| invalid("FASTA storage length exceeds 64 bits"))?;
                 }
-                contig.sequence_start = start;
-                name = Some(id.into());
-            } else if !line.is_empty() {
-                if name.is_none() {
-                    return Err(invalid("FASTA sequence precedes its header"));
-                }
-                if !line.iter().copied().all(crate::fai::sequence_symbol) {
-                    return Err(invalid("invalid FASTA sequence character"));
-                }
-                self.sequence_file.write_all(&line)?;
-                hash.update(&mut line);
-                self.sequence_length = self
-                    .sequence_length
-                    .checked_add(line.len() as u64)
-                    .ok_or_else(|| invalid("FASTA storage length exceeds 64 bits"))?;
+                Event::SequenceLine { .. } => {}
             }
-            line.clear();
-        }
+            Ok(())
+        })?;
         let name = name.ok_or_else(|| invalid("FASTA input contains no records"))?;
         self.sequences
             .push(hash.finish(&name, self.sequence_length - start));

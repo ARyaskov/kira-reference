@@ -1,6 +1,10 @@
 //! Five-column FAI indexing and span access for plain or BGZF FASTA.
 
-use crate::{Error, Hardware, Interval, invalid};
+use crate::{
+    Error, Hardware, Interval,
+    fasta::{self, Event, sequence_symbol, trim_terminator},
+    invalid,
+};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::File,
@@ -86,67 +90,65 @@ impl FastaIndex {
     }
 
     /// Scan a plain FASTA and check the line geometry of every contig.
-    pub fn build(mut input: impl BufRead) -> Result<Self, Error> {
-        Hardware::detect()?;
+    pub fn build(input: impl BufRead) -> Result<Self, Error> {
         let mut records: Vec<(String, FaiRecord)> = Vec::new();
         let mut names = BTreeSet::new();
         let mut previous_line = None;
-        let mut offset = 0u64;
-        let mut buffer = Vec::new();
-        loop {
-            let width = next_line(&mut input, &mut buffer)?;
-            if width == 0 {
-                break;
+        fasta::scan(input, Hardware::detect()?, |event| {
+            match event {
+                Event::Header {
+                    text, next_offset, ..
+                } => {
+                    let name = fasta::header_name(text)?;
+                    check_name(name)?;
+                    if !names.insert(name.to_owned()) {
+                        return Err(invalid(format!("duplicate FASTA identifier {name}")));
+                    }
+                    records.push((
+                        name.to_owned(),
+                        FaiRecord {
+                            length: 0,
+                            offset: next_offset,
+                            line_bases: 0,
+                            line_width: 0,
+                        },
+                    ));
+                    previous_line = None;
+                }
+                Event::Bases { bytes, .. } => {
+                    let (name, _) = records
+                        .last()
+                        .ok_or_else(|| invalid("expected plain FASTA header"))?;
+                    if !bytes.iter().copied().all(sequence_symbol) {
+                        return Err(invalid(format!("invalid sequence line in {name}")));
+                    }
+                }
+                Event::SequenceLine { bases, width } => {
+                    let (name, current) = records
+                        .last_mut()
+                        .ok_or_else(|| invalid("expected plain FASTA header"))?;
+                    if bases == 0 {
+                        return Err(invalid(format!("empty sequence line in {name}")));
+                    }
+                    if current.length == 0 {
+                        current.line_bases = bases;
+                        current.line_width = width;
+                    } else if previous_line != Some((current.line_bases, current.line_width))
+                        || bases > current.line_bases
+                        || (width > bases
+                            && width - bases != current.line_width - current.line_bases)
+                    {
+                        return Err(invalid(format!("irregular FASTA line wrapping in {name}")));
+                    }
+                    current.length = current
+                        .length
+                        .checked_add(bases)
+                        .ok_or_else(|| invalid("FASTA length exceeds 64 bits"))?;
+                    previous_line = Some((bases, width));
+                }
             }
-            offset = offset
-                .checked_add(width)
-                .ok_or_else(|| invalid("FASTA offset overflow"))?;
-            let line = trim_terminator(&buffer);
-            if let Some(header) = line.strip_prefix(b">") {
-                let header = std::str::from_utf8(header)
-                    .map_err(|_| invalid("invalid UTF-8 FASTA header"))?;
-                let name = header
-                    .split_ascii_whitespace()
-                    .next()
-                    .ok_or_else(|| invalid("missing FASTA identifier"))?;
-                check_name(name)?;
-                if !names.insert(name.to_owned()) {
-                    return Err(invalid(format!("duplicate FASTA identifier {name}")));
-                }
-                records.push((
-                    name.to_owned(),
-                    FaiRecord {
-                        length: 0,
-                        offset,
-                        line_bases: 0,
-                        line_width: 0,
-                    },
-                ));
-                previous_line = None;
-            } else {
-                let (name, current) = records
-                    .last_mut()
-                    .ok_or_else(|| invalid("expected plain FASTA header"))?;
-                if line.is_empty() || !line.iter().copied().all(sequence_symbol) {
-                    return Err(invalid(format!("empty or invalid sequence line in {name}")));
-                }
-                let count = line.len() as u64;
-                if current.length == 0 {
-                    current.line_bases = count;
-                    current.line_width = width;
-                } else if previous_line != Some((current.line_bases, current.line_width))
-                    || count > current.line_bases
-                    || (width > count && width - count != current.line_width - current.line_bases)
-                {
-                    return Err(invalid(format!("irregular FASTA line wrapping in {name}")));
-                }
-                current.length = current
-                    .length
-                    .checked_add(count)
-                    .ok_or_else(|| invalid("FASTA length exceeds 64 bits"))?;
-                previous_line = Some((count, width));
-            }
-        }
+            Ok(())
+        })?;
         Self::new(records)
     }
 
@@ -318,10 +320,6 @@ impl IndexedFasta {
     }
 }
 
-pub(crate) fn sequence_symbol(byte: u8) -> bool {
-    byte.is_ascii_alphabetic() || b"*-.".contains(&byte)
-}
-
 fn check_name(name: &str) -> Result<(), Error> {
     if name.is_empty()
         || name
@@ -333,21 +331,11 @@ fn check_name(name: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn trim_terminator(line: &[u8]) -> &[u8] {
-    if let Some(line) = line.strip_suffix(b"\n") {
-        line.strip_suffix(b"\r").unwrap_or(line)
-    } else {
-        line
-    }
-}
-
 fn next_line(input: &mut impl BufRead, buffer: &mut Vec<u8>) -> Result<u64, Error> {
     buffer.clear();
     let count = input.take(LINE_LIMIT + 1).read_until(b'\n', buffer)? as u64;
     if count > LINE_LIMIT {
-        return Err(invalid(format!(
-            "FASTA or index line exceeds {LINE_LIMIT} bytes"
-        )));
+        return Err(invalid(format!("FAI row exceeds {LINE_LIMIT} bytes")));
     }
     Ok(count)
 }

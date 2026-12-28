@@ -1,5 +1,9 @@
 //! Source hashes cover decompressed bytes, sequence hashes exclude FASTA wrapping.
-use crate::{Error, ReferenceDb, invalid};
+use crate::{
+    Error, Hardware, ReferenceDb,
+    fasta::{self, Event},
+    invalid,
+};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use md5::Md5;
 use serde_json::{Value, json};
@@ -36,6 +40,12 @@ impl SequenceDigest {
         self.canonical.update(&*line);
         self.m5.update(line);
     }
+    pub(crate) fn update_fragment(&mut self, bytes: &[u8], scratch: &mut Vec<u8>) {
+        scratch.clear();
+        scratch.extend_from_slice(bytes);
+        self.update(scratch);
+    }
+
     pub fn finish(self, name: &str, length: u64) -> Value {
         json!({"name":name,"length":length,"sha256":hex(&self.sha.finalize()),"M5":hex(&self.m5.finalize()),"sha512t24u":URL_SAFE_NO_PAD.encode(&self.canonical.finalize()[..24])})
     }
@@ -49,7 +59,7 @@ impl ReferenceDb {
     }
 
     /// Require all contig names and case-sensitive sequences in input order.
-    pub fn verify_fasta(&self, mut input: impl BufRead) -> Result<(), Error> {
+    pub fn verify_fasta(&self, input: impl BufRead) -> Result<(), Error> {
         let manifest = self.identity()?;
         let expected = manifest["sequences"]
             .as_array()
@@ -60,38 +70,39 @@ impl ReferenceDb {
         let mut row = 0;
         let mut digest = SequenceDigest::default();
         let mut size = 0u64;
-        let mut line = Vec::new();
-        let hw = crate::Hardware::detect()?;
+        let mut scratch = Vec::new();
         let mut name = None::<String>;
-        loop {
-            line.clear();
-            let eof = !crate::annotation::read_line(&mut input, &mut line, 16 * 1024 * 1024, hw)?;
-            if eof || line.first() == Some(&b'>') {
-                if let Some(id) = name.take() {
-                    let seq = std::mem::take(&mut digest).finish(&id, size);
-                    if expected.get(row) != Some(&seq) {
-                        return Err(invalid(format!("FASTA mismatch at contig {id}")));
+        let mut check = |id: &str, digest: SequenceDigest, size| -> Result<(), Error> {
+            if expected.get(row) != Some(&digest.finish(id, size)) {
+                return Err(invalid(format!("FASTA mismatch at contig {id}")));
+            }
+            row += 1;
+            Ok(())
+        };
+        fasta::scan(input, Hardware::detect()?, |event| {
+            match event {
+                Event::Header { text, .. } => {
+                    if let Some(id) = name.as_deref() {
+                        check(id, std::mem::take(&mut digest), size)?;
                     }
-                    row += 1;
+                    name = Some(fasta::header_name(text)?.into());
                     size = 0;
                 }
-                if eof {
-                    break;
+                Event::Bases { bytes, .. } => {
+                    if name.is_none() {
+                        return Err(invalid("sequence before FASTA header"));
+                    }
+                    size = size
+                        .checked_add(bytes.len() as u64)
+                        .ok_or_else(|| invalid("FASTA sequence length exceeds 64 bits"))?;
+                    digest.update_fragment(bytes, &mut scratch);
                 }
-                name = Some(
-                    std::str::from_utf8(&line[1..])
-                        .ok()
-                        .and_then(|s| s.split_ascii_whitespace().next())
-                        .ok_or_else(|| invalid("invalid FASTA name"))?
-                        .into(),
-                );
-            } else if !line.is_empty() {
-                if name.is_none() {
-                    return Err(invalid("sequence before FASTA header"));
-                }
-                size += line.len() as u64;
-                digest.update(&mut line);
+                Event::SequenceLine { .. } => {}
             }
+            Ok(())
+        })?;
+        if let Some(id) = name {
+            check(&id, digest, size)?;
         }
         if row != expected.len() {
             return Err(invalid("FASTA has missing contigs"));

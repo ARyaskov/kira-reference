@@ -115,6 +115,7 @@ mod build_graph;
 mod builder;
 mod db;
 pub mod fai;
+mod fasta;
 pub mod formats;
 pub mod input;
 pub mod interop;
