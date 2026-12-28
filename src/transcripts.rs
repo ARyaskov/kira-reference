@@ -90,6 +90,7 @@ pub struct CodingSequence {
     pub genetic_code: Option<GeneticCode>,
     /// Partial or otherwise incomplete CDS annotation.
     pub partial: bool,
+    pub completeness: CdsCompleteness,
     recoding: bool,
 }
 
@@ -99,21 +100,49 @@ pub struct TranslationOptions {
     pub allow_partial: bool,
 }
 
-fn partial(row: FeatureRef<'_>) -> Result<bool, Error> {
-    for name in ["partial", "start_range", "end_range", "tag"] {
-        for value in row.values(name) {
-            let value = value?;
-            let is_partial = match name {
-                "partial" => value == "true",
-                "tag" => matches!(value, "cds_start_NF" | "cds_end_NF"),
-                _ => value.contains('.'),
-            };
-            if is_partial {
-                return Ok(true);
+/// Locations where CDS completeness is uncertain or explicitly partial.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CdsCompleteness {
+    pub five_prime_partial: bool,
+    pub three_prime_partial: bool,
+    pub internal_gap: bool,
+    pub unspecified_partial: bool,
+}
+
+impl CdsCompleteness {
+    fn is_partial(self) -> bool {
+        self.five_prime_partial
+            || self.three_prime_partial
+            || self.internal_gap
+            || self.unspecified_partial
+    }
+
+    fn add_cds(&mut self, row: FeatureRef<'_>, first: bool, last: bool) -> Result<(), Error> {
+        let lower = row.values("start_range").next().transpose()?.is_some();
+        let upper = row.values("end_range").next().transpose()?.is_some();
+        let (five, three) = if row.strand == Strand::Reverse {
+            (upper, lower)
+        } else {
+            (lower, upper)
+        };
+        self.five_prime_partial |= first && five;
+        self.three_prime_partial |= last && three;
+        self.internal_gap |= (five && !first) || (three && !last);
+        let generic = row.values("partial").next().transpose()? == Some("true");
+        self.unspecified_partial |= generic;
+        self.add_tags(row)
+    }
+
+    fn add_tags(&mut self, row: FeatureRef<'_>) -> Result<(), Error> {
+        for value in row.values("tag") {
+            match value? {
+                "cds_start_NF" => self.five_prime_partial = true,
+                "cds_end_NF" => self.three_prime_partial = true,
+                _ => {}
             }
         }
+        Ok(())
     }
-    Ok(false)
 }
 
 fn recoding(row: FeatureRef<'_>) -> Result<bool, Error> {
@@ -240,7 +269,11 @@ pub fn coding_sequence_for(
     let phase = cds_phase(&rows)?.ok_or_else(|| invalid("coding model has no segments"))?;
     let mut genetic_code = None;
     annotated_code(transcript, &mut genetic_code)?;
-    let mut is_partial = partial(transcript)?;
+    let mut completeness = CdsCompleteness {
+        five_prime_partial: phase != 0,
+        ..Default::default()
+    };
+    completeness.add_tags(transcript)?;
     let mut has_recoding = recoding(transcript)?;
     let mut has_exons = false;
     for child in db.children(id)? {
@@ -255,7 +288,8 @@ pub fn coding_sequence_for(
     };
     let mut sequence = Vec::new();
     let mut previous: Option<Interval> = None;
-    for row in rows {
+    let segment_count = rows.len();
+    for (index, row) in rows.into_iter().enumerate() {
         if !contains(transcript, row) || transcript.strand != row.strand {
             return Err(invalid(
                 "CDS segment falls outside the transcript locus or strand",
@@ -279,16 +313,24 @@ pub fn coding_sequence_for(
             ));
         }
         annotated_code(row, &mut genetic_code)?;
-        is_partial |= partial(row)?;
+        completeness.add_cds(row, index == 0, index + 1 == segment_count)?;
         has_recoding |= recoding(row)?;
         append_span(db, row.contig, row.interval, row.strand, &mut sequence)?;
         previous = Some(row.interval);
+    }
+    // NCBI may repeat partial=true across all segments, with ranges at the affected boundaries.
+    if completeness.five_prime_partial
+        || completeness.three_prime_partial
+        || completeness.internal_gap
+    {
+        completeness.unspecified_partial = false;
     }
     Ok(CodingSequence {
         bases: sequence,
         phase,
         genetic_code,
-        partial: is_partial,
+        partial: completeness.is_partial(),
+        completeness,
         recoding: has_recoding,
     })
 }
@@ -317,8 +359,13 @@ impl CodingSequence {
         if coding.len() < 3 {
             return Err(invalid("CDS contains no complete codon"));
         }
-        let complete_start = !self.partial && self.phase == 0;
-        if !options.allow_partial && (!complete_start || !coding.len().is_multiple_of(3)) {
+        if self.completeness.internal_gap {
+            return Err(invalid("internal CDS gap prevents reliable translation"));
+        }
+        let complete_start = !self.completeness.five_prime_partial
+            && !self.completeness.unspecified_partial
+            && self.phase == 0;
+        if !options.allow_partial && (self.partial || !coding.len().is_multiple_of(3)) {
             return Err(invalid("partial CDS requires explicit allow_partial"));
         }
         let mut protein = Vec::with_capacity(coding.len() / 3);

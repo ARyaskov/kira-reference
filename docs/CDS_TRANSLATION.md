@@ -37,3 +37,10 @@ Translation uses the annotated `transl_table` when present; otherwise it
 uses the selected `--genetic-code` or the standard code. Code disagreements
 between the CLI and annotation return an error. Use code 2 explicitly for
 mitochondrial models that lack a genetic-code attribute.
+
+CDS completeness tracks each end in transcription order. The genomic
+`start_range` and `end_range` attributes are interpreted according to the strand.
+`cds_start_NF` and `cds_end_NF` explicitly describe coding boundaries. A
+partial transcript alone does not indicate that its CDS is incomplete.
+A 3'-partial CDS can still initiate at a supported start codon and produce
+an initial methionine. Internal CDS gaps prevent translation.

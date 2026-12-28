@@ -274,3 +274,59 @@ fn gtf_protein_ids_select_independent_coding_models() {
         .success()
     );
 }
+
+#[test]
+fn three_prime_partial_cds_keeps_alternative_initiation_on_both_strands() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    fs::write(
+        path.join("partial.gff3"),
+        concat!(
+            "f\ttest\tmRNA\t1\t7\t.\t+\t.\tID=f\n",
+            "f\ttest\tCDS\t1\t7\t.\t+\t0\tParent=f;partial=true;end_range=7,.\n",
+            "r\ttest\tmRNA\t1\t7\t.\t-\t.\tID=r\n",
+            "r\ttest\tCDS\t1\t7\t.\t-\t0\tParent=r;partial=true;start_range=.,1\n",
+            "f\ttest\tmRNA\t1\t7\t.\t+\t.\tID=five\n",
+            "f\ttest\tCDS\t1\t7\t.\t+\t0\tParent=five;partial=true;start_range=.,1\n",
+            "##FASTA\n>f\nCTGAAAC\n>r\nGTTTCAG\n",
+        ),
+    )
+    .unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "partial.gff3",
+            "--out",
+            "partial.kref",
+        ],
+    );
+    for id in ["f", "r"] {
+        assert!(
+            !run(path, &["translate", "partial.kref", "--id", id])
+                .status
+                .success()
+        );
+        assert_eq!(
+            stdout(
+                path,
+                &["translate", "partial.kref", "--id", id, "--allow-partial"]
+            ),
+            format!(">{id}\nMK\n")
+        );
+    }
+    assert_eq!(
+        stdout(
+            path,
+            &[
+                "translate",
+                "partial.kref",
+                "--id",
+                "five",
+                "--allow-partial"
+            ]
+        ),
+        ">five\nLK\n"
+    );
+}
