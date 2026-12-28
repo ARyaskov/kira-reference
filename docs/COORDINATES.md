@@ -24,3 +24,9 @@ zero for an overlap, one for adjacency and gap plus one for separated
 intervals. All ties are returned in coordinate order. This covers the
 unsigned distance convention of [closest -d](https://bedtools.readthedocs.io/en/latest/content/tools/closest.html).
 An absent contig yields no rows. No placeholder feature is emitted.
+
+A structural identifier can describe several physical rows on one contig and
+strand. Transcript extraction combines the direct children of its parts, with
+shared child rows counted once. Graph-aware GTF export uses
+`kref_multipart_id` on multipart gene and transcript declarations to preserve
+their grouping on reimport.

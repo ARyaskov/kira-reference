@@ -739,13 +739,13 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
 }
 
 fn single_transcript_id(db: &ReferenceDb, id: &str) -> Result<FeatureId, Error> {
-    let mut matches = db.lookup(Lookup::Id(id))?;
-    let row = matches
+    let row = db
+        .lookup(Lookup::Id(id))?
         .next()
         .transpose()?
         .ok_or_else(|| error("unknown transcript identifier"))?;
-    if matches.next().transpose()?.is_some() {
-        return Err(error("operation requires a single transcript record"));
+    if !kira_reference::is_transcript(db.feature(row)?.kind) {
+        return Err(error("operation requires a transcript identifier"));
     }
     Ok(row)
 }

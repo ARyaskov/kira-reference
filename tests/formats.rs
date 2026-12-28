@@ -626,3 +626,67 @@ fn unwrapped_reference_longer_than_sixteen_mib_is_streamed_end_to_end() {
         "ok\n"
     );
 }
+
+#[test]
+fn multipart_gene_and_transcript_keep_one_identity_through_gtf_export() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    let gff = concat!(
+        "##gff-version 3\n",
+        "chr1\ts\tgene\t1\t3\t.\t+\t.\tID=g\n",
+        "chr1\ts\tgene\t7\t12\t.\t+\t.\tID=g\n",
+        "chr1\ts\tmRNA\t1\t3\t.\t+\t.\tID=t;Parent=g\n",
+        "chr1\ts\tmRNA\t7\t12\t.\t+\t.\tID=t;Parent=g\n",
+        "chr1\ts\texon\t1\t3\t.\t+\t.\tParent=t\n",
+        "chr1\ts\texon\t7\t12\t.\t+\t.\tParent=t\n",
+        "chr1\ts\tCDS\t1\t3\t.\t+\t0\tID=c;Parent=t\n",
+        "chr1\ts\tCDS\t7\t12\t.\t+\t0\tID=c;Parent=t\n",
+    );
+    fs::write(path.join("models.gff3"), gff).unwrap();
+    fs::write(path.join("ref.fa"), ">chr1\nATGNNNAAATAA\n").unwrap();
+    let build = |annotation, db| {
+        stdout(
+            path,
+            &[
+                "build",
+                "--annotation",
+                annotation,
+                "--fasta",
+                "ref.fa",
+                "--out",
+                db,
+            ],
+        );
+    };
+    build("models.gff3", "gff.kref");
+    let gtf = stdout(path, &["features", "gff.kref", "--format", "gtf"]);
+    assert_eq!(gtf.matches("kref_multipart_id \"g\";").count(), 2);
+    assert_eq!(gtf.matches("kref_multipart_id \"t\";").count(), 2);
+    assert_eq!(gtf.lines().count(), 8);
+    fs::write(path.join("models.gtf"), gtf).unwrap();
+    build("models.gtf", "gtf.kref");
+    for db in ["gff.kref", "gtf.kref"] {
+        assert_eq!(
+            stdout(path, &["transcript-sequence", db, "--id", "t"]),
+            ">t\nATGAAATAA\n"
+        );
+        assert_eq!(stdout(path, &["translate", db, "--id", "t"]), ">t\nMK*\n");
+    }
+}
+
+#[test]
+fn gtf_export_rejects_distinct_gene_parents_sharing_a_label() {
+    let directory = tempdir().unwrap();
+    let path = directory.path();
+    let gff = concat!(
+        "##gff-version 3\n",
+        "chr1\ts\tgene\t1\t10\t.\t+\t.\tID=first;gene_id=g\n",
+        "chr1\ts\tgene\t1\t10\t.\t+\t.\tID=second;gene_id=g\n",
+        "chr1\ts\tmRNA\t1\t10\t.\t+\t.\tID=t;Parent=first,second\n",
+    );
+    fs::write(path.join("models.gff3"), gff).unwrap();
+    stdout(path, &["create", "models.gff3", "--out", "gff.kref"]);
+    let result = run(path, &["features", "gff.kref", "--format", "gtf"]);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("requires one logical gene parent"));
+}

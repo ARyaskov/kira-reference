@@ -2,8 +2,10 @@
 
 use crate::{
     Error, FeatureRef, Interval, ReferenceDb,
-    annotation::{Attribute, CDS_MODEL_ATTRIBUTE, Feature, Strand},
-    interop::{OwnerKind, direct_owners, individual_group, owner_label},
+    annotation::{Attribute, CDS_MODEL_ATTRIBUTE, Feature, MULTIPART_OWNER_ATTRIBUTE, Strand},
+    interop::{
+        OwnerKind, direct_owners, individual_group, logical_parts, owner_identity, owner_label,
+    },
     invalid,
 };
 use std::{
@@ -394,13 +396,24 @@ fn gtf_gene_for_transcript<'a>(
     transcript: FeatureRef<'a>,
 ) -> Result<&'a str, Error> {
     let parents = direct_owners(db, transcript.id, OwnerKind::Gene)?;
-    let [gene] = parents.as_slice() else {
+    let Some(&gene) = parents.first() else {
         return Err(invalid(format!(
-            "transcript {} requires exactly one gene parent for GTF export",
+            "transcript {} requires one logical gene parent for GTF export",
             transcript.id.0
         )));
     };
-    let gene_id = owner_label(*gene, OwnerKind::Gene, false)?;
+    let identity = owner_identity(gene)?;
+    let gene_id = owner_label(gene, OwnerKind::Gene, false)?;
+    for &part in &parents[1..] {
+        if owner_identity(part)? != identity
+            || owner_label(part, OwnerKind::Gene, false)? != gene_id
+        {
+            return Err(invalid(format!(
+                "transcript {} requires one logical gene parent for GTF export",
+                transcript.id.0
+            )));
+        }
+    }
     if individual_group(transcript, "gene_id")?.is_some_and(|given| given != gene_id) {
         return Err(invalid(format!(
             "transcript {} gene_id disagrees with its gene parent",
@@ -436,7 +449,11 @@ pub fn write_gtf_from_reference(
         for transcript in direct_owners(db, row.id, OwnerKind::Transcript)? {
             let tx = owner_label(transcript, OwnerKind::Transcript, false)?;
             let gene = gtf_gene_for_transcript(db, transcript)?;
-            if transcript_owners.insert(tx, transcript.id).is_some() {
+            let identity = owner_identity(transcript)?;
+            if transcript_owners
+                .insert(tx, (identity, gene))
+                .is_some_and(|previous| previous != (identity, gene))
+            {
                 return Err(invalid(format!(
                     "feature {} has multiple parent records with transcript_id {tx}",
                     row.id.0
@@ -470,6 +487,17 @@ pub fn write_gtf_from_reference(
         .retain(|attr| !matches!(attr.key.as_str(), "Parent" | "gene_id" | "transcript_id"));
     if crate::is_gene(row.kind) {
         feature.kind = "gene".into();
+    }
+    if (crate::is_gene(row.kind) || crate::is_transcript(row.kind))
+        && logical_parts(db, row)?.len() > 1
+        && let Some(id) = individual_group(row, "ID")?
+    {
+        feature
+            .attributes
+            .retain(|attr| attr.key != MULTIPART_OWNER_ATTRIBUTE);
+        feature
+            .attributes
+            .push(single(MULTIPART_OWNER_ATTRIBUTE, id));
     }
     feature.attributes.insert(0, single("gene_id", ""));
     let has_tx = pairs.iter().any(|(_, tx)| tx.is_some());

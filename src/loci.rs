@@ -1,7 +1,7 @@
 //! Plan structural identifiers before emitting immutable GTF postings.
 use crate::{
     Error, Interval,
-    annotation::{Entry, Feature, Format, Reader},
+    annotation::{Entry, Feature, Format, MULTIPART_OWNER_ATTRIBUTE, Reader},
     invalid,
 };
 use std::{
@@ -77,6 +77,7 @@ struct Evidence {
     missing_gene: bool,
     extent: Option<Interval>,
     declarations: Vec<Interval>,
+    multipart: BTreeMap<String, Interval>,
 }
 
 struct TranscriptContext {
@@ -110,6 +111,7 @@ impl Loci {
         let mut plans = Self::default();
         let mut evidence = BTreeMap::<(String, String, char), Evidence>::new();
         let mut gene_spans = BTreeSet::new();
+        let mut multipart_genes = BTreeMap::new();
         let mut cost = 0usize;
         while let Some(entry) = reader.next_entry()? {
             let Entry::Feature(row) = entry else { continue };
@@ -124,6 +126,7 @@ impl Loci {
                 _ => row.values("transcript_id").next(),
             };
             let strand = row.strand.symbol();
+            let multipart = row.values(MULTIPART_OWNER_ATTRIBUTE).next();
             if let Some(tx) = transcript {
                 if plans.labels.insert(tx.into()) {
                     cost = cost.saturating_add(96 + tx.len());
@@ -156,10 +159,33 @@ impl Loci {
                         .map_or(Ok(row.interval), |old| union(old, row.interval))?,
                 );
                 if crate::is_transcript(&row.kind) {
-                    cost = cost.saturating_add(32);
-                    entry.declarations.push(row.interval);
+                    if let Some(part_id) = multipart {
+                        let span = entry
+                            .multipart
+                            .entry(part_id.to_owned())
+                            .or_insert_with(|| {
+                                cost = cost.saturating_add(112 + part_id.len());
+                                row.interval
+                            });
+                        *span = union(*span, row.interval)?;
+                    } else {
+                        cost = cost.saturating_add(32);
+                        entry.declarations.push(row.interval);
+                    }
                 }
             } else if let Some(gene) = gene {
+                if crate::is_gene(&row.kind)
+                    && let Some(part_id) = multipart
+                {
+                    let size = 192 + gene.0.len() + row.contig.len() + part_id.len();
+                    let span = multipart_genes
+                        .entry((gene.clone(), row.contig.clone(), strand, part_id.to_owned()))
+                        .or_insert_with(|| {
+                            cost = cost.saturating_add(size);
+                            row.interval
+                        });
+                    *span = union(*span, row.interval)?;
+                }
                 let size = 160 + gene.0.len() + row.contig.len();
                 if gene_spans.insert((gene, row.contig, strand, row.interval)) {
                     cost = cost.saturating_add(size);
@@ -170,8 +196,12 @@ impl Loci {
             }
         }
 
+        for ((gene, contig, strand, _), span) in multipart_genes {
+            gene_spans.insert((gene, contig, strand, span));
+        }
         let mut contexts = BTreeMap::<String, Vec<TranscriptContext>>::new();
         for ((id, contig, strand), mut entry) in evidence {
+            entry.declarations.extend(entry.multipart.into_values());
             let spans = if entry.declarations.len() > 1 {
                 entry.declarations.sort_unstable();
                 if entry.declarations.windows(2).any(|p| p[0].overlaps(p[1])) {

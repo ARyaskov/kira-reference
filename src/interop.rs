@@ -284,6 +284,42 @@ pub(crate) fn direct_owners(
         .collect()
 }
 
+/// Resolve all physical rows comprising an already validated structural ID.
+pub(crate) fn logical_parts<'a>(
+    db: &'a ReferenceDb,
+    row: FeatureRef<'a>,
+) -> Result<Vec<FeatureRef<'a>>, Error> {
+    let Some(id) = individual_group(row, "ID")? else {
+        return Ok(vec![row]);
+    };
+    db.lookup(Lookup::Id(id))?
+        .map(|part| {
+            let part = db.feature(part?)?;
+            if part.contig != row.contig
+                || part.source != row.source
+                || part.kind != row.kind
+                || part.strand != row.strand
+            {
+                return Err(invalid(format!("inconsistent parts of structural ID {id}")));
+            }
+            Ok(part)
+        })
+        .collect()
+}
+
+/// Logical identity for direct owning features. The row ID is a fallback for
+/// any owner lacking a structural ID.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OwnerIdentity<'a> {
+    Structural(&'a str),
+    Physical(FeatureId),
+}
+
+pub(crate) fn owner_identity(row: FeatureRef<'_>) -> Result<OwnerIdentity<'_>, Error> {
+    Ok(individual_group(row, "ID")?
+        .map_or(OwnerIdentity::Physical(row.id), OwnerIdentity::Structural))
+}
+
 fn inherited_groups<'a>(
     db: &'a ReferenceDb,
     row: FeatureRef<'a>,

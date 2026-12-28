@@ -381,6 +381,7 @@ pub(crate) fn contains(parent: FeatureRef<'_>, child: FeatureRef<'_>) -> bool {
 /// A transcript and its direct biological children, collected in one graph walk.
 pub(crate) struct TranscriptModel<'a> {
     pub(crate) row: FeatureRef<'a>,
+    parts: Vec<FeatureRef<'a>>,
     pub(crate) exons: Vec<Interval>,
     pub(crate) codons: [Vec<FeatureRef<'a>>; 2],
     cds: Vec<FeatureRef<'a>>,
@@ -394,38 +395,54 @@ impl<'a> TranscriptModel<'a> {
         if !crate::is_transcript(row.kind) {
             return Err(invalid("projection requires a transcript feature"));
         }
+        let parts = crate::interop::logical_parts(db, row)?;
         let mut model = Self {
             row,
+            parts,
             exons: Vec::new(),
             codons: [Vec::new(), Vec::new()],
             cds: Vec::new(),
             has_selenocysteine: false,
             invalid_exon: false,
         };
-        for child in db.children(id)? {
-            let feature = db.feature(child?)?;
-            match classify(feature.kind) {
-                FeatureClass::Exon => {
-                    model.invalid_exon |= !model.contains(feature);
-                    model.exons.push(feature.interval);
+        let mut seen = BTreeSet::new();
+        for index in 0..model.parts.len() {
+            for child in db.children(model.parts[index].id)? {
+                let child = child?;
+                if model.parts.len() > 1 && !seen.insert(child) {
+                    continue;
                 }
-                FeatureClass::Cds => model.cds.push(feature),
-                FeatureClass::StartCodon => model.codons[0].push(feature),
-                FeatureClass::StopCodon => model.codons[1].push(feature),
-                FeatureClass::Selenocysteine => model.has_selenocysteine = true,
-                _ => {}
+                model.add_child(db.feature(child)?);
             }
         }
         if model.exons.is_empty() {
-            model.exons = row.blocks()?.unwrap_or_default();
+            for part in &model.parts {
+                model.exons.extend(part.blocks()?.unwrap_or_default());
+            }
         }
         model.exons.sort_unstable();
         model.exons.dedup();
         Ok(model)
     }
 
+    fn add_child(&mut self, feature: FeatureRef<'a>) {
+        match classify(feature.kind) {
+            FeatureClass::Exon => {
+                self.invalid_exon |= !self.contains(feature);
+                self.exons.push(feature.interval);
+            }
+            FeatureClass::Cds => self.cds.push(feature),
+            FeatureClass::StartCodon => self.codons[0].push(feature),
+            FeatureClass::StopCodon => self.codons[1].push(feature),
+            FeatureClass::Selenocysteine => self.has_selenocysteine = true,
+            _ => {}
+        }
+    }
+
     pub(crate) fn contains(&self, child: FeatureRef<'_>) -> bool {
-        self.row.strand == child.strand && contains(self.row, child) && !child.interval.is_empty()
+        self.row.strand == child.strand
+            && !child.interval.is_empty()
+            && self.parts.iter().any(|&part| contains(part, child))
     }
 
     pub(crate) fn overlapping_exons(&self) -> bool {
@@ -460,7 +477,7 @@ impl<'a> TranscriptModel<'a> {
         segments: &[FeatureRef<'_>],
     ) -> Result<BTreeSet<CodingException>, Error> {
         coding_exceptions(
-            std::iter::once(self.row).chain(segments.iter().copied()),
+            self.parts.iter().copied().chain(segments.iter().copied()),
             self.has_selenocysteine,
         )
     }
@@ -719,12 +736,16 @@ pub(crate) fn sequence_for_model(
     }
     let phase = cds_phase(&rows)?.ok_or_else(|| invalid("coding model has no segments"))?;
     let mut genetic_code = None;
-    annotated_code(transcript, &mut genetic_code)?;
     let mut completeness = CdsCompleteness {
         five_prime_partial: phase != 0,
         ..Default::default()
     };
-    completeness.add_tags(transcript)?;
+    if let CodingContext::Transcript(tx) = model {
+        for &part in &tx.parts {
+            annotated_code(part, &mut genetic_code)?;
+            completeness.add_tags(part)?;
+        }
+    }
     let mut sequence = Vec::new();
     let mut previous: Option<Interval> = None;
     let segment_count = rows.len();

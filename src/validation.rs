@@ -335,9 +335,9 @@ pub fn validate_reference(
                 if relevant
                     && (!contains(parent, row) || (exon_or_cds && parent.strand != row.strand))
                 {
-                    // One structural gene may have multiple physical parts.
+                    // Parts of one structural parent cover children jointly.
                     // A second unrelated parent must still be checked independently.
-                    if transcript && another_gene_part_contains(db, parent, row)? {
+                    if another_parent_part_contains(db, parent, row)? {
                         continue;
                     }
                     report.feature(
@@ -352,7 +352,11 @@ pub fn validate_reference(
                 }
             }
         }
-        if transcript {
+        if transcript
+            && crate::interop::logical_parts(db, row)?
+                .first()
+                .is_some_and(|part| part.id == id)
+        {
             validate_transcript(db, row, profile, report)?;
         } else if crate::is_gene(row.kind) {
             validate_direct_gene_cds(db, row, profile, report)?;
@@ -380,21 +384,16 @@ pub fn validate_reference(
     Ok(())
 }
 
-fn another_gene_part_contains(
+fn another_parent_part_contains(
     db: &ReferenceDb,
-    gene: FeatureRef<'_>,
+    parent: FeatureRef<'_>,
     row: FeatureRef<'_>,
 ) -> Result<bool, Error> {
-    let Some(name) = gene.values("ID").next().transpose()? else {
-        return Ok(false);
-    };
-    for id in db.lookup(crate::Lookup::Id(name))? {
-        let part = db.feature(id?)?;
-        if crate::is_gene(part.kind) && contains(part, row) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    Ok(crate::interop::logical_parts(db, parent)?
+        .into_iter()
+        .any(|part| {
+            contains(part, row) && (!crate::is_transcript(parent.kind) || part.strand == row.strand)
+        }))
 }
 
 fn validate_direct_gene_cds(
