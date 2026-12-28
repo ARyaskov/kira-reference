@@ -3,10 +3,12 @@
 use crate::{
     Error, FeatureRef, Interval, ReferenceDb,
     annotation::{Attribute, CDS_MODEL_ATTRIBUTE, Feature, MULTIPART_OWNER_ATTRIBUTE, Strand},
+    cds_interchange::ConversionCache,
     interop::{
         OwnerKind, direct_owners, individual_group, logical_parts, owner_identity, owner_label,
     },
     invalid,
+    transcripts::StopConvention,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -423,37 +425,71 @@ fn gtf_gene_for_transcript<'a>(
     Ok(gene_id)
 }
 
+/// Reusable graph-aware writer. Its bounded cache remembers stop conversions
+/// for recently used transcripts, without changing physical output row order.
+pub struct AnnotationExport<'db> {
+    db: &'db ReferenceDb,
+    conversions: ConversionCache<'db>,
+}
+
+impl<'db> AnnotationExport<'db> {
+    pub fn new(db: &'db ReferenceDb) -> Self {
+        Self {
+            db,
+            conversions: ConversionCache::new(db),
+        }
+    }
+
+    /// Write one physical row as GFF3 using the database's reference policy.
+    pub fn write_gff3(
+        &mut self,
+        row: FeatureRef<'db>,
+        mut output: impl Write,
+    ) -> Result<(), Error> {
+        let db = self.db;
+        if crate::validation::is_cds(row.kind)
+            && db
+                .genetic_code_resolver()?
+                .may_convert_stop_conventions(StopConvention::Included)
+        {
+            let mut owner = None;
+            for parent in db.parents(row.id)? {
+                let part = db.feature(parent?)?;
+                if !crate::is_transcript(part.kind) {
+                    return row.to_owned()?.write_gff3(output);
+                }
+                let identity = owner_identity(part)?;
+                if owner.is_some_and(|(_, previous)| previous != identity) {
+                    return row.to_owned()?.write_gff3(output);
+                }
+                owner = Some((part, identity));
+            }
+            if let Some((owner, _)) = owner {
+                for feature in self
+                    .conversions
+                    .convert(row, owner, StopConvention::Included)?
+                {
+                    feature.write_gff3(&mut output)?;
+                }
+                return Ok(());
+            }
+        }
+        row.to_owned()?.write_gff3(output)
+    }
+
+    /// Write one physical row as GTF, projecting shared parents to groups.
+    pub fn write_gtf(&mut self, row: FeatureRef<'db>, output: impl Write) -> Result<(), Error> {
+        write_gtf_with_cache(self.db, &mut self.conversions, row, output)
+    }
+}
+
 /// Write one reference record in GFF3, incorporating proven GTF stop spans.
 pub fn write_gff3_from_reference(
     db: &ReferenceDb,
     row: FeatureRef<'_>,
-    mut output: impl Write,
+    output: impl Write,
 ) -> Result<(), Error> {
-    if crate::validation::is_cds(row.kind) {
-        let resolver = db.genetic_code_resolver()?;
-        if !resolver.may_convert_stop_conventions(crate::transcripts::StopConvention::Included) {
-            return row.to_owned()?.write_gff3(output);
-        }
-        let owners = direct_owners(db, row.id, OwnerKind::Transcript)?;
-        if let Some(owner) = owners.first()
-            && owners
-                .iter()
-                .try_fold(true, |same, &part| -> Result<bool, Error> {
-                    Ok(same && owner_identity(*owner)? == owner_identity(part)?)
-                })?
-        {
-            for feature in crate::cds_interchange::converted_cds(
-                db,
-                row,
-                *owner,
-                crate::transcripts::StopConvention::Included,
-            )? {
-                feature.write_gff3(&mut output)?;
-            }
-            return Ok(());
-        }
-    }
-    row.to_owned()?.write_gff3(output)
+    AnnotationExport::new(db).write_gff3(row, output)
 }
 
 /// Project the structural parent graph to GTF groups.
@@ -461,6 +497,15 @@ pub fn write_gff3_from_reference(
 pub fn write_gtf_from_reference(
     db: &ReferenceDb,
     row: FeatureRef<'_>,
+    output: impl Write,
+) -> Result<(), Error> {
+    AnnotationExport::new(db).write_gtf(row, output)
+}
+
+fn write_gtf_with_cache<'db>(
+    db: &'db ReferenceDb,
+    conversions: &mut ConversionCache<'db>,
+    row: FeatureRef<'db>,
     mut output: impl Write,
 ) -> Result<(), Error> {
     let mut pairs = BTreeSet::new();
@@ -544,12 +589,7 @@ pub fn write_gtf_from_reference(
         let features = if crate::validation::is_cds(row.kind)
             && let Some(owner) = tx.and_then(|tx| conversion_owners.get(tx))
         {
-            crate::cds_interchange::converted_cds(
-                db,
-                row,
-                *owner,
-                crate::transcripts::StopConvention::Separate,
-            )?
+            conversions.convert(row, *owner, StopConvention::Separate)?
         } else {
             vec![row.to_owned()?]
         };

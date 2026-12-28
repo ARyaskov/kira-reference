@@ -32,16 +32,16 @@ pub(super) fn write_tsv(
     Ok(())
 }
 
-fn write_feature(
+fn write_feature<'a>(
     output: &mut dyn Write,
-    db: &ReferenceDb,
-    feature: FeatureRef<'_>,
+    annotation_export: &mut formats::AnnotationExport<'a>,
+    feature: FeatureRef<'a>,
     format: OutputFormat,
     json_buffer: &mut Vec<u8>,
 ) -> Result<(), Error> {
     let interval = feature.interval;
     match format {
-        OutputFormat::Gff3 => formats::write_gff3_from_reference(db, feature, output)?,
+        OutputFormat::Gff3 => annotation_export.write_gff3(feature, output)?,
         OutputFormat::Bed12 => formats::write_bed12(&feature.to_owned()?, output)?,
         OutputFormat::Gtf => unreachable!("GTF export is handled with the full parent graph"),
         OutputFormat::Bed => writeln!(
@@ -141,6 +141,7 @@ pub(super) fn normalize(
 struct ExportRows<'a> {
     output: &'a mut dyn Write,
     db: &'a ReferenceDb,
+    annotation_export: formats::AnnotationExport<'a>,
     format: OutputFormat,
     emitted: Option<BTreeSet<FeatureId>>,
     pending: Vec<(FeatureId, bool)>,
@@ -164,6 +165,7 @@ impl<'a> ExportRows<'a> {
         Ok(Self {
             output,
             db,
+            annotation_export: formats::AnnotationExport::new(db),
             format,
             emitted: with_parents.then(BTreeSet::new),
             pending: Vec::new(),
@@ -171,14 +173,14 @@ impl<'a> ExportRows<'a> {
         })
     }
 
-    fn write(&mut self, record: FeatureRef<'_>) -> Result<(), Error> {
+    fn write(&mut self, record: FeatureRef<'a>) -> Result<(), Error> {
         if matches!(self.format, OutputFormat::Gtf) {
-            return formats::write_gtf_from_reference(self.db, record, &mut *self.output);
+            return self.annotation_export.write_gtf(record, &mut *self.output);
         }
         let Some(emitted) = self.emitted.as_mut() else {
             return write_feature(
                 self.output,
-                self.db,
+                &mut self.annotation_export,
                 record,
                 self.format,
                 &mut self.json_buffer,
@@ -189,7 +191,7 @@ impl<'a> ExportRows<'a> {
             if parents_done {
                 write_feature(
                     self.output,
-                    self.db,
+                    &mut self.annotation_export,
                     self.db.feature(id)?,
                     self.format,
                     &mut self.json_buffer,
