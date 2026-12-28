@@ -515,8 +515,8 @@ fn map_gtf_relationships(feature: &mut Feature) -> Result<(), Error> {
         transcript = Some(format!("transcript:{tx}"));
     }
     let (id, parent) = match feature.kind.as_str() {
-        "gene" => (gene, None),
-        "transcript" | "mRNA" => (transcript, gene),
+        kind if crate::is_gene(kind) => (gene, None),
+        kind if crate::is_transcript(kind) => (transcript, gene),
         _ => (None, transcript.or(gene)),
     };
     for (key, value) in [("ID", id), ("Parent", parent)] {

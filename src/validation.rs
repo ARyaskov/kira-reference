@@ -157,11 +157,11 @@ impl ValidationReport {
 }
 
 pub(crate) fn is_cds(kind: &str) -> bool {
-    matches!(kind, "CDS" | "SO:0000316")
+    crate::classify(kind) == crate::FeatureClass::Cds
 }
 
 pub(crate) fn is_exon(kind: &str) -> bool {
-    matches!(kind, "exon" | "SO:0000147")
+    crate::classify(kind) == crate::FeatureClass::Exon
 }
 
 /// Computes the initial CDS phase, checking every subsequent segment in

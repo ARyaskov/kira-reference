@@ -392,6 +392,12 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 "transcript_rows={} mapped={} missing={} ambiguous_ids={} excluded_types={:?}",
                 map.transcripts, map.mapped, map.missing, map.ambiguous, map.excluded_types
             );
+            if !map.unknown_rna_types.is_empty() {
+                eprintln!(
+                    "warning: unclassified RNA types {:?}",
+                    map.unknown_rna_types
+                );
+            }
             if (!allow_incomplete && map.missing > 0) || (!allow_ambiguous && map.ambiguous > 0) {
                 return Err(error("incomplete or ambiguous transcript mapping"));
             }

@@ -16,6 +16,8 @@ pub enum FeatureClass {
     Other,
 }
 
+/// Version of the supported Sequence Ontology term and alias subset.
+pub const CLASSIFICATION_VERSION: &str = "so-subset-2";
 pub fn classify(kind: &str) -> FeatureClass {
     use FeatureClass::*;
     match kind {
@@ -23,11 +25,12 @@ pub fn classify(kind: &str) -> FeatureClass {
         "pseudogene" | "SO:0000336" => Pseudogene,
         "transcript" | "SO:0000673" | "primary_transcript" | "pseudogenic_transcript" => Transcript,
         "mRNA" | "SO:0000234" => MessengerRna,
-        "lnc_RNA" | "lncRNA" | "lincRNA" | "ncRNA" | "miRNA" | "pre_miRNA" | "tRNA" | "rRNA"
-        | "snRNA" | "snoRNA" | "scRNA" | "misc_RNA" | "miscRNA" | "tmRNA" | "SRP_RNA"
-        | "antisense_RNA" | "RNase_P_RNA" | "RNase_MRP_RNA" | "telomerase_RNA" | "vault_RNA"
-        | "Y_RNA" | "SO:0000655" | "SO:0001877" | "SO:0000253" | "SO:0000252" | "SO:0000276"
-        | "SO:0000274" | "SO:0000275" => NonCodingRna,
+        "piRNA" | "SO:0001035" | "siRNA" | "guide_RNA" | "lnc_RNA" | "lncRNA" | "lincRNA"
+        | "ncRNA" | "miRNA" | "pre_miRNA" | "tRNA" | "rRNA" | "snRNA" | "snoRNA" | "scRNA"
+        | "misc_RNA" | "miscRNA" | "tmRNA" | "SRP_RNA" | "antisense_RNA" | "RNase_P_RNA"
+        | "RNase_MRP_RNA" | "telomerase_RNA" | "vault_RNA" | "Y_RNA" | "SO:0000655"
+        | "SO:0001877" | "SO:0000253" | "SO:0000252" | "SO:0000276" | "SO:0000274"
+        | "SO:0000275" => NonCodingRna,
         "exon" | "SO:0000147" => Exon,
         "CDS" | "SO:0000316" => Cds,
         "UTR" | "three_prime_UTR" | "five_prime_UTR" | "5UTR" | "3UTR" => Utr,
@@ -55,6 +58,7 @@ pub struct GeneMap<'a> {
     pub mapped: usize,
     pub missing: usize,
     pub ambiguous: usize,
+    pub unknown_rna_types: BTreeSet<&'a str>,
     pub excluded_types: BTreeSet<&'a str>,
 }
 
@@ -83,6 +87,11 @@ impl ReferenceDb {
         for (kind, _) in self.type_ranges()? {
             if !is_transcript(kind) {
                 map.excluded_types.insert(kind);
+                if classify(kind) == FeatureClass::Other
+                    && (kind.to_ascii_lowercase().ends_with("rna") || kind.contains("transcript"))
+                {
+                    map.unknown_rna_types.insert(kind);
+                }
             }
         }
         for row in self.classified(is_transcript)? {

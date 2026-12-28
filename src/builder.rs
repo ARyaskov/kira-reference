@@ -307,8 +307,8 @@ impl ReferenceBuilder {
         let gene = feature.values("gene_id").next();
         let raw = feature.values("transcript_id").next();
         let transcript = match feature.kind.as_str() {
-            "gene" => None,
-            "transcript" | "mRNA" => feature.id(),
+            kind if crate::is_gene(kind) => None,
+            kind if crate::is_transcript(kind) => feature.id(),
             _ => raw.and_then(|_| feature.values("Parent").next()),
         };
         for (id, is_transcript) in [(gene, false), (transcript, true)] {
@@ -364,7 +364,11 @@ impl ReferenceBuilder {
             {
                 let row = self.records.get(rows[0] as usize)?;
                 let actual_kind = self.pool.get([row[4], row[5]]);
-                if actual_kind != kind && !(is_transcript && actual_kind == "mRNA") {
+                if !(if is_transcript {
+                    crate::is_transcript(actual_kind)
+                } else {
+                    crate::is_gene(actual_kind)
+                }) {
                     return Err(invalid(format!(
                         "GTF identifier {id} is used for incompatible feature types"
                     )));

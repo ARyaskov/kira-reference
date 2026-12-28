@@ -34,3 +34,24 @@ fn classification_uses_the_type_index_and_preserves_physical_order() {
         [FeatureId(1)]
     );
 }
+
+#[test]
+fn gtf_and_so_transcript_classification_agree() {
+    use kira_reference::{Lookup, is_transcript};
+    for kind in ["piRNA", "SO:0001035", "lnc_RNA", "tRNA"] {
+        assert!(is_transcript(kind));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ref");
+        let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+        let input = format!(
+            "x\ts\t{kind}\t1\t5\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\nx\ts\texon\t1\t5\t.\t+\t.\tgene_id \"g\"; transcript_id \"t\";\n"
+        );
+        b.add_annotation(input.as_bytes(), Format::Gtf).unwrap();
+        b.finish(&path).unwrap();
+        let db = ReferenceDb::open(path).unwrap();
+        assert_eq!(db.header().feature_count, 3);
+        let tx = db.lookup(Lookup::Id("t")).unwrap().next().unwrap().unwrap();
+        assert_eq!(db.feature(tx).unwrap().kind, kind);
+        assert_eq!(db.gene_map("ID", "ID").unwrap().mapped, 1);
+    }
+}

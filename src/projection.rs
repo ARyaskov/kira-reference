@@ -31,7 +31,7 @@ impl<'a> TranscriptProjection<'a> {
         let mut exons = Vec::new();
         for child in db.children(transcript)? {
             let exon = db.feature(child?)?;
-            if exon.kind != "exon" && exon.kind != "SO:0000147" {
+            if !crate::validation::is_exon(exon.kind) {
                 continue;
             }
             if exon.contig != row.contig

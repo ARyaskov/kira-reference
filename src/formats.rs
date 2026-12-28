@@ -396,7 +396,7 @@ pub fn write_gtf(feature: &Feature, mut output: impl Write) -> Result<(), Error>
         ));
     }
     if feature.values("gene_id").next().is_none_or(str::is_empty)
-        || (feature.kind != "gene"
+        || (!crate::is_gene(&feature.kind)
             && feature
                 .values("transcript_id")
                 .next()
