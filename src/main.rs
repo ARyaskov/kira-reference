@@ -4,7 +4,7 @@ use kira_reference::{
     ReferenceDb,
     annotation::{Entry, Format, Reader},
     fai::{FastaIndex, IndexedFasta},
-    input,
+    input, is_gene, is_transcript,
     projection::TranscriptProjection,
 };
 use std::{
@@ -81,6 +81,14 @@ enum Command {
     Stats(Database),
     /// Emit transcript and gene biological IDs as two tab-separated columns.
     GeneMap {
+        #[arg(long, default_value = "ID")]
+        transcript_key: String,
+        #[arg(long, default_value = "ID")]
+        gene_key: String,
+        #[arg(long)]
+        allow_incomplete: bool,
+        #[arg(long)]
+        allow_ambiguous: bool,
         #[command(flatten)]
         database: Database,
         #[arg(long, visible_alias = "out")]
@@ -503,58 +511,6 @@ fn run_query(output: &mut dyn Write, db: &ReferenceDb, query: Query) -> Result<(
     Ok(())
 }
 
-fn is_gene(kind: &str) -> bool {
-    matches!(kind, "gene" | "SO:0000704")
-}
-
-fn is_transcript(kind: &str) -> bool {
-    matches!(kind, "transcript" | "mRNA" | "SO:0000673" | "SO:0000234")
-}
-
-fn gene_map(output: &mut dyn Write, db: &ReferenceDb) -> Result<(), Error> {
-    let mut pairs = BTreeSet::new();
-    for row in db.features()? {
-        let feature = db.feature(row)?;
-        if !is_transcript(feature.kind) {
-            continue;
-        }
-        let transcript = feature.values("ID").next().transpose()?.ok_or_else(|| {
-            error(format!(
-                "transcript row {} has no biological identifier",
-                row.0
-            ))
-        })?;
-        let mut found = false;
-        for parent in db.parents(row)? {
-            let parent = db.feature(parent?)?;
-            if is_gene(parent.kind) {
-                let gene = parent
-                    .values("ID")
-                    .next()
-                    .transpose()?
-                    .ok_or_else(|| error("gene has no biological identifier"))?;
-                if [transcript, gene]
-                    .iter()
-                    .any(|value| value.contains(['\t', '\n', '\r']))
-                {
-                    return Err(error("gene map identifiers must fit in one TSV field"));
-                }
-                found = true;
-                pairs.insert((transcript, gene));
-            }
-        }
-        if !found {
-            return Err(error(format!(
-                "transcript {transcript} has no direct gene parent"
-            )));
-        }
-    }
-    for (transcript, gene) in pairs {
-        writeln!(output, "{transcript}\t{gene}")?;
-    }
-    Ok(())
-}
-
 fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
     Hardware::detect()?;
     let open = |database: &Database| {
@@ -710,10 +666,8 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         Command::Transcripts(view) => {
             let db = open(&view.database)?;
             emit(output, &db, db.features()?.map(Ok), view.format, |record| {
-                matches!(
-                    record.kind,
-                    "transcript" | "mRNA" | "SO:0000673" | "SO:0000234"
-                ) && view.kind.as_deref().is_none_or(|kind| record.kind == kind)
+                is_transcript(record.kind)
+                    && view.kind.as_deref().is_none_or(|kind| record.kind == kind)
             })?;
         }
         Command::Query(query) => run_query(output, &open(&query.view.database)?, query)?,
@@ -739,14 +693,32 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             )?;
         }
         Command::GeneMap {
+            transcript_key,
+            gene_key,
+            allow_incomplete,
+            allow_ambiguous,
             database,
             output: destination,
         } => {
             let db = open(&database)?;
+            let map = db.gene_map(&transcript_key, &gene_key)?;
+            eprintln!(
+                "transcript_rows={} mapped={} missing={} ambiguous_ids={} excluded_types={:?}",
+                map.transcripts, map.mapped, map.missing, map.ambiguous, map.excluded_types
+            );
+            if (!allow_incomplete && map.missing > 0) || (!allow_ambiguous && map.ambiguous > 0) {
+                return Err(error("incomplete or ambiguous transcript mapping"));
+            }
+            let emit_map = |writer: &mut dyn Write| -> Result<(), Error> {
+                for (tx, gene) in map.pairs {
+                    writeln!(writer, "{tx}\t{gene}")?;
+                }
+                Ok(())
+            };
             if let Some(path) = destination.filter(|path| path != Path::new("-")) {
-                write_new_file(&path, |writer| gene_map(writer, &db))?;
+                write_new_file(&path, emit_map)?;
             } else {
-                gene_map(output, &db)?;
+                emit_map(output)?;
             }
         }
         Command::Sequence(command) => {
