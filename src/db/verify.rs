@@ -258,6 +258,80 @@ impl ReferenceDb {
         Ok(())
     }
 
+    /// Current v1 writers append inferred GTF owners after all source rows.
+    /// Shared GTF inputs may coalesce into one final range. Empty sources
+    /// contribute no ranges and split circular rows can expand the prefix.
+    fn verify_source_ranges(
+        &self,
+        manifest: &serde_json::Value,
+    ) -> Result<Option<Vec<crate::annotation::AnnotationRows>>, Error> {
+        use crate::annotation::{AnnotationRows, Format};
+        let current = manifest["algorithms"]["coding"] == "source-cds-boundaries-4";
+        if manifest.get("annotation_rows").is_none() && !current {
+            return Ok(None);
+        }
+        if !current {
+            return Err(invalid("unsupported annotation source policy"));
+        }
+        let ranges: Vec<AnnotationRows> =
+            serde_json::from_value(manifest["annotation_rows"].clone())
+                .map_err(|_| invalid("invalid source ranges"))?;
+        let inputs = manifest["sources"]
+            .as_array()
+            .ok_or_else(|| invalid("missing source identities"))?;
+        let mut formats = inputs
+            .iter()
+            .filter_map(|s| s["format"].as_str())
+            .filter(|f| *f != "Fasta")
+            .collect::<Vec<_>>();
+        if manifest["id_scope"] == "Shared" && formats.contains(&"Gtf") {
+            formats.retain(|f| *f != "Gtf");
+            formats.push("Gtf");
+        }
+        let mut available = formats.into_iter();
+        let mut end = 0;
+        for range in &ranges {
+            let name = match range.format {
+                Format::Gff3 => "Gff3",
+                Format::Gtf => "Gtf",
+                Format::Bed => "Bed",
+                Format::GenePred => "GenePred",
+                Format::RefFlat => "RefFlat",
+            };
+            if range.start != end || range.end <= range.start || !available.any(|f| f == name) {
+                return Err(invalid("inconsistent annotation source ranges"));
+            }
+            end = range.end;
+        }
+        let count = |key: &str| {
+            manifest["transformations"][key]
+                .as_u64()
+                .ok_or_else(|| invalid("missing source row count"))
+        };
+        let mut genes = count("inferred_genes")?;
+        let mut transcripts = count("inferred_transcripts")?;
+        let inputs = count("input_rows")?;
+        if end
+            .checked_add(genes)
+            .and_then(|n| n.checked_add(transcripts))
+            != Some(self.header.feature_count)
+            || inputs > end
+            || (inputs != end && manifest.get("circular_contigs").is_none())
+            || end > inputs.saturating_mul(2)
+        {
+            return Err(invalid("source ranges do not cover original rows"));
+        }
+        for id in end..self.header.feature_count {
+            let row = self.feature(FeatureId(id))?;
+            match (row.source, row.kind) {
+                ("kira-reference", "gene") if genes > 0 => genes -= 1,
+                ("kira-reference", "transcript") if transcripts > 0 => transcripts -= 1,
+                _ => return Err(invalid("unexpected row outside annotation source ranges")),
+            }
+        }
+        Ok(Some(ranges))
+    }
+
     fn verify_postings(
         &self,
         budget: usize,
@@ -265,9 +339,7 @@ impl ReferenceDb {
         manifest: &serde_json::Value,
     ) -> Result<(), Error> {
         let circular = &manifest["circular_contigs"];
-        let ranges: Option<Vec<crate::annotation::AnnotationRows>> =
-            serde_json::from_value(manifest["annotation_rows"].clone())
-                .map_err(|_| invalid("invalid source ranges"))?;
+        let ranges = self.verify_source_ranges(manifest)?;
         let mut landmarks = std::collections::BTreeSet::new();
         let mut expected = Sorter::new(budget, temp_dir.map(Path::to_path_buf));
         let lookup_key = |record: &[u64; 3]| self.decoded_lookup_key(*record).ok();
@@ -599,6 +671,38 @@ mod verification_tests {
         directory[section].crc = crc32fast::hash(contents);
         bytes[..HEADER_SIZE].copy_from_slice(&encode_header(directory, flags, length));
         fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn source_ranges_reject_rechecksummed_gaps_and_dialect_changes() {
+        let directory = tempfile::tempdir().unwrap();
+        for (i, (needle, replacement)) in [
+            ("\"start\":0", "\"start\":1"),
+            ("\"end\":2", "\"end\":1"),
+            ("\"format\":\"Gff3\"", "\"format\":\"Fake\""),
+            ("annotation_rows", "annotation_rowx"),
+            ("source-cds-boundaries-4", "source-cds-boundaries-3"),
+            ("\"input_rows\":2", "\"input_rows\":1"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let file = directory.path().join(i.to_string());
+            reference(&file);
+            write_section(&file, METADATA, |_, data| {
+                let offset = data
+                    .windows(needle.len())
+                    .position(|x| x == needle.as_bytes())
+                    .unwrap();
+                data[offset..offset + needle.len()].copy_from_slice(replacement.as_bytes());
+            });
+            let db = ReferenceDb::open(&file).unwrap();
+            db.verify_with_level(VerificationLevel::Checksum).unwrap();
+            assert!(
+                db.verify_with_level(VerificationLevel::Semantic).is_err(),
+                "{needle}"
+            );
+        }
     }
 
     #[test]

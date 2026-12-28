@@ -118,3 +118,53 @@ fn hex(bytes: &[u8]) -> String {
     }
     result
 }
+
+impl ReferenceDb {
+    /// Verify a selection of exact FASTA names against the stored identities.
+    /// Every requested name must exist. Other sequences are not read, except
+    /// for shared boundary blocks needed to check a buffered read.
+    pub fn verify_sequence_identities_for(&self, names: &[&str]) -> Result<(), Error> {
+        use std::collections::BTreeSet;
+        let requested: BTreeSet<_> = names.iter().copied().collect();
+        if requested.is_empty() {
+            return Err(invalid(
+                "sequence verification requires at least one contig",
+            ));
+        }
+        let manifest = self.identity()?;
+        let mut seen = BTreeSet::new();
+        let mut bases = Vec::with_capacity(crate::storage::SEQUENCE_BLOCK_SIZE);
+        for identity in manifest["sequences"]
+            .as_array()
+            .ok_or_else(|| invalid("missing KREF sequence identities"))?
+        {
+            let name = identity["name"]
+                .as_str()
+                .ok_or_else(|| invalid("missing sequence name"))?;
+            if !requested.contains(name) {
+                continue;
+            }
+            if !seen.insert(name) {
+                return Err(invalid(format!("duplicate sequence identity for {name}")));
+            }
+            let length = self.sequence_len(name)?;
+            let mut digest = SequenceDigest::default();
+            for start in (0..length).step_by(crate::storage::SEQUENCE_BLOCK_SIZE) {
+                bases.clear();
+                let end =
+                    length.min(start.saturating_add(crate::storage::SEQUENCE_BLOCK_SIZE as u64));
+                self.copy_sequence(name, crate::Interval::new(start, end)?, &mut bases)?;
+                digest.update(&mut bases);
+            }
+            if identity != &digest.finish(name, length) {
+                return Err(invalid(format!(
+                    "KREF stored sequence digest disagrees at {name}"
+                )));
+            }
+        }
+        if let Some(missing) = requested.difference(&seen).next() {
+            return Err(invalid(format!("missing sequence identity for {missing}")));
+        }
+        Ok(())
+    }
+}

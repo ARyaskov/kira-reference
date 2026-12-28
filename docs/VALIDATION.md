@@ -80,3 +80,8 @@ A boolean attribute with value `false` and a partial coding boundary never
 relax an internal geometry rule. Explicit codon changes such as
 `transl_except`, selenocysteine and unknown exceptions are reported as
 requiring interpretation. They leave geometry diagnostics in force.
+
+Semantic verification checks ordered source ranges, the inferred owner suffix
+and declared source dialects. Earlier v1 manifests without range metadata
+use the legacy source policy. Library consumers can call
+`verify_sequence_identities_for` for selected exact contig names.

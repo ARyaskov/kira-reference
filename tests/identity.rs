@@ -158,3 +158,20 @@ fn interpreted_fields_and_empty_bed_sites_require_valid_geometry() {
         }
     }
 }
+
+#[test]
+fn selected_contig_verification_checks_only_requested_identities() {
+    use kira_reference::{BuildOptions, ReferenceBuilder, ReferenceDb};
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("selected.kref");
+    let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    b.add_fasta(&b">z\nacGT\n>a\nATT\n"[..]).unwrap();
+    b.finish(&file).unwrap();
+    let db = ReferenceDb::open(&file).unwrap();
+    db.verify_sequence_identities_for(&["a", "z", "a"]).unwrap();
+    assert!(
+        db.verify_sequence_identities_for(&["z", "missing"])
+            .is_err()
+    );
+    assert!(db.verify_sequence_identities_for(&[]).is_err());
+}
