@@ -33,3 +33,12 @@ Submit related GTF shards as one stream for joint locus inference.
 The original gene_id and transcript_id remain available even in namespaced
 mode. Use `gene-map --mode structural` or `export-saf --group-by gene_locus`
 for separate loci. Grouping by gene_id intentionally pools the source label.
+
+The v1 identity manifest records classification, grouping, normalization
+and coding policy revisions. Transformation counts include input feature
+rows, rows outside the supported classification, inferred records,
+structurally prefixed transcripts, and namespaced structural values.
+Split labels and their component counts are summed over GTF inputs.
+An unclassified row is preserved. A split label is a grouping decision,
+not an error. Hardware, file locations, temporary space and thread count
+are excluded from the identity.

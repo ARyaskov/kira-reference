@@ -97,6 +97,18 @@ struct Inference {
     source_gene: Option<String>,
 }
 
+#[derive(Default, serde::Serialize)]
+struct Transformations {
+    input_rows: usize,
+    inferred_genes: usize,
+    inferred_transcripts: usize,
+    split_gene_labels: usize,
+    split_loci: usize,
+    prefixed_transcripts: usize,
+    namespaced_values: usize,
+    unclassified_rows: usize,
+}
+
 type LookupKey = (Category, [u64; 2], [u64; 2]);
 
 /// Build a reference from sequential readers. Sequences are spooled to a
@@ -128,6 +140,7 @@ pub struct ReferenceBuilder {
     accession: Option<String>,
     release: Option<String>,
     previous_ids: BTreeSet<[u64; 2]>,
+    transformations: Transformations,
 }
 
 impl ReferenceBuilder {
@@ -165,6 +178,7 @@ impl ReferenceBuilder {
             release: None,
             scope: IdScope::Strict,
             previous_ids: BTreeSet::new(),
+            transformations: Transformations::default(),
         })
     }
 
@@ -227,6 +241,9 @@ impl ReferenceBuilder {
         snapshot.rewind()?;
         let loci =
             crate::loci::Loci::scan(BufReader::new(&mut snapshot), self.options.memory_limit / 2)?;
+        let (labels, loci_count) = loci.split_counts();
+        self.transformations.split_gene_labels += labels;
+        self.transformations.split_loci += loci_count;
         snapshot.rewind()?;
         self.read_annotation(BufReader::new(snapshot), Format::Gtf, Some(&loci))
     }
@@ -250,6 +267,10 @@ impl ReferenceBuilder {
         while let Some(entry) = reader.next_entry()? {
             match entry {
                 Entry::Feature(mut feature) => {
+                    self.transformations.input_rows += 1;
+                    if crate::classify(&feature.kind) == crate::FeatureClass::Other {
+                        self.transformations.unclassified_rows += 1;
+                    }
                     let mut gene = match loci {
                         Some(index) => index.resolve(&feature)?,
                         None => None,
@@ -282,6 +303,7 @@ impl ReferenceBuilder {
                         if matches!(attr.key.as_str(), "ID" | "Parent" | "Derives_from") {
                             for value in &mut attr.values {
                                 if self.scope == IdScope::Namespaced {
+                                    self.transformations.namespaced_values += 1;
                                     *value = format!("{}:{value}", self.source);
                                 } else if !self.previous_ids.is_empty()
                                     && self
@@ -368,6 +390,13 @@ impl ReferenceBuilder {
             } else {
                 source_gene.unwrap_or(id)
             };
+            if is_transcript
+                && raw.is_some()
+                && raw == source_gene
+                && !self.inferred.contains_key(&(id.to_owned(), true))
+            {
+                self.transformations.prefixed_transcripts += 1;
+            }
             let entry = self
                 .inferred
                 .entry((id.into(), is_transcript))
@@ -431,6 +460,11 @@ impl ReferenceBuilder {
                     )));
                 }
                 continue;
+            }
+            if is_transcript {
+                self.transformations.inferred_transcripts += 1;
+            } else {
+                self.transformations.inferred_genes += 1;
             }
             let mut attributes = vec![Attribute {
                 key: "ID".into(),
@@ -668,7 +702,27 @@ impl ReferenceBuilder {
         self.finish_gtf_inference()?;
         let mut contigs = Vec::with_capacity(self.contigs.len());
         let metadata = self.pool.intern(&self.options.assembly);
-        let identity=self.pool.intern(&json!({"version":1,"assembly":self.options.assembly,"accession":self.accession,"release":self.release,"sources":self.sources,"sequences":self.sequences,"id_scope":format!("{:?}",self.scope),"sequence_policy":"case-preserved","builder":env!("CARGO_PKG_VERSION")}).to_string());
+        let manifest = json!({
+            "version": 1,
+            "assembly": self.options.assembly,
+            "accession": self.accession,
+            "release": self.release,
+            "sources": self.sources,
+            "sequences": self.sequences,
+            "id_scope": format!("{:?}",self.scope),
+            "sequence_policy": "case-preserved",
+            "builder": env!("CARGO_PKG_VERSION"),
+            "algorithms": {
+                "classification": crate::CLASSIFICATION_VERSION,
+                "normalization": "gtf-source-identifiers-2",
+                "locus_grouping": "strand-transcript-span-components-1",
+                "coding": "independent-cds-partial-boundaries-2",
+                "coordinates": "zero-based-half-open",
+                "aliases": "explicit-only"
+            },
+            "transformations": self.transformations,
+        });
+        let identity = self.pool.intern(&manifest.to_string());
         for (name, contig) in &self.contigs {
             let len = contig.sequence_len.unwrap_or(u64::MAX);
             if self.flags == 3 && contig.annotation_end > 0 && contig.sequence_len.is_none() {

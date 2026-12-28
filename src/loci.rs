@@ -90,6 +90,10 @@ impl Loci {
         Ok(loci)
     }
 
+    pub fn split_counts(&self) -> (usize, usize) {
+        (self.0.len(), self.0.values().map(Vec::len).sum())
+    }
+
     pub fn resolve(&self, row: &Feature) -> Result<Option<String>, Error> {
         let Some(gene) = row.values("gene_id").next() else {
             return Ok(None);
