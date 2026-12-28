@@ -501,7 +501,23 @@ impl ReferenceBuilder {
                     {
                         self.record_circular_landmark(&feature)?;
                     }
-                    self.push_feature(&feature)?;
+                    // A preceding landmark makes the physical spans known before
+                    // we create any postings. Late declarations still use replay.
+                    if format == Format::Gff3
+                        && let Some(length) = self
+                            .contigs
+                            .get(&feature.contig)
+                            .and_then(|c| c.circular_length)
+                        && feature.interval.end() > length
+                    {
+                        for part in
+                            crate::circular::split_feature(feature, length, self.records.len())?
+                        {
+                            self.push_feature(&part)?;
+                        }
+                    } else {
+                        self.push_feature(&feature)?;
+                    }
                 }
                 Entry::Comment(text) | Entry::Directive(text) => {
                     if format == Format::Gff3
@@ -610,7 +626,7 @@ impl ReferenceBuilder {
             &mut self.records,
             Table::new(memory / 16, directory.clone()),
         );
-        let mut attributes = std::mem::replace(
+        let attributes = std::mem::replace(
             &mut self.attributes,
             Table::new((memory / 8).min(8 << 20), directory.clone()),
         );
@@ -627,6 +643,7 @@ impl ReferenceBuilder {
         }
         let mut gff3_rows = std::mem::take(&mut self.gff3_rows).into_iter().peekable();
         let mut index = 0;
+        let mut attributes = attributes.into_rows()?.enumerate();
         records.consume(|row| {
             let feature = self.staged_feature(row, &mut attributes)?;
             while gff3_rows.peek().is_some_and(|range| range.end <= index) {
@@ -649,11 +666,21 @@ impl ReferenceBuilder {
         Ok(circular)
     }
 
-    fn staged_feature(&self, row: [u64; 13], attrs: &mut Table<3>) -> Result<Feature, Error> {
+    fn staged_feature(
+        &self,
+        row: [u64; 13],
+        attrs: &mut impl Iterator<Item = (usize, Result<[u64; 3], Error>)>,
+    ) -> Result<Feature, Error> {
         let mut attributes = Vec::<Attribute>::new();
         let mut previous_group = None;
         for index in row[11]..row[11] + row[12] {
-            let [key, value, group] = attrs.get(index as usize)?;
+            let (slot, attribute) = attrs
+                .next()
+                .ok_or_else(|| invalid("missing staged attribute"))?;
+            if slot as u64 != index {
+                return Err(invalid("non-contiguous staged attributes"));
+            }
+            let [key, value, group] = attribute?;
             if previous_group != Some(group) {
                 previous_group = Some(group);
                 attributes.push(Attribute {

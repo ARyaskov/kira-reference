@@ -66,21 +66,26 @@ impl<const N: usize> Table<N> {
         file.seek(SeekFrom::Start(index as u64 * N as u64 * 8))?;
         Ok(read(file)?)
     }
+    /// Read a spilled prefix and its resident tail in insertion order.
+    pub fn into_rows(self) -> Result<impl Iterator<Item = Result<[u64; N], Error>>, Error> {
+        let mut file = self.file.map(BufReader::new);
+        if let Some(reader) = &mut file {
+            reader.rewind()?;
+        }
+        let prefix = (0..self.flushed).map(move |_| {
+            let input = file
+                .as_mut()
+                .ok_or_else(|| invalid("missing staged prefix"))?;
+            Ok(read(input)?)
+        });
+        Ok(prefix.chain(self.rows.into_iter().map(Ok)))
+    }
+
     pub fn consume(
         self,
         mut observe: impl FnMut([u64; N]) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        if let Some(mut file) = self.file {
-            file.rewind()?;
-            let mut input = BufReader::new(file);
-            for _ in 0..self.flushed {
-                observe(read(&mut input)?)?;
-            }
-        }
-        for row in self.rows {
-            observe(row)?;
-        }
-        Ok(())
+        self.into_rows()?.try_for_each(|row| observe(row?))
     }
     pub fn write(&mut self, out: &mut impl Write) -> Result<(), Error> {
         if let Some(file) = &mut self.file {
@@ -239,5 +244,25 @@ impl<const N: usize> Sorter<N> {
             write_table(out, &batch)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod table_tests {
+    use super::Table;
+
+    #[test]
+    fn row_cursor_reads_spilled_prefix_then_resident_tail() {
+        let mut table = Table::new(48, None);
+        for n in 0..9 {
+            table.push([n, 2 * n, n + 1]).unwrap();
+        }
+        assert_eq!(table.get(2).unwrap()[0], 2);
+        let rows = table
+            .into_rows()
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(rows, (0..9).map(|n| [n, 2 * n, n + 1]).collect::<Vec<_>>());
     }
 }

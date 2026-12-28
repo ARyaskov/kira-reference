@@ -283,3 +283,37 @@ fn circular_gene_and_standalone_anonymous_cds_keep_one_product_per_source_row() 
     let diagnostics = String::from_utf8(output.stderr).unwrap();
     assert!(diagnostics.is_empty(), "{diagnostics}");
 }
+
+#[test]
+fn early_and_late_landmarks_preserve_wrapped_products() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    fs::write(path.join("reference.fa"), FASTA).unwrap();
+    let landmark = "MT\ts\tregion\t1\t16\t.\t+\t.\tID=MT;Is_circular=true\n";
+    let body = GFF.replace(landmark, "");
+    for (name, gff) in [
+        ("early", format!("{landmark}{body}")),
+        ("late", format!("{body}{landmark}")),
+    ] {
+        fs::write(path.join("a.gff3"), gff).unwrap();
+        success(
+            path,
+            &[
+                "build",
+                "--annotation",
+                "a.gff3",
+                "--fasta",
+                "reference.fa",
+                "--out",
+                name,
+            ],
+        );
+        for tx in ["f", "r"] {
+            assert_eq!(
+                success(path, &["translate", name, "--id", tx]),
+                format!(">{tx}\nMK*\n")
+            );
+        }
+        success(path, &["verify", name, "--level", "semantic"]);
+    }
+}
