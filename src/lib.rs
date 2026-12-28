@@ -180,4 +180,4 @@ pub use planner::QueryPlan;
 mod staging;
 
 #[cfg(feature = "exact-index")]
-pub use db::ExactIndex;
+pub use db::{ExactIndex, ExactIndexOptions, ExactSearch, IndexFallback, PostingStorage};

@@ -30,3 +30,12 @@ tables. Record identity and cycle detection also use spillable workspaces.
 Use `verify --memory-limit BYTES --tmp-dir PATH` to size and place temporary
 verification storage. That budget is a staging estimate. Page cache, open
 reference tables, and small I/O buffers also contribute to process memory.
+
+With the optional `exact-index` feature, use `exact_index_with_options`
+to plan construction before allocating a KV dictionary. The estimate allows
+64 KiB plus 256 bytes per distinct key for temporary arrays, engine scratch
+and slots. Resident mode adds eight bytes per posting. Reference mode reads
+the original KREF posting ranges on demand. Choose native fallback for
+binary search above the estimate, or request an explicit error. The engine
+and allocator can use additional working space. This estimate is not a hard
+RSS limit. The original `exact_index` API retains its borrowed-slice behavior.

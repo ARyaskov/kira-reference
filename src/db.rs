@@ -16,7 +16,7 @@ use std::{
 #[cfg(feature = "exact-index")]
 mod exact;
 #[cfg(feature = "exact-index")]
-pub use exact::ExactIndex;
+pub use exact::{ExactIndex, ExactIndexOptions, ExactSearch, IndexFallback, PostingStorage};
 mod sequence;
 mod verify;
 

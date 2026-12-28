@@ -173,3 +173,56 @@ fn exact_indexes_verify_misses_and_retain_multipart_postings() {
             .is_empty()
     );
 }
+
+#[cfg(feature = "exact-index")]
+#[test]
+fn budgeted_kv_preserves_order_and_can_fall_back_before_allocating() {
+    use kira_reference::{ExactIndexOptions, IndexFallback, PostingStorage};
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("budget");
+    let mut b = ReferenceBuilder::new(Default::default()).unwrap();
+    b.add_annotation(&b"x\ts\texon\t1\t2\t.\t+\t.\tgene_id=a\nx\ts\texon\t3\t4\t.\t+\t.\tgene_id=b\nx\ts\texon\t5\t6\t.\t+\t.\tgene_id=a\n"[..],Format::Gff3).unwrap();
+    b.finish(&path).unwrap();
+    let db = ReferenceDb::open(path).unwrap();
+    let mut estimates = Vec::new();
+    for storage in [PostingStorage::Resident, PostingStorage::Reference] {
+        for limit in [0, 1 << 20] {
+            let options = ExactIndexOptions {
+                memory_limit: limit,
+                posting_storage: storage,
+                fallback: IndexFallback::Native,
+            };
+            let index = db
+                .exact_index_with_options(Some("gene_id"), options)
+                .unwrap();
+            assert_eq!(index.is_native(), limit == 0);
+            assert_eq!(
+                index
+                    .lookup("a")
+                    .unwrap()
+                    .collect::<Result<Vec<_>, _>>()
+                    .unwrap(),
+                [FeatureId(0), FeatureId(2)]
+            );
+            assert_eq!(
+                index.lookup("b").unwrap().next().unwrap().unwrap(),
+                FeatureId(1)
+            );
+            assert_eq!(index.lookup("unknown").unwrap().count(), 0);
+            if limit == 0 {
+                estimates.push(index.estimated_build_bytes());
+                assert!(
+                    db.exact_index_with_options(
+                        Some("gene_id"),
+                        ExactIndexOptions {
+                            fallback: IndexFallback::Error,
+                            ..options
+                        }
+                    )
+                    .is_err()
+                );
+            }
+        }
+    }
+    assert_eq!(estimates[0] - estimates[1], 24);
+}
