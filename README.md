@@ -11,8 +11,8 @@ requirements.
 
 ## Install from source
 
-Install Rust 1.100.1 and use an x86_64 processor with AVX2 or an aarch64
-processor with Advanced SIMD. The development baseline assumes 4 GiB of
+Install Rust 1.100.1 to build. Native AVX2 and NEON scans have a scalar fallback.
+Use `build --threads 2` to sort independent indexes concurrently. The development baseline assumes 4 GiB of
 installed memory. [Hardware and platform coverage](docs/HARDWARE.md)
 
 ```sh

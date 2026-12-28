@@ -18,9 +18,6 @@ flate2 = "1.1.11"
 memmap2 = "0.9.12"
 tempfile = "3.27.0"
 
-[target.'cfg(target_arch = "x86_64")'.dependencies]
-kira-simd = "0.1.0"
-
 [profile.release]
 lto = "thin"
 codegen-units = 1

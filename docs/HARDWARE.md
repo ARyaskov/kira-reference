@@ -1,14 +1,7 @@
 # Hardware
 
-The CPU baseline is x86_64 with AVX2 and OS register-state support, or aarch64
-with Advanced SIMD, including Apple M1. Runtime feature detection happens
-before buffer scanning. Redistributable builds avoid globally enabling
-target-specific CPU instructions.
-
-On x86_64 the delimiter scan calls the published `kira-simd` AVX2 API after
-capability detection. On aarch64 the local NEON scan checks readable 16-byte
-blocks and resolves a matching lane or the tail with ordinary byte
-operations. The build has no dedicated SSE or scalar compatibility backend.
+Runtime dispatch uses standard Rust AVX2 or NEON intrinsics for byte scans.
+Other processors use the scalar implementation. Index sort concurrency is opt-in.
 
 The baseline assumes at least 4 GiB installed RAM. The default CLI staging or
 owned-snapshot limit is 1 GiB. The staging estimate covers builder allocations

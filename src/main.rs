@@ -123,6 +123,9 @@ struct Build {
     out: PathBuf,
     #[arg(long)]
     tmp_dir: Option<PathBuf>,
+    /// Use two workers for independent index sorts.
+    #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u32).range(1..=2))]
+    threads: u32,
 }
 
 #[derive(Args)]
@@ -336,6 +339,7 @@ fn build(command: &Build, memory_limit: usize) -> Result<(), Error> {
         memory_limit,
         temp_dir: command.tmp_dir.clone(),
     })?;
+    builder.set_threads(command.threads as usize);
     for path in &command.annotation {
         let result = annotation_input(path, command.input_format)
             .and_then(|(reader, format)| builder.add_annotation(reader, format));
@@ -568,6 +572,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 assembly: String::new(),
                 out: command.output,
                 tmp_dir: None,
+                threads: 1,
             },
             cli.memory_limit,
         )?,
@@ -597,6 +602,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                     assembly: String::new(),
                     out: directory.path().join("validation.kref"),
                     tmp_dir: None,
+                    threads: 1,
                 },
                 cli.memory_limit,
             )?;

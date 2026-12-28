@@ -90,6 +90,7 @@ pub struct ReferenceBuilder {
     flags: u32,
     annotation_cost: usize,
     failed: bool,
+    threads: usize,
 }
 
 impl ReferenceBuilder {
@@ -117,7 +118,13 @@ impl ReferenceBuilder {
             flags: 0,
             annotation_cost: 0,
             failed: false,
+            threads: 1,
         })
+    }
+
+    /// Permit concurrent construction of independent indexes.
+    pub fn set_threads(&mut self, threads: usize) {
+        self.threads = threads.max(1);
     }
 
     fn charge(&mut self, bytes: usize) -> Result<(), Error> {
@@ -547,19 +554,35 @@ impl ReferenceBuilder {
             }
         }
         let graph = self.graph()?;
-        let coordinates = self.coordinate_index();
-        self.lookup.sort_unstable_by(|left, right| {
-            let key = |row: &[u64; 6]| {
-                (
-                    row[0],
-                    self.pool.get([row[1], row[2]]),
-                    self.pool.get([row[3], row[4]]),
-                    row[5],
-                )
-            };
-            key(left).cmp(&key(right))
-        });
-        self.lookup.dedup();
+        let mut lookup = std::mem::take(&mut self.lookup);
+        let sort_lookup = |rows: &mut Vec<[u64; 6]>| {
+            rows.sort_unstable_by(|left, right| {
+                let key = |row: &[u64; 6]| {
+                    (
+                        row[0],
+                        self.pool.get([row[1], row[2]]),
+                        self.pool.get([row[3], row[4]]),
+                        row[5],
+                    )
+                };
+                key(left).cmp(&key(right))
+            });
+            rows.dedup();
+        };
+        let coordinates = if self.threads > 1 {
+            std::thread::scope(|scope| {
+                let worker =
+                    std::thread::Builder::new().spawn_scoped(scope, || self.coordinate_index())?;
+                sort_lookup(&mut lookup);
+                worker
+                    .join()
+                    .map_err(|_| invalid("coordinate worker failed"))
+            })?
+        } else {
+            sort_lookup(&mut lookup);
+            self.coordinate_index()
+        };
+        self.lookup = lookup;
         let destination = destination.as_ref();
         let directory = destination
             .parent()

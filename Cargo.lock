@@ -188,17 +188,10 @@ dependencies = [
  "clap",
  "crc32fast",
  "flate2",
- "kira-simd",
  "memmap2",
  "serde_json",
  "tempfile",
 ]
-
-[[package]]
-name = "kira-simd"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02a7de5f0cf02d66f73b1b1289df74ad96b465546fe5a184d78e57fa6df608d3"
 
 [[package]]
 name = "libc"

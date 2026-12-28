@@ -37,7 +37,16 @@ fn builds_deterministic_reference_with_borrowed_queries() {
     let path = dir.path().join("a.kref");
     let other = dir.path().join("b.kref");
     fixture(&path);
-    fixture(&other);
+    let mut parallel = ReferenceBuilder::new(BuildOptions {
+        assembly: "fixture-build".into(),
+        ..BuildOptions::default()
+    })
+    .unwrap();
+    parallel.set_threads(2);
+    parallel
+        .add_annotation(Cursor::new(ANNOTATION), Format::Gff3)
+        .unwrap();
+    parallel.finish(&other).unwrap();
     assert_eq!(fs::read(&path).unwrap(), fs::read(other).unwrap());
     // SAFETY: this test exclusively owns the directory and does not mutate the file.
     let db = unsafe { ReferenceDb::open_mapped(&path) }.unwrap();
