@@ -4,7 +4,7 @@ use crate::{
     Error, FeatureClass, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand,
     classify, invalid, projection::TranscriptProjection, validation::SequenceAlphabet,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum GeneticCode {
@@ -140,7 +140,7 @@ pub struct CodingSequence {
     /// Partial or otherwise incomplete CDS annotation.
     pub partial: bool,
     pub completeness: CdsCompleteness,
-    recoding: bool,
+    exceptions: BTreeSet<CodingException>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -194,13 +194,35 @@ impl CdsCompleteness {
     }
 }
 
-fn recoding(row: FeatureRef<'_>) -> Result<bool, Error> {
-    for name in ["transl_except", "exception"] {
-        if row.values(name).next().transpose()?.is_some() {
-            return Ok(true);
+/// Annotation signals that require an interpretation beyond ordinary translation.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
+pub enum CodingException {
+    RibosomalSlippage,
+    Rearrangement,
+    TranscriptionDiscrepancy,
+    TranslationDiscrepancy,
+    ProductEvidence,
+    CodonOverride,
+    Selenocysteine,
+    Pseudogene,
+    Unknown,
+}
+
+impl CodingException {
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::RibosomalSlippage => "ribosomal slippage",
+            Self::Rearrangement => "rearrangement required for product",
+            Self::TranscriptionDiscrepancy => "transcription discrepancy",
+            Self::TranslationDiscrepancy => "translation discrepancy",
+            Self::ProductEvidence => "transcript or proteomic evidence",
+            Self::CodonOverride => "explicit codon override",
+            Self::Selenocysteine => "selenocysteine",
+            Self::Pseudogene => "pseudogene",
+            Self::Unknown => "unknown coding exception",
         }
     }
-    Ok(false)
 }
 
 fn annotated_code(row: FeatureRef<'_>, current: &mut Option<GeneticCode>) -> Result<(), Error> {
@@ -360,6 +382,47 @@ impl<'a> TranscriptModel<'a> {
             })
     }
 
+    pub(crate) fn exceptions_for(
+        &self,
+        segments: &[FeatureRef<'_>],
+    ) -> Result<BTreeSet<CodingException>, Error> {
+        use CodingException::*;
+        let mut exceptions = BTreeSet::new();
+        if self.has_selenocysteine {
+            exceptions.insert(Selenocysteine);
+        }
+        for row in std::iter::once(self.row).chain(segments.iter().copied()) {
+            for value in row.values("exception") {
+                let value = value?;
+                if value.is_empty() || value == "false" {
+                    continue;
+                }
+                exceptions.insert(match value {
+                    "ribosomal slippage" => RibosomalSlippage,
+                    "rearrangement required for product" => Rearrangement,
+                    "unclassified transcription discrepancy" => TranscriptionDiscrepancy,
+                    "unclassified translation discrepancy" => TranslationDiscrepancy,
+                    "annotated by transcript or proteomic data" => ProductEvidence,
+                    _ => Unknown,
+                });
+            }
+            for value in row.values("pseudo") {
+                if value? == "true" {
+                    exceptions.insert(Pseudogene);
+                }
+            }
+            for value in row.values("transl_except") {
+                if !value?.is_empty() {
+                    exceptions.insert(CodonOverride);
+                }
+            }
+            if row.kind == "pseudogenic_transcript" {
+                exceptions.insert(Pseudogene);
+            }
+        }
+        Ok(exceptions)
+    }
+
     pub(crate) fn coding_models(&self) -> Result<Vec<CodingModel<'a>>, Error> {
         group_cds(&self.cds, self.row.strand)
     }
@@ -441,27 +504,6 @@ pub(crate) fn cds_has_internal_gap(
     false
 }
 
-pub(crate) fn permits_cds_discontinuity(
-    transcript: FeatureRef<'_>,
-    rows: &[FeatureRef<'_>],
-) -> Result<bool, Error> {
-    for row in std::iter::once(transcript).chain(rows.iter().copied()) {
-        for value in row.values("exception") {
-            if matches!(
-                value?,
-                "ribosomal slippage"
-                    | "rearrangement required for product"
-                    | "unclassified transcription discrepancy"
-                    | "unclassified translation discrepancy"
-                    | "annotated by transcript or proteomic data"
-            ) {
-                return Ok(true);
-            }
-        }
-    }
-    Ok(false)
-}
-
 /// Reconstruct the single unambiguous CDS of an annotated transcript.
 pub fn coding_sequence(db: &ReferenceDb, id: FeatureId) -> Result<CodingSequence, Error> {
     coding_sequence_for(db, id, None)
@@ -505,12 +547,13 @@ pub fn coding_sequence_for(
             genetic_code,
             partial: completeness.is_partial(),
             completeness,
-            recoding: recoding(transcript)?,
+            exceptions: model.exceptions_for(&[])?,
         });
     }
     let coding = select_model(models, model_id)?;
     let projection = model.projection()?;
-    sequence_for_model(db, &model, coding, projection.as_ref())
+    let exceptions = model.exceptions_for(&coding.segments)?;
+    sequence_for_model(db, &model, coding, projection.as_ref(), exceptions)
 }
 
 pub(crate) fn sequence_for_model(
@@ -518,6 +561,7 @@ pub(crate) fn sequence_for_model(
     model: &TranscriptModel<'_>,
     coding: CodingModel<'_>,
     projection: Option<&TranscriptProjection<'_>>,
+    exceptions: BTreeSet<CodingException>,
 ) -> Result<CodingSequence, Error> {
     let transcript = model.row;
     let rows = coding.segments;
@@ -534,7 +578,6 @@ pub(crate) fn sequence_for_model(
         ..Default::default()
     };
     completeness.add_tags(transcript)?;
-    let mut has_recoding = recoding(transcript)? || model.has_selenocysteine;
     let mut sequence = Vec::new();
     let mut previous: Option<Interval> = None;
     let segment_count = rows.len();
@@ -556,7 +599,6 @@ pub(crate) fn sequence_for_model(
         }
         annotated_code(row, &mut genetic_code)?;
         completeness.add_cds(row, index == 0, index + 1 == segment_count)?;
-        has_recoding |= recoding(row)?;
         append_span(db, row.contig, row.interval, row.strand, &mut sequence)?;
         previous = Some(row.interval);
     }
@@ -576,22 +618,28 @@ pub(crate) fn sequence_for_model(
         genetic_code,
         partial: completeness.is_partial(),
         completeness,
-        recoding: has_recoding,
+        exceptions,
     })
 }
 
 impl CodingSequence {
-    pub(crate) fn has_recoding(&self) -> bool {
-        self.recoding
+    /// Inspect annotation exceptions independently of CDS sequence extraction.
+    pub const fn exceptions(&self) -> &BTreeSet<CodingException> {
+        &self.exceptions
     }
 
     /// Translate complete triplets. Stops are represented by '*', ambiguous
     /// codons by 'X'. A separately annotated GTF stop codon is not appended.
     pub fn translate(&self, options: TranslationOptions) -> Result<Vec<u8>, Error> {
-        if self.recoding {
-            return Err(invalid(
-                "annotated recoding exception requires a dedicated interpreter",
-            ));
+        if !self.exceptions.is_empty() {
+            return Err(invalid(format!(
+                "annotated recoding exception requires a dedicated interpreter ({})",
+                self.exceptions
+                    .iter()
+                    .map(|kind| kind.label())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )));
         }
         if options
             .code

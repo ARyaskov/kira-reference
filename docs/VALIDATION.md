@@ -18,7 +18,7 @@ kira-reference validate annotation.gff3 --profile biological \
 | `biological` | CDS phase, CDS continuity, overlaps and compatible loci for transcript and exon or CDS relationships |
 | `gencode` | Biological checks, GTF format, known strands and selected required GENCODE fields |
 | `ensembl` | Biological checks for GTF or GFF3, with known strands on GTF loci carrying a gene identifier |
-| `ncbi` | Biological checks for GFF3, with overlapping CDS and phase continuity on annotated exceptions reported as warnings |
+| `ncbi` | Biological checks for GFF3 with rule-specific warnings for supported annotation exceptions |
 
 The checks cover selected invariants of the provider formats. They do not
 certify the annotation or repair its records. The default FASTA alphabet
@@ -66,3 +66,12 @@ bases are unavailable. The report keeps the existing `checks` totals and adds
 prerequisite is absent or invalid, and rules that do not apply. For example,
 a transcript with a misplaced start codon and no FASTA has a geometry
 diagnostic and a skipped codon-sequence check.
+
+The NCBI profile permits phase discrepancies on annotated pseudogenes,
+ribosomal slippage and translation discrepancies. It permits CDS overlaps
+with slippage or a translation discrepancy. Annotated rearrangement,
+slippage and product discrepancies can demote a spliced gap to a warning.
+A boolean attribute with value `false` and a partial coding boundary never
+relax an internal geometry rule. Explicit codon changes such as
+`transl_except`, selenocysteine and unknown exceptions are reported as
+requiring interpretation. They leave geometry diagnostics in force.

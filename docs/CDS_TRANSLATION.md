@@ -72,3 +72,8 @@ Consecutive CDS rows must abut in transcript coordinates when the exon chain
 is known. An intervening genomic intron is normal. Unannotated bases between
 CDS rows inside the spliced sequence indicate a discontinuity. Such models
 require explicit biological reconciliation before extraction or translation.
+
+Translation classifies coding exceptions before emitting a protein. Use the
+retained annotation to interpret discrepancies, programmed rearrangements
+and recoded codons. `--allow-partial` permits partial CDS ends and does not
+apply to these exceptions.

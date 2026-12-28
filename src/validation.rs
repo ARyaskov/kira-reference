@@ -2,12 +2,12 @@
 
 use crate::projection::TranscriptProjection;
 use crate::transcripts::{
-    CodingModel, CodingSequence, TranscriptModel, append_span, cds_has_internal_gap, cds_phase,
-    coding_sequence, contains, permits_cds_discontinuity, sequence_for_model,
+    CodingException, CodingModel, CodingSequence, TranscriptModel, append_span,
+    cds_has_internal_gap, cds_phase, coding_sequence, contains, sequence_for_model,
 };
 use crate::{Error, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand, invalid};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::BufRead;
 
 use crate::Hardware;
@@ -188,22 +188,54 @@ fn has_attribute(row: FeatureRef<'_>, key: &str) -> Result<bool, Error> {
     Ok(row.values(key).next().transpose()?.is_some())
 }
 
+#[derive(Clone, Copy)]
+enum CodingIssue {
+    Phase,
+    Overlap,
+    Gap,
+}
+
 fn ncbi_adjustment(
-    row: FeatureRef<'_>,
-    cds: &[FeatureRef<'_>],
     profile: ValidationProfile,
-) -> Result<bool, Error> {
-    if profile != ValidationProfile::Ncbi {
-        return Ok(false);
+    issue: CodingIssue,
+    exceptions: &BTreeSet<CodingException>,
+) -> bool {
+    use CodingException::*;
+    profile == ValidationProfile::Ncbi
+        && exceptions.iter().any(|kind| match issue {
+            CodingIssue::Phase => matches!(
+                kind,
+                RibosomalSlippage | TranslationDiscrepancy | Pseudogene
+            ),
+            CodingIssue::Overlap => matches!(kind, RibosomalSlippage | TranslationDiscrepancy),
+            CodingIssue::Gap => matches!(
+                kind,
+                RibosomalSlippage
+                    | Rearrangement
+                    | TranslationDiscrepancy
+                    | TranscriptionDiscrepancy
+                    | ProductEvidence
+            ),
+        })
+}
+
+fn report_coding_exceptions(
+    exceptions: &BTreeSet<CodingException>,
+    id: FeatureId,
+    report: &mut ValidationReport,
+) {
+    if exceptions.is_empty() {
+        return;
     }
-    for item in std::iter::once(row).chain(cds.iter().copied()) {
-        for tag in ["exception", "partial", "transl_except", "pseudo"] {
-            if has_attribute(item, tag)? {
-                return Ok(true);
-            }
-        }
+    report.checked("coding_models_with_exceptions");
+    for kind in exceptions {
+        report.feature(
+            "coding_exception",
+            format!("coding model requires interpretation for {}", kind.label()),
+            id,
+            true,
+        );
     }
-    Ok(false)
 }
 
 /// Check the normalized records in a structurally valid reference and, if
@@ -360,6 +392,7 @@ fn validate_transcript(
                     report.not_applicable("cds_phase");
                     report.not_applicable("cds_exon_membership");
                     report.not_applicable("cds_continuity");
+                    report_coding_exceptions(&model.exceptions_for(&[])?, id, report);
                     if db.sequence_len(transcript.contig).is_ok() {
                         match coding_sequence(db, id) {
                             Ok(coding) => validate_coding_bases(&coding, id, report),
@@ -414,7 +447,7 @@ fn validate_coding_model(
     let transcript = model.row;
     let id = transcript.id;
     let cds = &coding.segments;
-    let adjustment = ncbi_adjustment(transcript, cds, profile)?;
+    let exceptions = model.exceptions_for(cds)?;
     report.checked("cds_phase");
     let phase_ok = match cds_phase(cds) {
         Ok(Some(phase)) => {
@@ -430,7 +463,12 @@ fn validate_coding_model(
         }
         Ok(None) => false,
         Err(error) => {
-            report.feature("cds_phase_continuity", error.to_string(), id, adjustment);
+            report.feature(
+                "cds_phase_continuity",
+                error.to_string(),
+                id,
+                ncbi_adjustment(profile, CodingIssue::Phase, &exceptions),
+            );
             false
         }
     };
@@ -442,7 +480,7 @@ fn validate_coding_model(
             "overlapping_cds",
             "overlapping CDS segments require interpretation before translation",
             id,
-            adjustment,
+            ncbi_adjustment(profile, CodingIssue::Overlap, &exceptions),
         );
     }
     let within_transcript = cds.iter().all(|&row| model.contains(row));
@@ -482,7 +520,7 @@ fn validate_coding_model(
                 "cds_internal_gap",
                 "CDS segments are discontinuous in transcript coordinates",
                 id,
-                profile == ValidationProfile::Ncbi && permits_cds_discontinuity(transcript, cds)?,
+                ncbi_adjustment(profile, CodingIssue::Gap, &exceptions),
             );
         }
     } else {
@@ -496,6 +534,7 @@ fn validate_coding_model(
         validate_codon_geometry(model, cds, projection, codons, report);
     }
 
+    report_coding_exceptions(&exceptions, id, report);
     let has_sequence = db.sequence_len(transcript.contig).is_ok();
     if !has_sequence {
         report.checked("coding_models_without_sequence");
@@ -513,7 +552,7 @@ fn validate_coding_model(
         skip_coding_bases(report, codons);
         return Ok(());
     }
-    match sequence_for_model(db, model, coding, projection) {
+    match sequence_for_model(db, model, coding, projection, exceptions) {
         Ok(coding) => {
             if let Some(codons) = codons {
                 validate_codon_bases(db, transcript, &coding, codons, report)?;
@@ -522,7 +561,7 @@ fn validate_coding_model(
         }
         Err(error) => {
             skip_coding_bases(report, codons);
-            report.feature("cds_sequence", error.to_string(), id, adjustment);
+            report.feature("cds_sequence", error.to_string(), id, false);
         }
     }
     Ok(())
@@ -612,7 +651,7 @@ fn validate_codon_bases(
         .enumerate()
         .filter(|(_, rows)| !rows.is_empty())
     {
-        if coding.has_recoding()
+        if !coding.exceptions().is_empty()
             || rows
                 .iter()
                 .any(|row| !contains(transcript, *row) || row.strand != transcript.strand)
@@ -654,12 +693,15 @@ fn validate_codon_bases(
 }
 
 fn validate_coding_bases(coding: &CodingSequence, id: FeatureId, report: &mut ValidationReport) {
-    if coding.completeness.internal_gap || coding.has_recoding() {
-        report.checked("coding_models_with_exceptions");
+    if !coding.exceptions().is_empty() {
+        report.skipped("coding_models_with_sequence");
+        return;
+    }
+    if coding.completeness.internal_gap {
         report.skipped("coding_models_with_sequence");
         report.feature(
             "coding_exception",
-            "coding model requires a separate interpreter for a gap or translation exception",
+            "coding model requires a separate interpreter for an annotated gap",
             id,
             true,
         );

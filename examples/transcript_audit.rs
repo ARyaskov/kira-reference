@@ -14,7 +14,10 @@ fn rejection(error: &Error) -> Value {
             "partial CDS requires explicit allow_partial" => "partial_cds",
             "complete CDS does not begin with a supported start codon" => "unsupported_start",
             "CDS translation contains an internal stop codon" => "internal_stop",
-            "annotated recoding exception requires a dedicated interpreter" => {
+            s if s
+                .starts_with("annotated recoding exception requires a dedicated interpreter (")
+                && s.ends_with(')') =>
+            {
                 "annotated_exception"
             }
             "CDS segments are discontinuous in transcript coordinates" => "cds_internal_gap",

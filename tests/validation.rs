@@ -198,3 +198,69 @@ fn biological_validation_checks_exon_geometry_without_fasta() {
         .collect();
     assert_eq!(codes, ["overlapping_exons", "cds_outside_exons"]);
 }
+
+#[test]
+fn ncbi_downgrades_phase_only_for_relevant_typed_exceptions() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    for (attribute, expected_severity, exception) in [
+        ("partial=false", "error", None),
+        ("partial=true", "error", None),
+        ("pseudo=false", "error", None),
+        (
+            "transl_except=(pos:10..12%2Caa:Sec)",
+            "error",
+            Some("explicit codon override"),
+        ),
+        (
+            "exception=unexpected",
+            "error",
+            Some("unknown coding exception"),
+        ),
+        (
+            "exception=ribosomal slippage",
+            "warning",
+            Some("ribosomal slippage"),
+        ),
+        ("pseudo=true", "warning", Some("pseudogene")),
+    ] {
+        fs::write(
+            path.join("source.gff3"),
+            format!(
+                concat!(
+                    "##gff-version 3\n",
+                    "f\ttest\tmRNA\t1\t12\t.\t+\t.\tID=t\n",
+                    "f\ttest\texon\t1\t3\t.\t+\t.\tParent=t\n",
+                    "f\ttest\texon\t10\t12\t.\t+\t.\tParent=t\n",
+                    "f\ttest\tCDS\t1\t3\t.\t+\t0\tParent=t\n",
+                    "f\ttest\tCDS\t10\t12\t.\t+\t1\tParent=t;{}\n",
+                ),
+                attribute
+            ),
+        )
+        .unwrap();
+        let result = run(path, &["source.gff3", "--profile", "ncbi", "--report", "-"]);
+        assert_eq!(
+            result.status.success(),
+            expected_severity == "warning",
+            "{attribute}"
+        );
+        let report = json(&result);
+        let diagnostics = report["diagnostics"].as_array().unwrap();
+        let phase = diagnostics
+            .iter()
+            .find(|row| row["code"] == "cds_phase_continuity")
+            .unwrap();
+        assert_eq!(phase["severity"], expected_severity, "{attribute}");
+        let label = diagnostics
+            .iter()
+            .find(|row| row["code"] == "coding_exception");
+        assert_eq!(label.is_some(), exception.is_some(), "{attribute}");
+        if let (Some(label), Some(exception)) = (label, exception) {
+            assert!(
+                label["message"].as_str().unwrap().ends_with(exception),
+                "{attribute}"
+            );
+        }
+    }
+}
