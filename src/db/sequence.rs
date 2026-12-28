@@ -6,6 +6,8 @@ use std::{
 };
 
 pub(super) struct SequenceFile {
+    #[cfg(test)]
+    pub(super) reads: std::sync::atomic::AtomicUsize,
     #[cfg(any(unix, windows))]
     file: File,
     #[cfg(not(any(unix, windows)))]
@@ -16,6 +18,8 @@ pub(super) struct SequenceFile {
 impl SequenceFile {
     pub(super) fn new(file: File) -> Self {
         Self {
+            #[cfg(test)]
+            reads: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(any(unix, windows))]
             file,
             #[cfg(not(any(unix, windows)))]
@@ -40,6 +44,9 @@ impl SequenceFile {
     }
 
     pub(super) fn read_exact_at(&self, mut output: &mut [u8], mut offset: u64) -> io::Result<()> {
+        #[cfg(test)]
+        self.reads
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         while !output.is_empty() {
             match self.read_at(output, offset) {
                 Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),

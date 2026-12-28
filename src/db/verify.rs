@@ -9,24 +9,11 @@ impl ReferenceDb {
             return Err(invalid("full verification requires a complete reader"));
         }
         if let Bytes::Buffered { file, .. } = &self.bytes {
-            let descriptor = self.sections[SEQUENCES];
-            let mut hasher = crc32fast::Hasher::new();
-            let mut buffer = vec![0; SEQUENCE_BLOCK_SIZE];
-            let mut remaining = descriptor.length;
-            for expected in self.section(SEQUENCE_CHECKSUMS).as_chunks::<4>().0 {
-                let size = remaining.min(SEQUENCE_BLOCK_SIZE as u64) as usize;
-                let offset = descriptor.offset + (descriptor.length - remaining);
-                file.read_exact_at(&mut buffer[..size], offset)?;
-                if crc32fast::hash(&buffer[..size]).to_le_bytes().as_slice() != expected {
-                    return Err(invalid("KREF sequence block checksum mismatch"));
-                }
-                hasher.update(&buffer[..size]);
-                remaining -= size as u64;
+            let mut scan = SequenceScan::new(self, file);
+            while scan.remaining > 0 {
+                scan.load()?;
             }
-            if hasher.finalize() != descriptor.crc {
-                return Err(invalid("KREF sequence section checksum mismatch"));
-            }
-            return Ok(());
+            return scan.finish();
         }
         for (index, descriptor) in self.sections.iter().enumerate() {
             if crc32fast::hash(self.section(index)) != descriptor.crc {
@@ -58,7 +45,9 @@ impl ReferenceDb {
         // Keep the sortable runs small even with a large resident table allowance.
         let scratch_budget = scratch_budget.min(4 << 20);
         // Snapshot bytes are private and already checked during open.
-        if !matches!(self.bytes, Bytes::Owned(_)) {
+        let fused = level == VerificationLevel::Semantic
+            && matches!(self.bytes, Bytes::Buffered { scope: None, .. });
+        if !matches!(self.bytes, Bytes::Owned(_)) && !fused {
             self.verify_checksums()?;
         }
         if level != VerificationLevel::Checksum {
@@ -364,7 +353,11 @@ impl ReferenceDb {
             .ok_or_else(|| invalid("missing KREF sequence identities"))?;
         let mut names = BTreeSet::new();
         let mut expected_offset = 0u64;
-        let mut scratch = vec![0; SEQUENCE_BLOCK_SIZE];
+        let mut scan = match &self.bytes {
+            Bytes::Buffered { file, .. } => Some(SequenceScan::new(self, file)),
+            _ => None,
+        };
+        let mut scratch = Vec::new();
         for row in rows {
             let name = row["name"]
                 .as_str()
@@ -380,14 +373,16 @@ impl ReferenceDb {
                 return Err(invalid(format!("KREF sequence length disagrees at {name}")));
             }
             let mut digest = SequenceDigest::default();
-            self.copy_sequence(
-                name,
-                Interval::new(0, length)?,
-                DigestWriter {
-                    digest: &mut digest,
-                    scratch: &mut scratch,
-                },
-            )?;
+            if let Some(scan) = &mut scan {
+                scan.digest(length, &mut digest)?;
+            } else {
+                for chunk in self
+                    .sequence(name, Interval::new(0, length)?)?
+                    .chunks(SEQUENCE_BLOCK_SIZE)
+                {
+                    digest.update_fragment(chunk, &mut scratch);
+                }
+            }
             if row != &digest.finish(name, length) {
                 return Err(invalid(format!(
                     "KREF stored sequence digest disagrees at {name}"
@@ -399,6 +394,9 @@ impl ReferenceDb {
                 "KREF sequence manifest does not cover the sequence section",
             ));
         }
+        if let Some(scan) = scan {
+            scan.finish()?;
+        }
         for contig in self.contigs() {
             let (name, length) = contig?;
             if length.is_some() && !names.contains(name) {
@@ -409,24 +407,75 @@ impl ReferenceDb {
     }
 }
 
-struct DigestWriter<'a> {
-    digest: &'a mut crate::identity::SequenceDigest,
-    scratch: &'a mut [u8],
+// A physical block may contain several contigs. Check its bytes once,
+// then consume disjoint subranges in manifest order for per-contig digests.
+struct SequenceScan<'a> {
+    file: &'a SequenceFile,
+    descriptor: Section,
+    hashes: std::slice::Iter<'a, [u8; 4]>,
+    section_hash: crc32fast::Hasher,
+    remaining: u64,
+    block: Vec<u8>,
+    position: usize,
 }
 
-impl Write for DigestWriter<'_> {
-    fn write(&mut self, mut bytes: &[u8]) -> std::io::Result<usize> {
-        let length = bytes.len();
-        while !bytes.is_empty() {
-            let size = self.scratch.len().min(bytes.len());
-            self.scratch[..size].copy_from_slice(&bytes[..size]);
-            self.digest.update(&mut self.scratch[..size]);
-            bytes = &bytes[size..];
+impl<'a> SequenceScan<'a> {
+    fn new(db: &'a ReferenceDb, file: &'a SequenceFile) -> Self {
+        let descriptor = db.sections[SEQUENCES];
+        Self {
+            file,
+            descriptor,
+            hashes: db.section(SEQUENCE_CHECKSUMS).as_chunks::<4>().0.iter(),
+            section_hash: crc32fast::Hasher::new(),
+            remaining: descriptor.length,
+            block: Vec::new(),
+            position: 0,
         }
-        Ok(length)
     }
 
-    fn flush(&mut self) -> std::io::Result<()> {
+    fn load(&mut self) -> Result<(), Error> {
+        let size = self.remaining.min(SEQUENCE_BLOCK_SIZE as u64) as usize;
+        if size == 0 {
+            return Err(invalid("missing KREF sequence block"));
+        }
+        self.block.resize(size, 0);
+        let offset = self.descriptor.offset + (self.descriptor.length - self.remaining);
+        self.file.read_exact_at(&mut self.block, offset)?;
+        let mut hash = crc32fast::Hasher::new();
+        hash.update(&self.block);
+        self.section_hash.combine(&hash);
+        if self.hashes.next() != Some(&hash.finalize().to_le_bytes()) {
+            return Err(invalid("KREF sequence block checksum mismatch"));
+        }
+        self.position = 0;
+        self.remaining -= size as u64;
+        Ok(())
+    }
+
+    fn digest(
+        &mut self,
+        mut length: u64,
+        digest: &mut crate::identity::SequenceDigest,
+    ) -> Result<(), Error> {
+        while length != 0 {
+            if self.position == self.block.len() {
+                self.load()?;
+            }
+            let n = length.min((self.block.len() - self.position) as u64) as usize;
+            digest.update(&mut self.block[self.position..self.position + n]);
+            self.position += n;
+            length -= n as u64;
+        }
+        Ok(())
+    }
+
+    fn finish(self) -> Result<(), Error> {
+        if self.remaining != 0
+            || self.hashes.len() != 0
+            || self.section_hash.finalize() != self.descriptor.crc
+        {
+            return Err(invalid("KREF sequence section checksum mismatch"));
+        }
         Ok(())
     }
 }
@@ -436,6 +485,25 @@ mod verification_tests {
     use super::*;
     use crate::{BuildOptions, ReferenceBuilder, annotation::Format};
     use std::{fs, io::Cursor, path::Path};
+
+    #[test]
+    fn semantic_scan_reads_each_block_once_across_contigs() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("multi.kref");
+        let fasta = format!(
+            ">z\nAcGT\n>a\n{}\n>b\nTt\n",
+            "g".repeat(SEQUENCE_BLOCK_SIZE)
+        );
+        let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+        b.add_fasta(fasta.as_bytes()).unwrap();
+        b.finish(&path).unwrap();
+        let db = ReferenceDb::open_buffered(&path, 1 << 20).unwrap();
+        let Bytes::Buffered { file, .. } = &db.bytes else {
+            panic!()
+        };
+        db.verify_with_level(VerificationLevel::Semantic).unwrap();
+        assert_eq!(file.reads.load(std::sync::atomic::Ordering::Relaxed), 2);
+    }
 
     fn reference(path: &Path) {
         let annotation = concat!(
