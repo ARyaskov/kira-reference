@@ -125,3 +125,29 @@ fn dictionaries_match_by_name_and_length_independently_of_kref_row_order() {
     assert_eq!(raw, b"ACGTUR-");
     assert_eq!(normalized, b"ACGTNRN");
 }
+
+#[test]
+fn typed_span_visitor_preserves_half_open_coordinates() {
+    use kira_reference::{
+        BuildOptions, ReferenceBuilder, ReferenceDb, annotation::Format,
+        interop::visit_grouped_spans,
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    b.add_annotation(&b"x\ts\texon\t2\t8\t.\t-\t.\tgene_id=g\n"[..], Format::Gff3)
+        .unwrap();
+    let p = temp.path().join("db");
+    b.finish(&p).unwrap();
+    let mut seen = Vec::new();
+    visit_grouped_spans(
+        &ReferenceDb::open(p).unwrap(),
+        "exon",
+        "gene_id",
+        |g, c, s, t| {
+            seen.push(format!("{g}:{c}:{}-{}:{}", s.start(), s.end(), t.symbol()));
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(seen, ["g:x:1-8:-"]);
+}

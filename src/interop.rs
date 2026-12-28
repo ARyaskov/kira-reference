@@ -274,12 +274,35 @@ pub fn write_saf(
     group_by: &str,
     mut output: impl Write,
 ) -> Result<(), Error> {
+    writeln!(output, "GeneID\tChr\tStart\tEnd\tStrand")?;
+    visit_grouped_spans(db, feature_type, group_by, |group, contig, span, strand| {
+        writeln!(
+            output,
+            "{group}\t{contig}\t{}\t{}\t{}",
+            span.start() + 1,
+            span.end(),
+            match strand {
+                Strand::Forward => '+',
+                Strand::Reverse => '-',
+                Strand::Unstranded | Strand::Unknown => '.',
+            },
+        )?;
+        Ok(())
+    })
+}
+
+/// Visit grouped, zero-based half-open feature blocks in SAF export order.
+pub fn visit_grouped_spans(
+    db: &ReferenceDb,
+    feature_type: &str,
+    group_by: &str,
+    mut visit: impl FnMut(&str, &str, Interval, Strand) -> Result<(), Error>,
+) -> Result<(), Error> {
     if feature_type.is_empty() || group_by.is_empty() {
         return Err(invalid(
             "SAF output requires a feature type and grouping key",
         ));
     }
-    writeln!(output, "GeneID\tChr\tStart\tEnd\tStrand")?;
     let mut rows = db.lookup(Lookup::Type(feature_type))?.peekable();
     if rows.peek().is_none() {
         return Err(invalid(format!(
@@ -290,11 +313,6 @@ pub fn write_saf(
         let row = row?;
         let feature = db.feature(row)?;
         check_name(feature.contig)?;
-        let strand = match feature.strand {
-            Strand::Forward => '+',
-            Strand::Reverse => '-',
-            Strand::Unstranded | Strand::Unknown => '.',
-        };
         let groups = group_ids(db, row, group_by)?;
         if groups.is_empty() {
             return Err(invalid(format!(
@@ -311,13 +329,7 @@ pub fn write_saf(
                 return Err(invalid("SAF requires a nonempty interval"));
             }
             for group in &groups {
-                writeln!(
-                    output,
-                    "{group}\t{}\t{}\t{}\t{strand}",
-                    feature.contig,
-                    span.start() + 1,
-                    span.end()
-                )?;
+                visit(group, feature.contig, *span, feature.strand)?;
             }
         }
     }
