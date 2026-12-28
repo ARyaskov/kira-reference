@@ -1069,8 +1069,9 @@ impl CodingSequence {
             return Err(crate::BiologicalError::PartialCds
                 .error("partial CDS requires explicit allow_partial"));
         }
-        let mut protein = Vec::with_capacity(coding.len() / 3);
-        for (index, &codon) in coding.as_chunks::<3>().0.iter().enumerate() {
+        let (codons, remainder) = coding.as_chunks::<3>();
+        let mut protein = Vec::with_capacity(codons.len());
+        for (index, &codon) in codons.iter().enumerate() {
             let amino_acid = if index == 0 && complete_start {
                 if !code.is_start(codon) {
                     return Err(crate::BiologicalError::UnsupportedStart
@@ -1082,19 +1083,21 @@ impl CodingSequence {
             };
             protein.push(amino_acid);
         }
-        if protein[..protein.len() - 1].contains(&b'*') {
+        if protein[..internal_codon_count(codons.len(), remainder)].contains(&b'*') {
             return Err(crate::BiologicalError::InternalStop
                 .error("CDS translation contains an internal stop codon"));
         }
-        if self.requires_terminal_stop()
-            && coding.len().is_multiple_of(3)
-            && protein.last() != Some(&b'*')
-        {
+        if self.requires_terminal_stop() && remainder.is_empty() && protein.last() != Some(&b'*') {
             return Err(crate::BiologicalError::MissingTerminalStop
                 .error("complete GFF3 CDS lacks an included terminal stop codon"));
         }
         Ok(protein)
     }
+}
+
+/// Every complete codon precedes the CDS boundary when a partial codon follows it.
+pub(crate) fn internal_codon_count(complete_codons: usize, remainder: &[u8]) -> usize {
+    complete_codons.saturating_sub(usize::from(remainder.is_empty()))
 }
 
 /// Spans arrive in transcription order. Reverse their order before applying

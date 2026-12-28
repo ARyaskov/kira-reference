@@ -4,7 +4,7 @@ use crate::projection::TranscriptProjection;
 use crate::transcripts::{
     CodingContext, CodingException, CodingModel, CodingSequence, StopConvention, TranscriptModel,
     cds_has_internal_gap, cds_phase, coding_identifier, coding_sequence, contains, group_cds,
-    resolve_genetic_code, sequence_for_model, splice_spans,
+    internal_codon_count, resolve_genetic_code, sequence_for_model, splice_spans,
 };
 use crate::{Error, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand, invalid};
 use serde_json::{Value, json};
@@ -1077,7 +1077,8 @@ fn validate_coding_bases(coding: &CodingSequence, id: FeatureId, report: &mut Va
             true,
         );
     }
-    if codons[..codons.len() - 1]
+    let internal = &codons[..internal_codon_count(codons.len(), remainder)];
+    if internal
         .iter()
         .any(|&codon| code.classify_codon(codon) == crate::transcripts::CodonOutcome::PossibleStop)
     {
@@ -1088,10 +1089,7 @@ fn validate_coding_bases(coding: &CodingSequence, id: FeatureId, report: &mut Va
             true,
         );
     }
-    if codons[..codons.len() - 1]
-        .iter()
-        .any(|&codon| code.amino_acid(codon) == b'*')
-    {
+    if internal.iter().any(|&codon| code.amino_acid(codon) == b'*') {
         report.feature(
             "internal_stop",
             "CDS contains an internal stop codon",

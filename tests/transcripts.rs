@@ -814,3 +814,68 @@ fn pseudogene_status_survives_annotation_spellings_and_gtf_conversion() {
         }
     }
 }
+
+#[test]
+fn a_stop_before_an_incomplete_codon_is_internal_on_either_strand() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("models.gff3"),
+        concat!(
+            "##gff-version 3\n",
+            "f\ts\tmRNA\t1\t7\t.\t+\t.\tID=f\n",
+            "f\ts\tCDS\t1\t7\t.\t+\t0\tParent=f;end_range=7,.\n",
+            "r\ts\tmRNA\t1\t7\t.\t-\t.\tID=r\n",
+            "r\ts\tCDS\t1\t7\t.\t-\t0\tParent=r;start_range=.,1\n",
+            "control\ts\tmRNA\t1\t7\t.\t+\t.\tID=control\n",
+            "control\ts\tCDS\t1\t7\t.\t+\t0\tParent=control;end_range=7,.\n",
+            "ambiguous\ts\tmRNA\t1\t7\t.\t+\t.\tID=ambiguous\n",
+            "ambiguous\ts\tCDS\t1\t7\t.\t+\t0\tParent=ambiguous;end_range=7,.\n",
+            "##FASTA\n>f\nATGTAAA\n>r\nTTTACAT\n>control\nATGAAAA\n>ambiguous\nATGTANA\n",
+        ),
+    )
+    .unwrap();
+    stdout(
+        path,
+        &["build", "--annotation", "models.gff3", "--out", "ref.kref"],
+    );
+    for id in ["f", "r"] {
+        let output = run(
+            path,
+            &["translate", "ref.kref", "--id", id, "--allow-partial"],
+        );
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("internal stop codon"));
+    }
+    for (id, protein) in [("control", "MK"), ("ambiguous", "MX")] {
+        assert_eq!(
+            stdout(
+                path,
+                &["translate", "ref.kref", "--id", id, "--allow-partial"]
+            ),
+            format!(">{id}\n{protein}\n"),
+        );
+    }
+    let report: serde_json::Value = serde_json::from_str(&stdout(
+        path,
+        &[
+            "validate",
+            "models.gff3",
+            "--profile",
+            "biological",
+            "--report",
+            "-",
+        ],
+    ))
+    .unwrap();
+    let count = |code| {
+        report["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|diagnostic| diagnostic["code"] == code)
+            .count()
+    };
+    assert_eq!(count("internal_stop"), 2);
+    assert_eq!(count("possible_internal_stop"), 1);
+}
