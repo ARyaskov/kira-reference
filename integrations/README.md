@@ -18,3 +18,14 @@ resolution with its existing lockfile. Recreate it in a new directory after
 edits. The reference library is linked directly from the current repository.
 The generated manifest uses the reference crate's Rust minimum, independently
 of the standalone consumer minimum. Generated packages are for local testing.
+
+The integration manifest uses weak forwarding. With the standard `hts`
+feature, kira-count prepares local kira-bam with its KREF reference adapter.
+With `cli`, kira-bio-tools prepares local kira-ls-aligner for `solid`.
+Disabling either optional dependency leaves it disabled. Exercise both paths
+with the corresponding integration manifests and these test selections.
+
+* `kira-count` uses `--test indexed_and_cram`.
+* `kira-bio-tools` uses `--test solid_depth_windows`.
+
+Both tests include a same-length reference mismatch as a negative control.

@@ -28,6 +28,15 @@ def prepare(root, projects, name):
     manifest = re.sub(r'^rust-version = .+$', f'rust-version = "{required}"', manifest, count=1, flags=re.M)
     manifest = manifest.replace("[dependencies]\n", f"[dependencies]\n{dependency}\n", 1)
     features = ["dep:kira-reference"]
+    # Weak feature forwarding preserves --no-default-features on both CLIs.
+    child = {"kira-count": "kira-bam", "kira-bio-tools": "kira-ls-aligner"}.get(name)
+    if child:
+        prepare(root, projects, child)
+        pattern = rf'^({child} = {{ )'
+        manifest, changes = re.subn(pattern, rf'\1path = "../{child}", ', manifest, flags=re.M)
+        if changes != 1:
+            raise ValueError(f"{name}: expected one optional dependency on {child}")
+        features.append(f"{child}?/kref")
     manifest = manifest.replace("[features]\n", "[features]\nkref = " + json.dumps(features) + "\n", 1)
     parsed = tomllib.loads(manifest)
     assert parsed["features"]["kref"] == features
