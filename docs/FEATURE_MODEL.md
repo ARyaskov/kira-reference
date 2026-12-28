@@ -21,3 +21,15 @@ UCSC GTF rows with identical gene and transcript labels use a structural
 The default gene-map source mode prefers transcript_id and gene_id with
 an ID fallback. Structural mode returns graph IDs. Supplying attribute keys
 selects explicit mode, with ID used for an unspecified column.
+
+GTF import snapshots each input in the temporary directory and resolves
+gene labels before indexing. Within a label, contig and strand, overlapping
+transcript spans form connected components. Exons of one transcript span
+its introns. An explicit gene span can connect disjoint transcript spans.
+Separate components receive length-delimited structural IDs including their
+zero-based half-open coordinates. A single locus retains its gene ID.
+This grouping is a coordinate heuristic, not an assertion of gene identity.
+Submit related GTF shards as one stream for joint locus inference.
+The original gene_id and transcript_id remain available even in namespaced
+mode. Use `gene-map --mode structural` or `export-saf --group-by gene_locus`
+for separate loci. Grouping by gene_id intentionally pools the source label.

@@ -2,6 +2,7 @@
 
 pub mod annotation;
 mod hardware;
+mod loci;
 
 pub use hardware::{Backend, Hardware};
 use std::{fmt, io};

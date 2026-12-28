@@ -230,12 +230,14 @@ fn group_ids<'a>(
             continue;
         }
         let feature = db.feature(parent)?;
-        if let Some(value) = individual_group(feature, group_by)? {
+        if group_by != "gene_locus"
+            && let Some(value) = individual_group(feature, group_by)?
+        {
             groups.insert(value);
             continue;
         }
         let target = match group_by {
-            "gene_id" => crate::model::is_gene(feature.kind),
+            "gene_id" | "gene_locus" => crate::model::is_gene(feature.kind),
             "transcript_id" => crate::model::is_transcript(feature.kind),
             _ => {
                 return Err(invalid(format!(

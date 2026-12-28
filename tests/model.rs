@@ -55,3 +55,76 @@ fn gtf_and_so_transcript_classification_agree() {
         assert_eq!(db.gene_map("ID", "ID").unwrap().mapped, 1);
     }
 }
+
+#[test]
+fn separate_gtf_loci_without_losing_source_labels() {
+    use kira_reference::{interop::visit_grouped_spans, is_gene};
+    use std::collections::BTreeSet;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("loci");
+    let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    let mut input = String::new();
+    for (c, strand, tx, start, end) in [
+        ("X", '+', "a", 10, 20),
+        ("Y", '+', "b", 10, 20),
+        ("X", '-', "c", 10, 20),
+        ("X", '+', "d", 51, 60),
+        ("X", '+', "a", 40, 50),
+        ("X", '+', "e", 25, 30),
+    ] {
+        input.push_str(&format!(
+            "{c}\ts\texon\t{start}\t{end}\t.\t{strand}\t.\tgene_id \"G\"; transcript_id \"{tx}\";\n"
+        ));
+    }
+    b.add_annotation(input.as_bytes(), Format::Gtf).unwrap();
+    b.finish(&path).unwrap();
+    let db = ReferenceDb::open(path).unwrap();
+    assert_eq!(db.classified(is_gene).unwrap().len(), 4);
+    let source = db.source_gene_map().unwrap();
+    assert_eq!(source.pairs.len(), 5);
+    assert!(source.pairs.iter().all(|(_, g)| *g == "G"));
+    let structural = db
+        .gene_map("ID", "ID")
+        .unwrap()
+        .pairs
+        .into_iter()
+        .collect::<std::collections::BTreeMap<_, _>>();
+    assert_eq!(structural["a"], structural["e"]);
+    assert_ne!(structural["a"], structural["d"]);
+    for (key, count) in [("gene_id", 1), ("gene_locus", 4)] {
+        let mut ids = BTreeSet::new();
+        visit_grouped_spans(&db, "exon", key, |id, _, _, _| {
+            ids.insert(id.to_owned());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(ids.len(), count);
+    }
+}
+
+#[test]
+fn explicit_gene_bridges_disjoint_transcripts_and_preserves_namespaced_labels() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("genes");
+    let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    b.set_id_scope(kira_reference::IdScope::Namespaced).unwrap();
+    b.add_annotation(&b"x\ts\tgene\t1\t50\t.\t+\t.\tgene_id \"g\";\nx\ts\ttranscript\t1\t10\t.\t+\t.\tgene_id \"g\"; transcript_id \"t1\";\nx\ts\texon\t45\t50\t.\t+\t.\tgene_id \"g\"; transcript_id \"t2\";\n"[..],Format::Gtf).unwrap();
+    b.finish(&path).unwrap();
+    let db = ReferenceDb::open(path).unwrap();
+    assert_eq!(
+        db.source_gene_map()
+            .unwrap()
+            .pairs
+            .into_iter()
+            .collect::<Vec<_>>(),
+        [("t1", "g"), ("t2", "g")]
+    );
+    assert_eq!(
+        db.gene_map("ID", "ID")
+            .unwrap()
+            .pairs
+            .into_iter()
+            .collect::<Vec<_>>(),
+        [("1:t1", "1:g"), ("1:t2", "1:g")]
+    );
+}

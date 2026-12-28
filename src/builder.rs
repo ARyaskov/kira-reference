@@ -94,6 +94,7 @@ struct Inference {
     strand: Strand,
     gene_parent: Option<String>,
     original_id: String,
+    source_gene: Option<String>,
 }
 
 type LookupKey = (Category, [u64; 2], [u64; 2]);
@@ -205,14 +206,37 @@ impl ReferenceBuilder {
 
     pub fn add_annotation(&mut self, input: impl BufRead, format: Format) -> Result<(), Error> {
         let mut source = Source::reader(input);
-        let result = self.read_annotation(&mut source, format);
+        let result = if format == Format::Gtf {
+            self.read_gtf(&mut source)
+        } else {
+            self.read_annotation(&mut source, format, None)
+        };
         self.sources
             .push(source.into_inner().finish(&format!("{format:?}")));
         self.failed |= result.is_err();
         result
     }
 
-    fn read_annotation(&mut self, input: impl BufRead, format: Format) -> Result<(), Error> {
+    fn read_gtf(&mut self, mut source: impl BufRead) -> Result<(), Error> {
+        use std::io::BufReader;
+        let mut snapshot = match &self.options.temp_dir {
+            Some(dir) => tempfile::tempfile_in(dir)?,
+            None => tempfile::tempfile()?,
+        };
+        std::io::copy(&mut source, &mut snapshot)?;
+        snapshot.rewind()?;
+        let loci =
+            crate::loci::Loci::scan(BufReader::new(&mut snapshot), self.options.memory_limit / 2)?;
+        snapshot.rewind()?;
+        self.read_annotation(BufReader::new(snapshot), Format::Gtf, Some(&loci))
+    }
+
+    fn read_annotation(
+        &mut self,
+        input: impl BufRead,
+        format: Format,
+        loci: Option<&crate::loci::Loci>,
+    ) -> Result<(), Error> {
         self.source += 1;
         if self.scope == IdScope::Strict && self.source > 1 {
             self.previous_ids.extend(self.names.keys().copied());
@@ -226,11 +250,36 @@ impl ReferenceBuilder {
         while let Some(entry) = reader.next_entry()? {
             match entry {
                 Entry::Feature(mut feature) => {
-                    for attr in &mut feature.attributes {
-                        if matches!(attr.key.as_str(), "ID" | "Parent" | "Derives_from")
-                            || (format == Format::Gtf
-                                && matches!(attr.key.as_str(), "gene_id" | "transcript_id"))
+                    let mut gene = match loci {
+                        Some(index) => index.resolve(&feature)?,
+                        None => None,
+                    };
+                    if let Some(id) = &mut gene {
+                        let key = if crate::is_gene(&feature.kind) {
+                            "ID"
+                        } else {
+                            "Parent"
+                        };
+                        if (crate::is_gene(&feature.kind)
+                            || crate::is_transcript(&feature.kind)
+                            || feature.values("transcript_id").next().is_none())
+                            && let Some(attr) = feature.attributes.iter_mut().find(|a| a.key == key)
                         {
+                            attr.values[0].clone_from(id);
+                        }
+                        if self.scope == IdScope::Namespaced {
+                            *id = format!("{}:{id}", self.source);
+                        } else if self
+                            .pool
+                            .offsets
+                            .get(id)
+                            .is_some_and(|k| self.previous_ids.contains(k))
+                        {
+                            return Err(invalid(format!("gene {id} spans independent sources")));
+                        }
+                    }
+                    for attr in &mut feature.attributes {
+                        if matches!(attr.key.as_str(), "ID" | "Parent" | "Derives_from") {
                             for value in &mut attr.values {
                                 if self.scope == IdScope::Namespaced {
                                     *value = format!("{}:{value}", self.source);
@@ -249,7 +298,7 @@ impl ReferenceBuilder {
                         }
                     }
                     if format == Format::Gtf {
-                        self.record_gtf_inference(&feature)?;
+                        self.record_gtf_inference(&feature, gene.as_deref())?;
                     }
                     self.push_feature(&feature)?;
                 }
@@ -303,8 +352,8 @@ impl ReferenceBuilder {
         Ok(())
     }
 
-    fn record_gtf_inference(&mut self, feature: &Feature) -> Result<(), Error> {
-        let gene = feature.values("gene_id").next();
+    fn record_gtf_inference(&mut self, feature: &Feature, gene: Option<&str>) -> Result<(), Error> {
+        let source_gene = feature.values("gene_id").next();
         let raw = feature.values("transcript_id").next();
         let transcript = match feature.kind.as_str() {
             kind if crate::is_gene(kind) => None,
@@ -314,7 +363,11 @@ impl ReferenceBuilder {
         for (id, is_transcript) in [(gene, false), (transcript, true)] {
             let Some(id) = id else { continue };
             let parent = if is_transcript { gene } else { None };
-            let original_id = if is_transcript { raw.unwrap_or(id) } else { id };
+            let original_id = if is_transcript {
+                raw.unwrap_or(id)
+            } else {
+                source_gene.unwrap_or(id)
+            };
             let entry = self
                 .inferred
                 .entry((id.into(), is_transcript))
@@ -324,6 +377,7 @@ impl ReferenceBuilder {
                     strand: feature.strand,
                     gene_parent: parent.map(str::to_owned),
                     original_id: original_id.into(),
+                    source_gene: None,
                 });
             if entry.original_id != original_id {
                 return Err(invalid(format!(
@@ -344,6 +398,9 @@ impl ReferenceBuilder {
                     )));
                 }
                 entry.gene_parent.get_or_insert_with(|| parent.into());
+                if entry.source_gene.is_none() {
+                    entry.source_gene = source_gene.map(str::to_owned);
+                }
             }
             entry.interval = Interval::new(
                 entry.interval.start().min(feature.interval.start()),
@@ -395,7 +452,7 @@ impl ReferenceBuilder {
                 });
                 attributes.push(Attribute {
                     key: "gene_id".into(),
-                    values: vec![parent],
+                    values: vec![entry.source_gene.unwrap_or(parent)],
                 });
             }
             self.push_feature(&Feature {
