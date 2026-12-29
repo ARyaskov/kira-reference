@@ -1555,3 +1555,76 @@ fn genetic_code_resolution_and_exception_provenance_follow_coding_ancestry() {
         1
     );
 }
+
+#[test]
+fn separate_stop_export_preserves_adjacent_exon_boundaries_on_both_strands() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let mut gtf = String::new();
+    for (name, strand, exons, cds, stop) in [
+        ("forward", "+", [(1, 6), (7, 9)], (1, 6), (7, 9)),
+        ("reverse", "-", [(1, 3), (4, 9)], (4, 9), (1, 3)),
+    ] {
+        let attrs = format!("gene_id \"g_{name}\"; transcript_id \"{name}\";");
+        for (kind, (start, end), phase) in [
+            ("exon", exons[0], "."),
+            ("exon", exons[1], "."),
+            ("CDS", cds, "0"),
+            ("stop_codon", stop, "0"),
+        ] {
+            gtf.push_str(&format!(
+                "{name}\ts\t{kind}\t{start}\t{end}\t.\t{strand}\t{phase}\t{attrs}\n"
+            ));
+        }
+    }
+    fs::write(path.join("source.gtf"), gtf).unwrap();
+    fs::write(
+        path.join("ref.fa"),
+        ">forward\nATGAAATAA\n>reverse\nTTATTTCAT\n",
+    )
+    .unwrap();
+    let build = |annotation, db| {
+        stdout(
+            path,
+            &[
+                "build",
+                "--annotation",
+                annotation,
+                "--fasta",
+                "ref.fa",
+                "--out",
+                db,
+            ],
+        );
+    };
+    build("source.gtf", "source.kref");
+    let gff3 = stdout(path, &["features", "source.kref", "--format", "gff3"]);
+    assert_eq!(
+        gff3.lines().filter(|line| line.contains("\tCDS\t")).count(),
+        4,
+        "{gff3}"
+    );
+    fs::write(path.join("converted.gff3"), gff3).unwrap();
+    build("converted.gff3", "converted.kref");
+    for name in ["forward", "reverse"] {
+        assert_eq!(
+            stdout(path, &["translate", "source.kref", "--id", name]),
+            format!(">{name}\nMK\n")
+        );
+        assert_eq!(
+            stdout(path, &["translate", "converted.kref", "--id", name]),
+            format!(">{name}\nMK*\n")
+        );
+    }
+    stdout(
+        path,
+        &[
+            "validate",
+            "converted.gff3",
+            "--profile",
+            "biological",
+            "--fasta",
+            "ref.fa",
+        ],
+    );
+}

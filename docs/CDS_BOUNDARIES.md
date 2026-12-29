@@ -32,7 +32,7 @@ relationships or change CDS geometry.
 Graph-aware GFF3 to GTF export moves the final three bases from the CDS
 to separate `stop_codon` rows when the stop is confirmed by reference
 sequence or existing codon features. Both exports preserve exon splits
-and strand order. Exported stop rows may carry `kref_codon_cds_id` to
+and strand order, including adjacent exons with no intervening bases. Exported stop rows may carry `kref_codon_cds_id` to
 identify the coding model when a transcript has multiple products.
 Incomplete and exception-marked models are not repaired by export.
 

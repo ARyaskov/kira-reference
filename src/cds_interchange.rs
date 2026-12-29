@@ -30,7 +30,8 @@ enum ModelEdit {
     Include {
         new_id: Box<str>,
         last: FeatureId,
-        spans: Box<[Interval]>,
+        terminal: Interval,
+        additional: Box<[(Interval, u8)]>,
     },
 }
 
@@ -48,9 +49,11 @@ impl ConversionPlan<'_> {
         const ENTRY_ALLOWANCE: usize = 512;
         let model_bytes = self.models.values().fold(0usize, |bytes, edit| {
             let dynamic = match edit {
-                ModelEdit::Include { new_id, spans, .. } => new_id
+                ModelEdit::Include {
+                    new_id, additional, ..
+                } => new_id
                     .len()
-                    .saturating_add(std::mem::size_of_val(spans.as_ref())),
+                    .saturating_add(std::mem::size_of_val(additional.as_ref())),
                 _ => 0,
             };
             bytes
@@ -77,7 +80,8 @@ impl ConversionPlan<'_> {
                 ModelEdit::Include {
                     new_id,
                     last,
-                    spans,
+                    terminal,
+                    additional,
                 } => {
                     if feature.id().is_none() {
                         let id = feature
@@ -87,7 +91,18 @@ impl ConversionPlan<'_> {
                             .to_owned();
                         feature.attributes.push(attribute("ID", &id));
                     }
-                    include_spans(feature, if row.id == *last { spans } else { &[] })
+                    let mut converted = Vec::with_capacity(1 + additional.len());
+                    if row.id == *last {
+                        feature.interval = *terminal;
+                        for &(interval, phase) in additional {
+                            let mut segment = feature.clone();
+                            segment.interval = interval;
+                            segment.phase = Some(phase);
+                            converted.push(segment);
+                        }
+                    }
+                    converted.insert(0, feature);
+                    Ok(converted)
                 }
             };
         }
@@ -249,12 +264,15 @@ fn build_plan<'db>(
                     else {
                         continue;
                     };
+                    let (terminal, additional) =
+                        extend_segments(last.interval, &spans, projection.as_ref())?;
                     plan.models.insert(
                         coding.id,
                         ModelEdit::Include {
                             new_id: new_split_id(db, first.id)?,
                             last: last.id,
-                            spans: spans.into_boxed_slice(),
+                            terminal,
+                            additional: additional.into_boxed_slice(),
                         },
                     );
                 }
@@ -304,26 +322,30 @@ fn added_stop(
     }))
 }
 
-fn include_spans(mut feature: Feature, spans: &[Interval]) -> Result<Vec<Feature>, Error> {
-    let mut additional = Vec::new();
+fn extend_segments(
+    mut terminal: Interval,
+    spans: &[Interval],
+    projection: Option<&TranscriptProjection<'_>>,
+) -> Result<(Interval, Vec<(Interval, u8)>), Error> {
+    let mut additional: Vec<(Interval, u8)> = Vec::new();
     let mut used = 0;
     for &span in spans {
-        if feature.interval.end() == span.start() || span.end() == feature.interval.start() {
-            feature.interval = Interval::new(
-                feature.interval.start().min(span.start()),
-                feature.interval.end().max(span.end()),
-            )?;
+        let previous = additional
+            .last_mut()
+            .map_or(&mut terminal, |row| &mut row.0);
+        let adjacent = previous.end() == span.start() || span.end() == previous.start();
+        let combined = Interval::new(
+            previous.start().min(span.start()),
+            previous.end().max(span.end()),
+        )?;
+        if adjacent && projection.is_none_or(|p| p.project_exon_span(combined).is_some()) {
+            *previous = combined;
         } else {
-            let mut extension = feature.clone();
-            extension.interval = span;
-            extension.phase = Some(((3 - used) % 3) as u8);
-            additional.push(extension);
+            additional.push((span, ((3 - used) % 3) as u8));
         }
         used += span.len();
     }
-    let mut converted = vec![feature];
-    converted.extend(additional);
-    Ok(converted)
+    Ok((terminal, additional))
 }
 
 fn complete_coding_bases(coding: &CodingModel<'_>, initial_phase: u8) -> Option<u64> {
