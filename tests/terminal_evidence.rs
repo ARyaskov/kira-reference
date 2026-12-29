@@ -41,3 +41,27 @@ fn effective_boundaries_include_the_spliced_remainder() {
         report.cds_end_evidence.map(|x| x.effective_status)
     );
 }
+
+#[test]
+fn local_ranges_do_not_explain_independent_partial_evidence() {
+    for (src, end) in [
+        ("s", CdsEndStatus::Complete),
+        ("other", CdsEndStatus::Unknown),
+    ] {
+        let cds=sequence("ATGTAA",&format!("x\ts\tCDS\t1\t3\t.\t+\t0\tParent=t;partial=true;start_range=.,1\nx\t{src}\tCDS\t4\t6\t.\t+\t0\tParent=t;partial=true\n")).unwrap();
+        assert_eq!(cds.end_statuses(), [CdsEndStatus::Incomplete, end]);
+    }
+    for bad in [
+        "end_range=5,.",
+        "start_range=1,.",
+        "start_range=bad",
+        "end_range=6,.,.",
+    ] {
+        let err = sequence(
+            "ATGTAA",
+            &format!("x\ts\tCDS\t1\t6\t.\t+\t0\tParent=t;{bad}\n"),
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("range"), "{err}");
+    }
+}

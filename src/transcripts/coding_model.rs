@@ -342,8 +342,25 @@ impl CodingContext<'_, '_> {
             }
         }
         let rows = &coding.segments;
+        let mut repeated = true;
+        let mut localized = false;
         for (index, &row) in rows.iter().enumerate() {
-            completeness.add_cds(row, index == 0, index + 1 == rows.len())?;
+            let mut evidence = CdsCompleteness::default();
+            evidence.add_cds(row, index == 0, index + 1 == rows.len())?;
+            repeated &= row.source == rows[0].source
+                && row.values("partial").next().transpose()? == Some("true");
+            localized |= evidence.five_prime_partial
+                || evidence.three_prime_partial
+                || evidence.internal_gap;
+            completeness.five_prime_partial |= evidence.five_prime_partial;
+            completeness.three_prime_partial |= evidence.three_prime_partial;
+            completeness.internal_gap |= evidence.internal_gap;
+            completeness.unspecified_partial |= evidence.unspecified_partial;
+        }
+        // A model-wide repeated partial flag is explained by a localized range.
+        // Independent flags from other sources or a subset of rows remain unknown.
+        if repeated && localized {
+            completeness.unspecified_partial = false;
         }
         Ok(ResolvedBoundaries::from_segments(
             completeness,

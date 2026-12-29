@@ -57,12 +57,6 @@ impl CdsCompleteness {
     }
 
     pub(crate) fn with_phase(mut self, phase: u8) -> Self {
-        // RefSeq may repeat partial=true across all segments. Specific annotation
-        // can locate that partiality. The initial phase only describes the 5' end
-        // and cannot account for a generic partial flag at the other end.
-        if self.five_prime_partial || self.three_prime_partial || self.internal_gap {
-            self.unspecified_partial = false;
-        }
         self.five_prime_partial |= phase != 0;
         self
     }
@@ -73,8 +67,25 @@ impl CdsCompleteness {
         first: bool,
         last: bool,
     ) -> Result<(), Error> {
-        let lower = row.values("start_range").next().transpose()?.is_some();
-        let upper = row.values("end_range").next().transpose()?.is_some();
+        // NCBI uses one unknown endpoint and the exact genomic coordinate.
+        // Decode a percent-escaped pair or the two values of a GFF3 list.
+        let range = |key, coordinate: u64, lower| -> Result<bool, Error> {
+            let mut values = row.values(key);
+            let Some(first) = values.next().transpose()? else {
+                return Ok(false);
+            };
+            let pair = match first.split_once(',') {
+                Some(pair) => pair,
+                None => (first, values.next().transpose()?.unwrap_or("")),
+            };
+            let (open, known) = if lower { pair } else { (pair.1, pair.0) };
+            if open != "." || known.parse::<u64>() != Ok(coordinate) || values.next().is_some() {
+                return Err(invalid(format!("invalid {key} for CDS row {}", row.id.0)));
+            }
+            Ok(true)
+        };
+        let lower = range("start_range", row.interval.start() + 1, true)?;
+        let upper = range("end_range", row.interval.end(), false)?;
         let (five, three) = if row.strand == Strand::Reverse {
             (upper, lower)
         } else {
@@ -84,7 +95,7 @@ impl CdsCompleteness {
         self.three_prime_partial |= last && three;
         self.internal_gap |= (five && !first) || (three && !last);
         let generic = row.values("partial").next().transpose()? == Some("true");
-        self.unspecified_partial |= generic;
+        self.unspecified_partial |= generic && !lower && !upper;
         self.add_tags(row)
     }
 
