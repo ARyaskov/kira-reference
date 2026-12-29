@@ -28,6 +28,7 @@ pub enum BiologicalError {
     MixedCdsStopConvention,
     UnprovenCdsPhase,
     UnprovenCdsCompleteness,
+    ConflictingCdsCompleteness,
     UnspecifiedGeneticCode,
     PossibleInternalStop,
     AnnotatedException,

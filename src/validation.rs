@@ -694,7 +694,20 @@ fn validate_transcript(
                     report.skipped("coding_models_with_sequence");
                 }
             }
-            Err(error) => report.feature(db, "cds_geometry", error.to_string(), id, false),
+            Err(error) => {
+                let code = if matches!(
+                    error,
+                    Error::Biological {
+                        code: crate::BiologicalError::ConflictingCdsCompleteness,
+                        ..
+                    }
+                ) {
+                    "conflicting_cds_completeness"
+                } else {
+                    "cds_geometry"
+                };
+                report.feature(db, code, error.to_string(), id, false);
+            }
             _ => {}
         },
         Ok(models) => {

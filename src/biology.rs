@@ -166,6 +166,49 @@ impl CodingGeometry {
     }
 }
 
+pub(crate) fn check_gene_pred_start_frame(five: CdsEndStatus, phase: u8) -> Result<(), Error> {
+    if five == CdsEndStatus::Complete && phase != 0 {
+        return Err(crate::BiologicalError::ConflictingCdsCompleteness
+            .error("genePredExt complete CDS start disagrees with the initial exon frame"));
+    }
+    Ok(())
+}
+
+/// Validate the annotated genePredExt ends against the spliced CDS independently
+/// of the reference sequence or the requested partial-translation policy.
+pub(crate) fn check_gene_pred_completeness(
+    statuses: Option<[CdsEndStatus; 2]>,
+    length: u64,
+    phase: u8,
+) -> Result<(), Error> {
+    use CdsEndStatus::{Complete, Incomplete, NotApplicable};
+    let Some([five, three]) = statuses else {
+        return Ok(());
+    };
+    let conflict = crate::BiologicalError::ConflictingCdsCompleteness;
+    if length == 0 {
+        if matches!(five, Complete | Incomplete) || matches!(three, Complete | Incomplete) {
+            return Err(
+                conflict.error("genePredExt noncoding transcript has an annotated coding end")
+            );
+        }
+        return Ok(());
+    }
+    if [five, three].contains(&NotApplicable) {
+        return Err(conflict.error("genePredExt coding transcript has a non-applicable CDS end"));
+    }
+    check_gene_pred_start_frame(five, phase)?;
+    if three == Complete
+        && length
+            .checked_sub(u64::from(phase))
+            .is_none_or(|length| length == 0 || !length.is_multiple_of(3))
+    {
+        return Err(conflict
+            .error("genePredExt complete CDS end requires whole codons after the initial phase"));
+    }
+    Ok(())
+}
+
 /// Boundary decisions for a coding model after resolving its initial phase.
 pub(crate) struct ResolvedBoundaries {
     pub(crate) phase: u8,

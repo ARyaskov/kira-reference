@@ -404,7 +404,6 @@ fn gene_pred_frame_evidence(
     coding: Interval,
     strand: Strand,
 ) -> Result<(Option<u8>, Option<[crate::transcripts::CdsEndStatus; 2]>), Error> {
-    use crate::transcripts::CdsEndStatus;
     let status = match (values.is_empty(), start, end) {
         (true, None, None) => return Ok((None, None)),
         (false, Some(start), Some(end)) => [gene_pred_status(start)?, gene_pred_status(end)?],
@@ -416,10 +415,7 @@ fn gene_pred_frame_evidence(
         status
     };
     let phase = check_gene_pred_frames(blocks, coding, strand, values)?;
-    if five == CdsEndStatus::Complete && phase.is_some_and(|value| value != 0) {
-        return Err(crate::BiologicalError::CdsPhase
-            .error("genePredExt complete CDS start disagrees with the initial exon frame"));
-    }
+    crate::biology::check_gene_pred_start_frame(five, phase.unwrap_or_default())?;
     Ok((phase, Some([five, three])))
 }
 
@@ -464,6 +460,7 @@ pub(crate) fn gene_pred_coding(row: FeatureRef<'_>) -> Result<Option<GenePredCod
             .any(|status| matches!(status, CdsEndStatus::Unknown | CdsEndStatus::NotApplicable));
     }
     if coding.is_empty() {
+        crate::biology::check_gene_pred_completeness(end_statuses, 0, phase.unwrap_or_default())?;
         return Ok(Some(GenePredCoding {
             spans: Vec::new(),
             phase,
@@ -488,6 +485,8 @@ pub(crate) fn gene_pred_coding(row: FeatureRef<'_>) -> Result<Option<GenePredCod
             "genePred/refFlat CDS boundaries must lie within exon blocks",
         ));
     }
+    let length = spans.iter().map(|span| span.len()).sum();
+    crate::biology::check_gene_pred_completeness(end_statuses, length, phase.unwrap_or_default())?;
     if row.strand == Strand::Reverse {
         spans.reverse();
     }

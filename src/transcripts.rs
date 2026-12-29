@@ -1487,6 +1487,7 @@ impl CodingSequence {
     /// Require explicit, known end status at both CDS boundaries.
     /// The caller must still opt into translation of explicitly incomplete CDS.
     pub fn require_annotated_completeness(&self) -> Result<(), Error> {
+        self.check_completeness_consistency()?;
         if self.cds_end_evidence().into_iter().all(|end| {
             matches!(
                 end.status,
@@ -1501,6 +1502,14 @@ impl CodingSequence {
             Err(crate::BiologicalError::UnprovenCdsCompleteness
                 .error("translation requires an explicitly annotated status for both CDS ends"))
         }
+    }
+
+    fn check_completeness_consistency(&self) -> Result<(), Error> {
+        crate::biology::check_gene_pred_completeness(
+            self.source_end_statuses,
+            self.bases.len() as u64,
+            self.phase,
+        )
     }
 
     pub(crate) fn has_complete_start(&self) -> bool {
@@ -1564,6 +1573,7 @@ impl CodingSequence {
         policy: TranslationPolicy,
         report_possible_stops: bool,
     ) -> Result<TranslationReport, Error> {
+        self.check_completeness_consistency()?;
         if self.stop_convention == StopConvention::Mixed {
             return Err(crate::BiologicalError::MixedCdsStopConvention
                 .error("CDS segments have conflicting source stop conventions"));

@@ -65,3 +65,8 @@ to identifier access, and translation also checks the sequence blocks read.
 A request for an unavailable index returns an error. Mixed queries and
 annotation conversions use complete readers. Run `verify --level semantic`
 to check the entire reference, including sections skipped by a single query.
+
+For genePredExt, model validation checks annotated CDS ends against the spliced
+coding length and initial exon frame. Coding interpretation rejects conflicting
+end statuses even with partial translation enabled. A noncoding record can carry
+unknown or non-applicable end evidence.

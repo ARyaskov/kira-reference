@@ -2536,3 +2536,202 @@ fn generic_partial_cds_phase_does_not_prove_the_three_prime_end_complete() {
         "{report}"
     );
 }
+
+#[test]
+fn gene_pred_ext_conflicting_end_statuses_are_reported_before_translation() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let mut models = String::new();
+    let mut fasta = String::new();
+    let mut expected = Vec::new();
+    for strand in ["+", "-"] {
+        let strand_name = if strand == "+" { "forward" } else { "reverse" };
+        let mut add = |name: &str, five: &str, three: &str, phase: usize, coding: &str, outcome| {
+            let id = format!("{strand_name}_{name}");
+            let (lo, hi) = if strand == "+" {
+                (five, three)
+            } else {
+                (three, five)
+            };
+            let seq = if coding.is_empty() {
+                "ATG".to_owned()
+            } else {
+                format!("{}{coding}", "C".repeat(phase))
+            };
+            let bases = if strand == "+" {
+                seq.clone()
+            } else {
+                seq.chars()
+                    .rev()
+                    .map(|base| match base {
+                        'A' => 'T',
+                        'T' => 'A',
+                        'C' => 'G',
+                        'G' => 'C',
+                        _ => unreachable!(),
+                    })
+                    .collect()
+            };
+            let length = seq.len();
+            let cds_end = if coding.is_empty() { 0 } else { length };
+            let frame = if coding.is_empty() {
+                -1
+            } else {
+                ((3 - phase) % 3) as i32
+            };
+            models.push_str(&format!("{id}\t{id}\t{strand}\t0\t{length}\t0\t{cds_end}\t1\t0,\t{length},\t0\tG\t{lo}\t{hi}\t{frame},\n"));
+            fasta.push_str(&format!(">{id}\n{bases}\n"));
+            expected.push((id, outcome));
+        };
+        for phase in 0..=2 {
+            let five = if phase == 0 { "cmpl" } else { "incmpl" };
+            add(
+                &format!("valid_{phase}"),
+                five,
+                "cmpl",
+                phase,
+                "ATGAAATAA",
+                "MK*",
+            );
+            add(
+                &format!("incomplete_{phase}"),
+                five,
+                "incmpl",
+                phase,
+                "ATGAAAC",
+                "MK",
+            );
+            for remainder in ["ATGAAAC", "ATGAAACC"] {
+                add(
+                    &format!("remainder_{phase}_{}", remainder.len()),
+                    five,
+                    "cmpl",
+                    phase,
+                    remainder,
+                    "conflicting_cds_completeness",
+                );
+            }
+        }
+        add(
+            "none_five",
+            "none",
+            "cmpl",
+            0,
+            "ATGAAATAA",
+            "conflicting_cds_completeness",
+        );
+        add(
+            "none_three",
+            "cmpl",
+            "none",
+            0,
+            "ATGAAATAA",
+            "conflicting_cds_completeness",
+        );
+        add(
+            "noncoding_bad_start",
+            "cmpl",
+            "none",
+            0,
+            "",
+            "conflicting_cds_completeness",
+        );
+        add(
+            "noncoding_bad_end",
+            "none",
+            "incmpl",
+            0,
+            "",
+            "conflicting_cds_completeness",
+        );
+        add("noncoding", "none", "none", 0, "", "noncoding");
+        add("noncoding_unknown", "unk", "none", 0, "", "noncoding");
+    }
+    fs::write(path.join("models.genePredExt"), models).unwrap();
+    fs::write(path.join("models.fa"), fasta).unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "models.genePredExt",
+            "--fasta",
+            "models.fa",
+            "--out",
+            "ref.kref",
+        ],
+    );
+    for (id, outcome) in &expected {
+        let translated = run(
+            path,
+            &[
+                "translate",
+                "ref.kref",
+                "--id",
+                id,
+                "--allow-partial",
+                "--require-annotated-completeness",
+                "--json",
+            ],
+        );
+        let report: serde_json::Value = serde_json::from_slice(&translated.stdout).unwrap();
+        if outcome.starts_with("MK") {
+            assert!(translated.status.success(), "{id}: {report}");
+            assert_eq!(report["protein"], *outcome, "{id}");
+        } else {
+            assert!(!translated.status.success(), "{id}: {report}");
+            assert_eq!(report["error"], *outcome, "{id}");
+        }
+    }
+    let validation = run(
+        path,
+        &[
+            "validate",
+            "models.genePredExt",
+            "--profile",
+            "biological",
+            "--report",
+            "-",
+        ],
+    );
+    assert!(!validation.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&validation.stdout).unwrap();
+    assert_eq!(
+        report["diagnostic_counts"]["conflicting_cds_completeness"]["errors"],
+        expected
+            .iter()
+            .filter(|(_, outcome)| *outcome == "conflicting_cds_completeness")
+            .count(),
+        "{report}",
+    );
+}
+
+#[test]
+fn gene_pred_ext_complete_start_conflicts_with_a_nonzero_initial_phase() {
+    use kira_reference::{
+        BiologicalError, BuildOptions, Error, ReferenceBuilder, annotation::Format,
+    };
+
+    for strand in ["+", "-"] {
+        let (lo, hi) = if strand == "+" {
+            ("cmpl", "incmpl")
+        } else {
+            ("incmpl", "cmpl")
+        };
+        for frame in [1, 2] {
+            let input =
+                format!("tx\tc\t{strand}\t0\t9\t0\t9\t1\t0,\t9,\t0\tG\t{lo}\t{hi}\t{frame},\n");
+            let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+            assert!(
+                matches!(
+                    builder.add_annotation(input.as_bytes(), Format::GenePred),
+                    Err(Error::Biological {
+                        code: BiologicalError::ConflictingCdsCompleteness,
+                        ..
+                    })
+                ),
+                "{input}"
+            );
+        }
+    }
+}
