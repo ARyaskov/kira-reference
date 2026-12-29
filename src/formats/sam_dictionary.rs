@@ -88,39 +88,26 @@ pub fn read_sam_dictionary(input: impl BufRead) -> Result<Vec<SequenceDictionary
 /// Export the original FASTA dictionary from a checksummed KREF manifest.
 /// Use semantic verification separately to audit the sequence payload.
 pub fn write_reference_dictionary(db: &ReferenceDb, mut output: impl Write) -> Result<(), Error> {
-    let manifest = db.manifest_view()?;
-    let mut lengths = BTreeMap::new();
-    for row in db.contigs() {
-        let (name, length) = row?;
-        if let Some(length) = length
-            && lengths.insert(name, length).is_some()
-        {
-            return Err(invalid("duplicate KREF dictionary entry"));
-        }
-    }
-    if lengths.is_empty() {
-        return Err(invalid("missing FASTA dictionary in KREF"));
-    }
-    for item in manifest.rows()? {
+    let mut present = false;
+    for item in db.checked_sequence_identities()? {
         let item = item?;
         let name = sam_name(item.name.as_ref())?;
-        let length = lengths
-            .remove(name)
-            .ok_or_else(|| invalid("duplicate or unknown manifest sequence"))?;
         let m5 = &item.m5;
-        if !(1..=i32::MAX as u64).contains(&length)
-            || item.length != length
+        if !(1..=i32::MAX as u64).contains(&item.length)
             || m5.len() != 32
             || !m5.bytes().all(|b| b.is_ascii_hexdigit())
         {
             return Err(invalid(format!("invalid sequence identity for {name}")));
         }
+        present = true;
     }
-    if !lengths.is_empty() {
-        return Err(invalid("incomplete KREF dictionary"));
+    if !present {
+        return Err(invalid("missing FASTA dictionary in KREF"));
     }
+    // Check both storage and SAM constraints before writing the header.
+    let rows = db.sequence_identities()?;
     writeln!(output, "@HD\tVN:1.6\tSO:unsorted")?;
-    for item in manifest.rows()? {
+    for item in rows {
         let item = item?;
         let (name, length, m5) = (item.name, item.length, item.m5);
         writeln!(output, "@SQ\tSN:{name}\tLN:{length}\tM5:{m5}")?;
@@ -223,7 +210,7 @@ pub fn map_sam_dictionary<'a>(
         DictionaryMode::Subset | DictionaryMode::Exact => {}
         DictionaryMode::Ordered | DictionaryMode::Sequence => {
             let mut missing: BTreeMap<_, _> = mapping.iter().copied().zip(entries).collect();
-            for (index, row) in db.manifest_view()?.rows()?.enumerate() {
+            for (index, row) in db.checked_sequence_identities()?.enumerate() {
                 let row = row?;
                 let name = row.name.as_ref();
                 let entry = missing
