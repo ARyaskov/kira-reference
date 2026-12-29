@@ -47,3 +47,39 @@ fn indexed_queries_keep_distinct_contigs_and_enclosing_landmarks() {
         [(FeatureId(1023), 0), (FeatureId(1024), 0)]
     );
 }
+
+#[test]
+fn rare_types_match_coordinate_only_readers_in_coordinate_order() {
+    use kira_reference::{DistancePolicy, ReferenceScope};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("nearest");
+    let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    let mut text = String::from(
+        "c\ts\trare\t11\t12\t.\t+\t.\t.\nc\ts\trare\t7\t8\t.\t+\t.\t.\nd\ts\trare\t10\t10\t.\t+\t.\t.\n",
+    );
+    for i in 1..=2048 {
+        writeln!(text, "c\ts\texon\t{i}\t{i}\t.\t+\t.\t.").unwrap();
+    }
+    b.add_annotation(Cursor::new(text), Format::Gff3).unwrap();
+    b.finish(&path).unwrap();
+    let indexed = ReferenceDb::open_subset(&path, 0, ReferenceScope::Query).unwrap();
+    let baseline = ReferenceDb::open_subset(&path, 0, ReferenceScope::Interval).unwrap();
+    let span = Interval::new(8, 10).unwrap();
+    for policy in [DistancePolicy::Gap, DistancePolicy::Bedtools] {
+        for kind in ["absent", "rare", "exon"] {
+            let expected = baseline
+                .nearest_with_policy("c", span, Some(kind), policy)
+                .unwrap();
+            assert_eq!(
+                indexed
+                    .nearest_with_policy("c", span, Some(kind), policy)
+                    .unwrap(),
+                expected
+            );
+        }
+    }
+    assert_eq!(
+        indexed.nearest("c", span, Some("rare")).unwrap(),
+        [(FeatureId(1), 0), (FeatureId(0), 0)]
+    );
+}

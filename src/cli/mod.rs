@@ -486,7 +486,12 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             distance,
             distance_policy,
         } => {
-            let db = open_view(&query.view, ReferenceScope::Interval)?;
+            let scope = if query.view.kind.is_some() {
+                ReferenceScope::Query
+            } else {
+                ReferenceScope::Interval
+            };
+            let db = open_view(&query.view, scope)?;
             let (contig, interval, tail) = if circular {
                 query_spans(&db, &query.region)?
             } else {

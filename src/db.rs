@@ -896,6 +896,40 @@ impl ReferenceDb {
         let count = table_len::<5>(self.section(COORDINATES))?;
         let low = partition(0, count, |index| Ok(self.coordinate(index)?.0 < contig))?;
         let high = partition(low, count, |index| Ok(self.coordinate(index)?.0 == contig))?;
+        // For rare kinds, probing the type index bounds work even when no
+        // candidate exists on this contig. Coordinate-only readers retain
+        // the original pruning path. Cap random reads for common kinds.
+        if let Some(kind) = kind
+            && self.require_table(LOOKUP).is_ok()
+        {
+            let range = self.posting_range(Lookup::Type(kind))?;
+            if range.len() <= ((high - low) / 16).clamp(16, 1024) {
+                let mut best = u64::MAX;
+                let mut hits = Vec::new();
+                for index in range {
+                    let id = self.posting_id(index)?;
+                    let row = self.feature(id)?;
+                    let pos = row.interval;
+                    if row.contig != contig || pos.is_empty() || row.kind != kind {
+                        continue;
+                    }
+                    let gap = interval
+                        .start()
+                        .saturating_sub(pos.end())
+                        .max(pos.start().saturating_sub(interval.end()));
+                    let d = distance(pos, gap);
+                    if d < best {
+                        hits.clear();
+                        best = d;
+                    }
+                    if d == best {
+                        hits.push((pos.start(), pos.end(), id));
+                    }
+                }
+                hits.sort_unstable();
+                return Ok(hits.into_iter().map(|(_, _, id)| (id, best)).collect());
+            }
+        }
         let middle = partition(low, high, |index| {
             Ok(self.coordinate(index)?.1.start() < interval.start())
         })?;
