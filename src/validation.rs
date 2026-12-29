@@ -902,23 +902,22 @@ fn validate_coding_model(
         skip_coding_bases(report, codons);
         return Ok(());
     }
-    let reconstruction = model
-        .resolve_boundaries(&coding, phase, stop_convention)
-        .and_then(|mut boundaries| {
-            if let Some(codons) = codons {
-                boundaries.observe_stop(model, &coding, projection, &codons[1]);
-            }
-            sequence_for_model(
-                db,
-                model,
-                &coding,
-                ResolvedCodingModel {
-                    boundaries,
-                    exceptions,
-                    genetic_code,
-                },
-            )
-        });
+    let reconstruction = ResolvedCodingModel::from_segments(
+        model,
+        &coding,
+        phase,
+        stop_convention,
+        exceptions,
+        genetic_code,
+    )
+    .and_then(|mut resolved| {
+        if let Some(codons) = codons {
+            resolved
+                .boundaries
+                .observe_stop(model, &coding, projection, &codons[1]);
+        }
+        sequence_for_model(db, model, &coding, resolved)
+    });
     match reconstruction {
         Ok(coding) => {
             if let Some(codons) = codons {

@@ -386,13 +386,21 @@ fn build_plan<'db>(
             }
             Err(error) => return Err(error),
         };
-        let boundaries = context.resolve_boundaries(coding, phase, source)?;
+        let resolved = crate::biology::ResolvedCodingModel::from_segments(
+            &context,
+            coding,
+            phase,
+            source,
+            context.exceptions_for(db, coding)?,
+            (),
+        )?;
+        let boundaries = resolved.boundaries;
         if !boundaries.completeness.complete_end() {
             plan.models
                 .insert(coding.id, unresolved(UnresolvedReason::IncompleteBoundary));
             continue;
         }
-        if !context.exceptions_for(db, coding)?.kinds.is_empty() {
+        if !resolved.exceptions.kinds.is_empty() {
             plan.models
                 .insert(coding.id, unresolved(UnresolvedReason::AnnotatedException));
             continue;
