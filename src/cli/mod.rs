@@ -931,6 +931,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                     "cds_ends":report.cds_ends,"cds_end_evidence":report.cds_end_evidence,
                     "partial":report.partial,"possible_internal_stops":report.possible_internal_stops,
                     "unresolved_codons":report.unresolved_codons,
+                    "codon_overrides":report.codon_overrides,
                 }));
                 Ok((report.protein, json))
             })();

@@ -10,6 +10,7 @@ pub(crate) use coding_model::{
 };
 pub use coding_model::{CodingModel, coding_models};
 use coding_model::{is_pseudogenic, select_model};
+pub use exceptions::CodonOverrideEvidence;
 use exceptions::{coding_exceptions, collect_cds_selenocysteine};
 pub use genetic_code::{CodonOutcome, GenePredStopPolicy, GeneticCode, GeneticCodeResolver};
 
@@ -86,6 +87,8 @@ pub struct TranslationReport {
     /// One-based protein coordinates of codons that could be internal stops.
     pub possible_internal_stops: Vec<usize>,
     pub unresolved_codons: usize,
+    /// Applied position-specific overrides in codon order.
+    pub codon_overrides: Vec<CodonOverrideEvidence>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
@@ -153,6 +156,7 @@ pub struct CodingExceptionEvidence {
 
 #[derive(Debug, Default)]
 pub(crate) struct ExceptionAnnotations {
+    pub(crate) recoding: exceptions::CodonOverrides,
     pub kinds: BTreeSet<CodingException>,
     pub evidence: BTreeSet<CodingExceptionEvidence>,
 }
@@ -272,7 +276,8 @@ pub fn coding_sequence_for(
     let phase = context
         .geometry(coding, projection.as_ref())
         .require_phase()?;
-    let exceptions = context.exceptions_for(db, coding)?;
+    let mut exceptions = context.exceptions_for(db, coding)?;
+    exceptions.recoding.resolve(coding, phase);
     let genetic_code = resolve_genetic_code(db, transcript, &coding.segments)?;
     let stop_convention = coding.stop_convention(db)?;
     let mut resolved = ResolvedCodingModel::from_segments(

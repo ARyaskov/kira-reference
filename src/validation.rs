@@ -310,6 +310,29 @@ fn report_coding_exceptions(
     }
 }
 
+fn report_codon_override_geometry(
+    db: &ReferenceDb,
+    exceptions: &ExceptionAnnotations,
+    report: &mut ValidationReport,
+) {
+    for _ in exceptions.recoding.resolved.values() {
+        report.checked("codon_override_geometry");
+    }
+    for _ in 0..exceptions.recoding.pending() {
+        report.skipped("codon_override_geometry");
+    }
+    for issue in &exceptions.recoding.issues {
+        report.checked("codon_override_geometry");
+        report.feature(
+            db,
+            "invalid_codon_override",
+            issue.message,
+            issue.row,
+            false,
+        );
+    }
+}
+
 /// Check the normalized records in a structurally valid reference and, if
 /// requested, check the alphabet of its sequences. Structural parsing and
 /// parent resolution are performed by the builder before this step.
@@ -675,7 +698,9 @@ fn validate_transcript(
                 }
                 report.not_applicable("cds_exon_membership");
                 report.not_applicable("cds_continuity");
-                report_coding_exceptions(db, &model.exceptions_for(db, None)?, id, report);
+                let exceptions = model.exceptions_for(db, None)?;
+                report_coding_exceptions(db, &exceptions, id, report);
+                report_codon_override_geometry(db, &exceptions, report);
                 report.checked("cds_genetic_code");
                 if let Err(error) = resolve_genetic_code(db, transcript, &[]) {
                     report.feature(db, "cds_genetic_code", error.to_string(), id, false);
@@ -790,7 +815,7 @@ fn validate_coding_model(
         );
         return Ok(());
     }
-    let exceptions = model.exceptions_for(db, &coding)?;
+    let mut exceptions = model.exceptions_for(db, &coding)?;
     report.checked("cds_phase");
     match &geometry.phase {
         Ok(Some(phase)) => {
@@ -876,7 +901,12 @@ fn validate_coding_model(
         }
     }
 
+    let phase = geometry.require_phase();
+    if let Ok(phase) = &phase {
+        exceptions.recoding.resolve(&coding, *phase);
+    }
     report_coding_exceptions(db, &exceptions, id, report);
+    report_codon_override_geometry(db, &exceptions, report);
     report.checked("cds_genetic_code");
     let genetic_code = match resolve_genetic_code(db, transcript, cds) {
         Ok(code) => code,
@@ -890,7 +920,7 @@ fn validate_coding_model(
     if !has_sequence {
         report.checked("coding_models_without_sequence");
     }
-    let phase = match geometry.require_phase() {
+    let phase = match phase {
         Ok(phase) => phase,
         Err(_) => {
             report.checked("coding_models_with_invalid_geometry");
@@ -1026,7 +1056,7 @@ fn validate_codon_bases(
         .enumerate()
         .filter(|(_, rows)| !rows.is_empty())
     {
-        if !coding.exceptions().is_empty()
+        if coding.has_uninterpreted_exceptions()
             || rows.iter().any(|row| !model.contains(*row))
             || rows
                 .iter()
@@ -1055,10 +1085,33 @@ fn validate_codon_bases(
             .try_into()
             .map_err(|_| invalid("annotated codon does not contain three bases"))?;
         report.checked("annotated_codon_sequence");
-        if if index == 0 {
-            !code.is_start(triplet)
+        let replacement = if coding.codon_overrides().is_empty() {
+            None
         } else {
-            code.amino_acid(triplet) != b'*'
+            let mut positions = [0; 3];
+            let mut next = positions.iter_mut();
+            for row in &rows {
+                let interval = row.interval.start()..row.interval.end();
+                if transcript.strand == Strand::Reverse {
+                    for (base, position) in interval.rev().zip(next.by_ref()) {
+                        *position = base + 1;
+                    }
+                } else {
+                    for (base, position) in interval.zip(next.by_ref()) {
+                        *position = base + 1;
+                    }
+                }
+            }
+            coding
+                .codon_overrides()
+                .values()
+                .find(|entry| entry.genomic_positions == positions && entry.accepts(triplet))
+                .map(|entry| entry.amino_acid)
+        };
+        if if index == 0 {
+            replacement != Some('M') && !code.is_start(triplet)
+        } else {
+            replacement.map_or_else(|| code.amino_acid(triplet) != b'*', |amino| amino != '*')
         } {
             report.feature(
                 db,
@@ -1078,7 +1131,7 @@ fn validate_coding_bases(
     id: FeatureId,
     report: &mut ValidationReport,
 ) {
-    if !coding.exceptions().is_empty() {
+    if coding.has_uninterpreted_exceptions() {
         report.skipped("coding_models_with_sequence");
         return;
     }
@@ -1093,12 +1146,30 @@ fn validate_coding_bases(
         );
         return;
     }
-    report.checked("coding_models_with_sequence");
-    let code = coding.genetic_code.unwrap_or_default();
     let triplets = coding.triplets();
     let (codons, internal, remainder) = triplets.map_or((&[][..], &[][..], &[][..]), |triplets| {
         (triplets.all, triplets.internal, triplets.remainder)
     });
+    for (&index, evidence) in coding.codon_overrides() {
+        report.checked("codon_override_sequence");
+        if !codons
+            .get(index)
+            .is_some_and(|&codon| evidence.accepts(codon))
+        {
+            report.feature(
+                db,
+                "invalid_codon_override",
+                format!(
+                    "transl_except at codon {} disagrees with the reference triplet",
+                    evidence.codon
+                ),
+                FeatureId(evidence.annotation_rows[0]),
+                false,
+            );
+        }
+    }
+    report.checked("coding_models_with_sequence");
+    let code = coding.genetic_code.unwrap_or_default();
     if !remainder.is_empty() {
         report.feature(
             db,
@@ -1118,7 +1189,10 @@ fn validate_coding_bases(
         );
         return;
     };
-    if coding.has_complete_start() && !code.is_start(*first) {
+    if coding.has_complete_start()
+        && coding.codon_override(0, *first) != Some(b'M')
+        && !code.is_start(*first)
+    {
         report.feature(
             db,
             "noncanonical_start",
@@ -1127,10 +1201,10 @@ fn validate_coding_bases(
             true,
         );
     }
-    if internal
-        .iter()
-        .any(|&codon| code.classify_codon(codon) == crate::transcripts::CodonOutcome::PossibleStop)
-    {
+    if internal.iter().enumerate().any(|(index, &codon)| {
+        coding.codon_override(index, codon).is_none()
+            && code.classify_codon(codon) == crate::transcripts::CodonOutcome::PossibleStop
+    }) {
         report.feature(
             db,
             "possible_internal_stop",
@@ -1139,7 +1213,16 @@ fn validate_coding_bases(
             true,
         );
     }
-    if internal.iter().any(|&codon| code.amino_acid(codon) == b'*') {
+    let amino_acid = |index, codon| {
+        coding
+            .codon_override(index, codon)
+            .unwrap_or_else(|| code.amino_acid(codon))
+    };
+    if internal
+        .iter()
+        .enumerate()
+        .any(|(index, &codon)| amino_acid(index, codon) == b'*')
+    {
         report.feature(
             db,
             "internal_stop",
@@ -1152,7 +1235,7 @@ fn validate_coding_bases(
         && remainder.is_empty()
         && codons
             .last()
-            .is_some_and(|&codon| code.amino_acid(codon) != b'*')
+            .is_some_and(|&codon| amino_acid(codons.len() - 1, codon) != b'*')
     {
         report.feature(
             db,

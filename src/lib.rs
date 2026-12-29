@@ -33,6 +33,7 @@ pub enum BiologicalError {
     UnspecifiedGeneticCode,
     PossibleInternalStop,
     AnnotatedException,
+    InvalidCodonOverride,
     CdsInternalGap,
     AmbiguousCodingModels,
 }

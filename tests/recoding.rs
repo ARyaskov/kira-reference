@@ -1,0 +1,199 @@
+use serde_json::Value;
+use std::{fs, path::Path, process::Command};
+
+fn run(path: &Path, args: &[&str], success: bool) -> Value {
+    let output = Command::new(env!("CARGO_BIN_EXE_kira-reference"))
+        .current_dir(path)
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.success(),
+        success,
+        "{args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    if !args.contains(&"--json") && !args.contains(&"--report") {
+        Value::Null
+    } else {
+        serde_json::from_slice(&output.stdout).unwrap()
+    }
+}
+
+fn build(path: &Path) {
+    run(path, &["create", "models.gff3", "--out", "ref.kref"], true);
+}
+
+fn translate(path: &Path, id: &str, success: bool) -> Value {
+    run(
+        path,
+        &["translate", "ref.kref", "--id", id, "--json"],
+        success,
+    )
+}
+
+fn validate(path: &Path, success: bool) -> Value {
+    run(
+        path,
+        &[
+            "validate",
+            "models.gff3",
+            "--profile",
+            "biological",
+            "--report",
+            "-",
+        ],
+        success,
+    )
+}
+
+fn diagnostics(report: &Value, code: &str) -> usize {
+    report["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|diagnostic| diagnostic["code"] == code)
+        .count()
+}
+
+#[test]
+fn declared_overrides_project_onto_split_codons_on_both_strands() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    // The models encode GTG TGA TAA and ATG TGA TAA respectively.
+    fs::write(
+        path.join("models.gff3"),
+        concat!(
+            "##gff-version 3\n",
+            "f\ts\tmRNA\t1\t12\t.\t+\t.\tID=forward\n",
+            "f\ts\texon\t1\t4\t.\t+\t.\tParent=forward\n",
+            "f\ts\texon\t8\t12\t.\t+\t.\tParent=forward\n",
+            "f\ts\tstart_codon\t1\t3\t.\t+\t0\tParent=forward\n",
+            "f\ts\tCDS\t1\t4\t.\t+\t0\tParent=forward;transl_except=(pos:1..3%2Caa:Met),(pos:join(4%2C8..9)%2Caa:Sec)\n",
+            "f\ts\tCDS\t8\t12\t.\t+\t2\tParent=forward;transl_except=(pos:join(4%2C8..9)%2Caa:Sec)\n",
+            "r\ts\tmRNA\t1\t12\t.\t-\t.\tID=reverse\n",
+            "r\ts\texon\t1\t5\t.\t-\t.\tParent=reverse\n",
+            "r\ts\texon\t9\t12\t.\t-\t.\tParent=reverse\n",
+            "r\ts\tCDS\t1\t5\t.\t-\t2\tParent=reverse;transl_except=(pos:complement(join(4..5%2C9))%2Caa:Sec)\n",
+            "r\ts\tCDS\t9\t12\t.\t-\t0\tParent=reverse\n",
+            "##FASTA\n>f\nGTGTNNNGATAA\n>r\nTTATCNNNACAT\n",
+        ),
+    )
+    .unwrap();
+
+    build(path);
+    let forward = translate(path, "forward", true);
+    let reverse = translate(path, "reverse", true);
+    assert_eq!(forward["protein"], "MU*");
+    assert_eq!(reverse["protein"], "MU*");
+    assert_eq!(forward["codon_overrides"][0]["amino_acid"], "M");
+    assert_eq!(forward["codon_overrides"][1]["amino_acid"], "U");
+    assert_eq!(forward["codon_overrides"][1]["codon"], 2);
+    assert_eq!(
+        forward["codon_overrides"][1]["annotation_rows"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        forward["codon_overrides"][1]["genomic_positions"],
+        serde_json::json!([4, 8, 9])
+    );
+    assert_eq!(
+        reverse["codon_overrides"][0]["genomic_positions"],
+        serde_json::json!([9, 5, 4])
+    );
+
+    let report = validate(path, true);
+    assert_eq!(report["checks"]["coding_models_with_sequence"], 2);
+    assert_eq!(report["checks"]["codon_override_sequence"], 3);
+    for code in [
+        "internal_stop",
+        "noncanonical_start",
+        "annotated_codon_sequence",
+        "invalid_codon_override",
+    ] {
+        assert_eq!(diagnostics(&report, code), 0, "{report}");
+    }
+}
+
+fn single_model(path: &Path, exceptions: &str, bases: Option<&str>) {
+    let annotation = format!(
+        concat!(
+            "##gff-version 3\n",
+            "c\ts\tmRNA\t1\t12\t.\t+\t.\tID=t\n",
+            "c\ts\tCDS\t1\t12\t.\t+\t0\tParent=t;transl_except={}\n"
+        ),
+        exceptions
+    );
+    let fasta = bases.map_or_else(String::new, |bases| format!("##FASTA\n>c\n{bases}\n"));
+    fs::write(path.join("models.gff3"), annotation + &fasta).unwrap();
+}
+
+#[test]
+fn an_explicit_exception_does_not_suppress_an_unrelated_internal_stop() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    single_model(path, "(pos:4..6%2Caa:Sec)", Some("ATGTGATAGTAA"));
+    build(path);
+    let translated = translate(path, "t", false);
+    assert_eq!(translated["error"], "internal_stop", "{translated}");
+    let report = validate(path, true);
+    assert_eq!(report["checks"]["codon_override_sequence"], 1);
+    assert_eq!(diagnostics(&report, "internal_stop"), 1);
+}
+
+#[test]
+fn invalid_overrides_are_reported_and_do_not_hide_sequence_errors() {
+    for declaration in [
+        "garbage",
+        "(pos:5..7%2Caa:Sec)",
+        "(pos:13..15%2Caa:Sec)",
+        "(pos:complement(4..6)%2Caa:Sec)",
+        "(pos:4..6%2Caa:Sec),(pos:4..6%2Caa:Trp)",
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path();
+        single_model(path, declaration, Some("ATGTGATAGTAA"));
+        build(path);
+        let translated = translate(path, "t", false);
+        assert_eq!(
+            translated["error"], "invalid_codon_override",
+            "{translated}"
+        );
+        let report = validate(path, false);
+        assert_eq!(
+            diagnostics(&report, "invalid_codon_override"),
+            1,
+            "{report}"
+        );
+        assert_eq!(diagnostics(&report, "internal_stop"), 1, "{report}");
+        assert_eq!(report["checks"]["coding_models_with_sequence"], 1);
+
+        single_model(path, declaration, None);
+        let report = validate(path, false);
+        assert_eq!(
+            diagnostics(&report, "invalid_codon_override"),
+            1,
+            "{report}"
+        );
+        assert_eq!(diagnostics(&report, "internal_stop"), 0, "{report}");
+    }
+}
+
+#[test]
+fn selenocysteine_override_requires_its_reference_triplet() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    single_model(path, "(pos:4..6%2Caa:Sec)", Some("ATGAAATAGTAA"));
+    build(path);
+    let translated = translate(path, "t", false);
+    assert_eq!(
+        translated["error"], "invalid_codon_override",
+        "{translated}"
+    );
+    let report = validate(path, false);
+    assert_eq!(diagnostics(&report, "invalid_codon_override"), 1);
+    assert_eq!(diagnostics(&report, "internal_stop"), 1);
+}

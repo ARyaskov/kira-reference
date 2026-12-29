@@ -65,3 +65,28 @@ Use `translate --require-resolved-stop` or `CodingSequence::require_resolved_sto
 to reject unresolved geometry. A GTF stop must cover exactly the terminal
 triplet or the following triplet without conflicting or extra pieces.
 The placement check establishes geometry only, independently of base validation.
+
+## Position-specific translation exceptions
+
+[NCBI GFF3](https://www.ncbi.nlm.nih.gov/datasets/docs/v2/reference-docs/file-formats/annotation-files/about-ncbi-gff3/)
+uses `transl_except` on CDS records to specify how a genomic codon should be
+translated. KREF supports complete local codons in the
+[INSDC coordinate notation](https://www.insdc.org/submitting-standards/feature-table/),
+including split and reverse-strand locations. A location must cover three
+consecutive spliced bases, in transcription order, on a codon boundary after
+the initial CDS phase. Identical declarations for the same model and codon
+are combined. A conflicting declaration, a misplaced attribute or an invalid
+location produces an `invalid_codon_override` diagnostic.
+
+An explicit Met override can establish a nonstandard initiating codon. Sec
+and Pyl require reference TGA and TAG respectively. An explicit TERM replaces
+a complete codon with a stop and OTHER represents an unresolved amino acid
+(`X`). Translation reports include the applied codon positions, genomic
+positions and physical source rows. Validation continues to check the other
+codons for independent problems.
+
+Remote locations, incomplete codons completed by polyadenylation, and
+standalone exception features without a valid `transl_except` are outside
+this translation policy. Format conversion remains conservative about
+exception-marked CDS boundaries. A stop-like triplet alone provides no
+evidence of a recoding exception.

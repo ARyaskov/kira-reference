@@ -192,7 +192,7 @@ impl CodingSequence {
             return Err(crate::BiologicalError::MixedCdsStopConvention
                 .error("CDS segments have conflicting source stop conventions"));
         }
-        if !self.exceptions.kinds.is_empty() {
+        if self.has_uninterpreted_exceptions() {
             return Err(crate::BiologicalError::AnnotatedException.error(format!(
                 "annotated recoding exception requires a dedicated interpreter ({})",
                 self.exceptions
@@ -223,6 +223,7 @@ impl CodingSequence {
         let triplets = self.triplets().ok_or_else(|| {
             crate::BiologicalError::CdsPhase.error("CDS is shorter than its initial phase")
         })?;
+        self.check_codon_overrides(triplets.all)?;
         if triplets.all.is_empty() {
             return Err(crate::BiologicalError::PartialCds.error("CDS contains no complete codon"));
         }
@@ -240,7 +241,17 @@ impl CodingSequence {
         let mut possible_internal_stops = Vec::new();
         let mut unresolved_codons = 0;
         for (index, &codon) in triplets.all.iter().enumerate() {
-            let amino_acid = if index == 0 && complete_start {
+            let replacement = self.codon_override(index, codon);
+            let amino_acid = if let Some(amino_acid) = replacement {
+                if index == 0 && complete_start && amino_acid != b'M' && !code.is_start(codon) {
+                    return Err(crate::BiologicalError::UnsupportedStart
+                        .error("complete CDS does not begin with a supported start codon"));
+                }
+                if amino_acid == b'X' {
+                    unresolved_codons += 1;
+                }
+                amino_acid
+            } else if index == 0 && complete_start {
                 if !code.is_start(codon) {
                     return Err(crate::BiologicalError::UnsupportedStart
                         .error("complete CDS does not begin with a supported start codon"));
@@ -303,6 +314,7 @@ impl CodingSequence {
             partial: self.partial || !triplets.remainder.is_empty(),
             possible_internal_stops,
             unresolved_codons,
+            codon_overrides: self.codon_overrides().values().cloned().collect(),
         })
     }
 }
