@@ -286,14 +286,23 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             // SAFETY: the explicit option requires the operator to keep the file immutable.
             unsafe { ReferenceDb::open_mapped(database.path()) }
         } else {
-            ReferenceDb::open_auto(database.path(), cli.memory_limit)
+            ReferenceDb::open_auto_in(
+                database.path(),
+                cli.memory_limit,
+                database.tmp_dir.as_deref(),
+            )
         }
     };
     let open_subset = |database: &Database, scope| {
         if cli.mmap_immutable {
             open(database)
         } else {
-            ReferenceDb::open_subset(database.path(), cli.memory_limit, scope)
+            ReferenceDb::open_subset_in(
+                database.path(),
+                cli.memory_limit,
+                scope,
+                database.tmp_dir.as_deref(),
+            )
         }
     };
     use kira_reference::ReferenceScope;
@@ -302,6 +311,15 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             open(&view.database)
         } else {
             open_subset(&view.database, scope)
+        }
+    };
+    let query_scope = |query: &Query| {
+        if query.region.is_none() {
+            ReferenceScope::Identifier
+        } else if query.id.is_none() && query.view.kind.is_none() && query.attribute.is_empty() {
+            ReferenceScope::Interval
+        } else {
+            ReferenceScope::Query
         }
     };
     match cli.command {
@@ -345,13 +363,9 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             database,
             fasta,
             level,
-            tmp_dir,
         } => {
-            let db = if cli.mmap_immutable {
-                open(&database)?
-            } else {
-                ReferenceDb::open_auto_in(database.path(), cli.memory_limit, tmp_dir.as_deref())?
-            };
+            let db = open(&database)?;
+            let tmp_dir = database.tmp_dir;
             use kira_reference::VerificationLevel;
             db.verify_with_budget(
                 match level {
@@ -369,6 +383,40 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         }
         Command::Validate(command) => validate(command, cli.memory_limit, output)?,
         Command::Normalize(command) => normalize(command, cli.memory_limit, output)?,
+        #[cfg(feature = "exact-index")]
+        Command::GetBatch {
+            database,
+            ids,
+            attribute,
+            index_budget,
+        } => {
+            use kira_reference::{ExactIndexOptions, IndexFallback, PostingStorage};
+            let db = open_subset(&database, ReferenceScope::Identifier)?;
+            let search = db.exact_index_with_options(
+                attribute.as_deref(),
+                ExactIndexOptions {
+                    memory_limit: index_budget,
+                    posting_storage: PostingStorage::Reference,
+                    fallback: IndexFallback::Native,
+                },
+            )?;
+            let input: Box<dyn BufRead> = if ids == Path::new("-") {
+                Box::new(io::stdin().lock())
+            } else {
+                Box::new(BufReader::new(File::open(ids)?))
+            };
+            for line in input.lines() {
+                let id = line?;
+                if id.is_empty() {
+                    return Err(error("empty batch identifier"));
+                }
+                let rows = search
+                    .lookup(&id)?
+                    .map(|id| id.map(|row| row.0))
+                    .collect::<Result<Vec<_>, _>>()?;
+                writeln!(output, "{}", serde_json::json!({"id":id,"rows":rows}))?;
+            }
+        }
         Command::Get {
             query,
             version_insensitive,
@@ -507,25 +555,17 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         }
         Command::Genes(view) => {
             let db = open_view(&view, ReferenceScope::Identifier)?;
-            emit_view(
-                output,
-                &db,
-                db.classified(is_gene)?.into_iter().map(Ok),
-                &view,
-            )?;
+            emit_view(output, &db, db.classified_iter(is_gene)?, &view)?;
         }
         Command::Transcripts(view) => {
             let db = open_view(&view, ReferenceScope::Identifier)?;
-            emit_view(
-                output,
-                &db,
-                db.classified(is_transcript)?.into_iter().map(Ok),
-                &view,
-            )?;
+            emit_view(output, &db, db.classified_iter(is_transcript)?, &view)?;
         }
-        Command::Query(query) => run_query(output, &open(&query.view.database)?, query)?,
+        Command::Query(query) => {
+            run_query(output, &open_view(&query.view, query_scope(&query))?, query)?
+        }
         Command::Explain(query) => {
-            let db = open(&query.view.database)?;
+            let db = open_subset(&query.view.database, query_scope(&query))?;
             let (plan, tail) = plan_query(&db, &query)?;
             writeln!(output, "{}", plan.seed())?;
             explain_cost(&plan)?;
@@ -541,7 +581,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             owner_policy,
             output: destination,
         } => {
-            let db = open(&database)?;
+            let db = open_subset(&database, ReferenceScope::Graph)?;
             let emit = |writer: &mut dyn Write| {
                 kira_reference::interop::write_saf_with_policy(
                     &db,
@@ -558,7 +598,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             }
         }
         Command::Stats(database) => {
-            let db = open(&database)?;
+            let db = open_subset(&database, ReferenceScope::Statistics)?;
             let mut counts = BTreeMap::<&str, u64>::new();
             for (kind, range) in db.type_ranges()? {
                 counts.insert(kind, range.len() as u64);
@@ -580,7 +620,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             database,
             output: destination,
         } => {
-            let db = open(&database)?;
+            let db = open_subset(&database, ReferenceScope::Graph)?;
             let keys = transcript_key.is_some() || gene_key.is_some();
             let map = match mode.unwrap_or(if keys {
                 IdentifierMode::Explicit

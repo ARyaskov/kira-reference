@@ -114,7 +114,8 @@ impl ReferenceDb {
                 }
             }
         }
-        for row in self.classified(is_transcript)? {
+        for row in self.classified_iter(is_transcript)? {
+            let row = row?;
             let feature = self.feature(row)?;
             map.transcripts += 1;
             let id = select(feature, transcript_key, "transcript_id")?;

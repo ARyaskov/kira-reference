@@ -353,6 +353,18 @@ fn query_scopes_verify_required_tables_and_reject_unavailable_operations() {
     builder.finish(&path).unwrap();
     let subset = |scope| ReferenceDb::open_subset(&path, 0, scope);
     let span = kira_reference::Interval::new(0, 3).unwrap();
+    let stats = subset(Statistics).unwrap();
+    assert!(stats.features().is_err());
+    assert_eq!(stats.type_ranges().unwrap().len(), 2);
+    let mixed = subset(Query).unwrap();
+    assert_eq!(
+        mixed
+            .classified_iter(|_| true)
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap(),
+        vec![kira_reference::FeatureId(0), kira_reference::FeatureId(1)]
+    );
     let db = subset(Identifier).unwrap();
     let id = db.lookup(Lookup::Id("t")).unwrap().next().unwrap().unwrap();
     assert!(db.parents(id).is_err());
@@ -367,6 +379,9 @@ fn query_scopes_verify_required_tables_and_reject_unavailable_operations() {
         (3, Identifier, Interval, "region", ["--region", "c:1-3"]),
         (4, Interval, Graph, "parents", ["--id", "t"]),
         (5, Graph, Identifier, "get", ["--id", "t"]),
+        (5, Graph, Query, "query", ["--region", "c:1-2"]),
+        (4, Interval, Identifier, "query", ["--id", "t"]),
+        (3, Identifier, Interval, "explain", ["--region", "c:1-2"]),
     ] {
         let mut bytes = original.clone();
         let offset = 32 + section * 24;
@@ -385,4 +400,46 @@ fn query_scopes_verify_required_tables_and_reject_unavailable_operations() {
         assert!(result.status.success(), "{:?}", result.stderr);
         assert!(!result.stdout.is_empty());
     }
+}
+
+#[cfg(feature = "exact-index")]
+#[test]
+fn batch_lookup_preserves_order_duplicates_and_missing_ids_under_fallback() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("batch.kref");
+    let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    builder
+        .add_annotation(
+            Cursor::new(
+                "c\ts\tgene\t1\t4\t.\t+\t.\tID=g\nc\ts\tmRNA\t1\t4\t.\t+\t.\tID=t;Parent=g\n",
+            ),
+            Format::Gff3,
+        )
+        .unwrap();
+    builder.finish(&path).unwrap();
+    let ids = dir.path().join("ids");
+    fs::write(&ids, "t\nmissing\ng\nt\n").unwrap();
+    let run = |budget: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_kira-reference"))
+            .args(["--memory-limit", "0", "get-batch"])
+            .arg(&path)
+            .arg("--ids")
+            .arg(&ids)
+            .args(["--index-budget", budget, "--tmp-dir"])
+            .arg(dir.path())
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{:?}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out.stdout
+    };
+    let native = run("0");
+    assert_eq!(native, run("10000000"));
+    assert_eq!(
+        String::from_utf8(native).unwrap(),
+        "{\"id\":\"t\",\"rows\":[1]}\n{\"id\":\"missing\",\"rows\":[]}\n{\"id\":\"g\",\"rows\":[0]}\n{\"id\":\"t\",\"rows\":[1]}\n"
+    );
 }

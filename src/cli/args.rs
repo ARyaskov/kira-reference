@@ -49,9 +49,6 @@ pub(super) enum Command {
         database: Database,
         #[arg(long)]
         fasta: Option<PathBuf>,
-        /// Directory for temporary verification runs and graph scratch.
-        #[arg(long)]
-        tmp_dir: Option<PathBuf>,
     },
     /// Parse annotations and validate their structural relationships.
     Validate(Validate),
@@ -65,6 +62,21 @@ pub(super) enum Command {
         /// Ignore a terminal decimal version. Ambiguous matches are errors.
         #[arg(long)]
         version_insensitive: bool,
+    },
+    /// Stream JSON lines of physical row IDs for a file of exact identifiers.
+    #[cfg(feature = "exact-index")]
+    GetBatch {
+        #[command(flatten)]
+        database: Database,
+        /// One exact ID per line. Use - for stdin.
+        #[arg(long)]
+        ids: PathBuf,
+        /// Optional attribute to search instead of structural IDs.
+        #[arg(long)]
+        attribute: Option<String>,
+        /// Additional estimated index bytes. Zero selects native lookup.
+        #[arg(long, default_value_t = 67108864)]
+        index_budget: usize,
     },
     /// Find genomic overlaps.
     Region(RegionQuery),
@@ -355,6 +367,9 @@ pub(super) struct AnnotationInput {
 
 #[derive(Args)]
 pub(super) struct Database {
+    /// Directory for paged snapshots and verification scratch.
+    #[arg(long)]
+    pub(super) tmp_dir: Option<PathBuf>,
     #[arg(index = 1, required_unless_present = "db", conflicts_with = "db")]
     pub(super) database: Option<PathBuf>,
     #[arg(long, value_name = "PATH")]

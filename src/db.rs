@@ -100,6 +100,10 @@ pub enum ReferenceScope {
     Identifier,
     /// Feature rows, interval queries and nearest neighbors.
     Interval,
+    /// Combined identifier and interval filters without graph traversal.
+    Query,
+    /// Type counts without feature or attribute payloads.
+    Statistics,
     /// Identifier queries and parent/child traversal.
     Graph,
     /// Graph traversal with spliced sequence access.
@@ -108,13 +112,16 @@ pub enum ReferenceScope {
 
 impl ReferenceScope {
     fn includes(self, index: usize, metadata_strings: bool) -> bool {
-        let lookup = matches!(self, Self::Identifier | Self::Graph | Self::Translation);
-        let annotation = lookup || self == Self::Interval;
+        let lookup = matches!(
+            self,
+            Self::Identifier | Self::Graph | Self::Translation | Self::Query | Self::Statistics
+        );
+        let annotation = (lookup && self != Self::Statistics) || self == Self::Interval;
         match index {
-            STRINGS => annotation || !metadata_strings,
+            STRINGS => annotation || lookup || !metadata_strings,
             FEATURES | ATTRIBUTES => annotation,
             LOOKUP => lookup,
-            COORDINATES | INTERVAL_MAXIMA => self == Self::Interval,
+            COORDINATES | INTERVAL_MAXIMA => matches!(self, Self::Interval | Self::Query),
             GRAPH => matches!(self, Self::Graph | Self::Translation),
             METADATA => true,
             CONTIGS => self != Self::Identity,
@@ -270,7 +277,17 @@ impl ReferenceDb {
         byte_limit: usize,
         scope: ReferenceScope,
     ) -> Result<Self, Error> {
-        Self::open_tables(path, byte_limit, Some(scope), true, None)
+        Self::open_subset_in(path, byte_limit, scope, None)
+    }
+
+    /// Choose the scratch directory for paged tables of a scoped reader.
+    pub fn open_subset_in(
+        path: impl AsRef<Path>,
+        byte_limit: usize,
+        scope: ReferenceScope,
+        temp_dir: Option<&Path>,
+    ) -> Result<Self, Error> {
+        Self::open_tables(path, byte_limit, Some(scope), true, temp_dir)
     }
 
     fn open_tables(
@@ -1180,20 +1197,45 @@ impl ReferenceDb {
 
     /// Select all types matching a biological classification, preserving row order.
     pub fn classified(&self, include: impl Fn(&str) -> bool) -> Result<Vec<FeatureId>, Error> {
-        let mut selected = Vec::new();
+        self.classified_iter(include)?.collect()
+    }
+
+    /// Merge sorted type postings with one pending row per selected type.
+    pub fn classified_iter(
+        &self,
+        include: impl Fn(&str) -> bool,
+    ) -> Result<impl Iterator<Item = Result<FeatureId, Error>> + '_, Error> {
+        use std::cmp::Reverse;
+        self.require_annotation()?;
+        let mut heap = std::collections::BinaryHeap::new();
         for (kind, range) in self.type_ranges()? {
-            if include(kind) {
-                for i in range {
-                    selected.push(self.posting_id(i)?);
-                }
+            if include(kind) && !range.is_empty() {
+                heap.push(Reverse((
+                    self.posting_id(range.start)?,
+                    range.start + 1,
+                    range.end,
+                )));
             }
         }
-        selected.sort_unstable();
-        Ok(selected)
+        Ok(std::iter::from_fn(move || {
+            let Reverse((id, next, end)) = heap.pop()?;
+            if next < end {
+                match self.posting_id(next) {
+                    Ok(row) => heap.push(Reverse((row, next + 1, end))),
+                    Err(error) => {
+                        heap.clear();
+                        return Some(Err(error));
+                    }
+                }
+            }
+            Some(Ok(id))
+        }))
     }
 
     pub fn type_ranges(&self) -> Result<Vec<(&str, std::ops::Range<usize>)>, Error> {
-        self.require_annotation()?;
+        if !self.header.has_annotation {
+            return Err(invalid("reference has no annotation section"));
+        }
         let mut groups = Vec::new();
         let count = self.lookup_count()?;
         let mut index = partition(0, count, |i| {
