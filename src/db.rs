@@ -169,6 +169,8 @@ impl Bytes {
 
 /// Immutable indexed reference. Borrowed feature views share its backing bytes.
 pub struct ReferenceDb {
+    // Stable across moves, unique even when two files share a dictionary.
+    pub(crate) origin: std::sync::Arc<()>,
     bytes: Bytes,
     sections: Directory,
     header: ReferenceHeader,
@@ -347,6 +349,7 @@ impl ReferenceDb {
             sections[index] = section;
         }
         let db = Self {
+            origin: Default::default(),
             bytes: Bytes::Buffered {
                 file: SequenceFile::new(file),
                 sections,
@@ -387,6 +390,7 @@ impl ReferenceDb {
         let (sections, flags) = decode_header(data, length)?;
         let header = Self::make_header(&sections, flags, length)?;
         let db = Self {
+            origin: Default::default(),
             bytes,
             sections,
             header,
@@ -1310,6 +1314,13 @@ pub struct FeatureRef<'a> {
 }
 
 impl<'a> FeatureRef<'a> {
+    pub(crate) fn require_origin(self, db: &ReferenceDb) -> Result<(), Error> {
+        if !std::ptr::eq(self.db, db) {
+            return Err(invalid("feature belongs to a different reference"));
+        }
+        Ok(())
+    }
+
     fn attribute_rows(self) -> impl Iterator<Item = Result<(u64, &'a str, &'a str), Error>> + 'a {
         (0..self.attributes.len() / 24).map(move |index| {
             let [key, value, group] = row::<3>(self.attributes, index)?;

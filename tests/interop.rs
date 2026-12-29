@@ -222,3 +222,42 @@ fn owner_policies_handle_cross_gene_exons_consistently() {
     assert!(gtf.contains("gene_id \"g1\"; transcript_id \"t1\";"));
     assert!(gtf.contains("gene_id \"g2\"; transcript_id \"t2\";"));
 }
+
+#[test]
+fn database_local_rows_and_names_cannot_cross_references() {
+    use kira_reference::{annotation::Format, formats::*, interop::ReferenceNames};
+    let directory = tempdir().unwrap();
+    let open = |name: &str, base: &str| {
+        let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+        b.add_annotation(
+            format!("x\ts\tgene\t1\t1\t.\t+\t.\tID={name}\n").as_bytes(),
+            Format::Gff3,
+        )
+        .unwrap();
+        b.add_fasta(format!(">x\n{base}\n").as_bytes()).unwrap();
+        let path = directory.path().join(name);
+        b.finish(&path).unwrap();
+        ReferenceDb::open(path).unwrap()
+    };
+    let a = open("first", "A");
+    let b = open("second", "C");
+    let names = ReferenceNames::from_reference(&a).unwrap();
+    let entries = [SequenceDictionaryEntry {
+        name: "x".into(),
+        length: 1,
+        tags: Default::default(),
+    }];
+    assert_eq!(
+        map_sam_dictionary(&a, &names, &entries, DictionaryMode::Subset).unwrap(),
+        ["x"]
+    );
+    assert!(map_sam_dictionary(&b, &names, &entries, DictionaryMode::Subset).is_err());
+    let row = a.feature(a.features().unwrap().next().unwrap()).unwrap();
+    let mut out = Vec::new();
+    let mut export = AnnotationExport::new(&b);
+    assert!(export.write_gtf(row, &mut out).is_err());
+    assert!(export.write_gff3(row, &mut out).is_err());
+    assert!(out.is_empty());
+    AnnotationExport::new(&a).write_gff3(row, &mut out).unwrap();
+    assert!(String::from_utf8(out).unwrap().contains("ID=first"));
+}

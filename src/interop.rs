@@ -10,6 +10,7 @@ use std::{
 
 /// Exact reference names with an optional explicit alias table.
 pub struct ReferenceNames {
+    pub(crate) origin: std::sync::Arc<()>,
     contigs: BTreeMap<String, Option<u64>>,
     aliases: BTreeMap<String, String>,
 }
@@ -33,6 +34,7 @@ impl ReferenceNames {
             }
         }
         Ok(Self {
+            origin: db.origin.clone(),
             contigs,
             aliases: BTreeMap::new(),
         })

@@ -615,6 +615,7 @@ impl<'db> AnnotationExport<'db> {
         row: FeatureRef<'db>,
         mut output: impl Write,
     ) -> Result<(), Error> {
+        row.require_origin(self.db)?;
         let db = self.db;
         if crate::validation::is_cds(row.kind)
             && db
@@ -648,6 +649,7 @@ impl<'db> AnnotationExport<'db> {
 
     /// Write one physical row as GTF, projecting shared parents to groups.
     pub fn write_gtf(&mut self, row: FeatureRef<'db>, output: impl Write) -> Result<(), Error> {
+        row.require_origin(self.db)?;
         write_gtf_with_cache(self.db, &mut self.conversions, row, output)
     }
 }
@@ -1103,6 +1105,9 @@ pub fn map_sam_dictionary<'a>(
     entries: &[SequenceDictionaryEntry],
     mode: DictionaryMode,
 ) -> Result<Vec<&'a str>, Error> {
+    if !std::sync::Arc::ptr_eq(&db.origin, &names.origin) {
+        return Err(invalid("contig names belong to a different reference"));
+    }
     let mapping =
         names.map_dictionary(entries.iter().map(|row| (row.name.as_str(), row.length)))?;
     if mode == DictionaryMode::Subset {
