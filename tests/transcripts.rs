@@ -2405,3 +2405,134 @@ fn strict_gff3_export_checks_unsupported_cds_owners() {
         }
     }
 }
+
+#[test]
+fn generic_partial_cds_phase_does_not_prove_the_three_prime_end_complete() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let mut annotation = String::from("##gff-version 3\n");
+    let mut fasta = String::new();
+    for (contig, strand, bases, five, three) in [
+        (
+            "forward",
+            "+",
+            "CATGAAA",
+            "start_range=.,1",
+            "end_range=7,.",
+        ),
+        (
+            "reverse",
+            "-",
+            "TTTCATG",
+            "end_range=7,.",
+            "start_range=.,1",
+        ),
+    ] {
+        fasta.push_str(&format!(">{contig}\n{bases}\n"));
+        for (name, attrs) in [
+            ("generic", String::new()),
+            ("five", format!(";{five}")),
+            ("three", format!(";{three}")),
+            ("both", format!(";{five};{three}")),
+        ] {
+            let id = format!("{contig}_{name}");
+            annotation.push_str(&format!(
+                "{contig}\ts\tmRNA\t1\t7\t.\t{strand}\t.\tID={id}\n\
+                 {contig}\ts\tCDS\t1\t7\t.\t{strand}\t1\tParent={id};partial=true{attrs}\n"
+            ));
+        }
+    }
+    fs::write(path.join("partial.gff3"), annotation).unwrap();
+    fs::write(path.join("partial.fa"), fasta).unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "partial.gff3",
+            "--fasta",
+            "partial.fa",
+            "--out",
+            "partial.kref",
+        ],
+    );
+    for contig in ["forward", "reverse"] {
+        for (name, expected_three, code) in [
+            ("generic", "unknown", None),
+            ("five", "complete", Some("missing_terminal_stop")),
+            ("three", "incomplete", None),
+            ("both", "incomplete", None),
+        ] {
+            let id = format!("{contig}_{name}");
+            let translated = run(
+                path,
+                &[
+                    "translate",
+                    "partial.kref",
+                    "--id",
+                    &id,
+                    "--allow-partial",
+                    "--json",
+                ],
+            );
+            let report: serde_json::Value = serde_json::from_slice(&translated.stdout).unwrap();
+            if let Some(code) = code {
+                assert!(!translated.status.success(), "{report}");
+                assert_eq!(report["error"], code);
+            } else {
+                assert!(translated.status.success(), "{report}");
+                assert_eq!(report["protein"], "MK");
+                assert_eq!(
+                    report["cds_ends"],
+                    serde_json::json!(["incomplete", expected_three])
+                );
+                let evidence = &report["cds_end_evidence"];
+                let five_source = if name == "both" {
+                    "partial_annotation"
+                } else {
+                    "annotated_phase"
+                };
+                assert_eq!(evidence[0]["source"], five_source);
+                assert_eq!(
+                    evidence[1],
+                    serde_json::json!({
+                        "source": "partial_annotation",
+                        "status": expected_three,
+                        "effective_status": expected_three,
+                    })
+                );
+                let strict = run(
+                    path,
+                    &[
+                        "translate",
+                        "partial.kref",
+                        "--id",
+                        &id,
+                        "--allow-partial",
+                        "--require-annotated-completeness",
+                        "--json",
+                    ],
+                );
+                assert_eq!(strict.status.success(), name == "both");
+            }
+        }
+    }
+    let report: serde_json::Value = serde_json::from_str(&stdout(
+        path,
+        &[
+            "validate",
+            "partial.gff3",
+            "--fasta",
+            "partial.fa",
+            "--profile",
+            "biological",
+            "--report",
+            "-",
+        ],
+    ))
+    .unwrap();
+    assert_eq!(
+        report["diagnostic_counts"]["missing_terminal_stop"]["warnings"], 2,
+        "{report}"
+    );
+}

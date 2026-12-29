@@ -66,11 +66,13 @@ impl CdsCompleteness {
     }
 
     pub(crate) fn with_phase(mut self, phase: u8) -> Self {
-        self.five_prime_partial |= phase != 0;
-        // RefSeq may repeat partial=true across all segments, including complete boundaries.
+        // RefSeq may repeat partial=true across all segments. Specific annotation
+        // can locate that partiality. The initial phase only describes the 5' end
+        // and cannot account for a generic partial flag at the other end.
         if self.five_prime_partial || self.three_prime_partial || self.internal_gap {
             self.unspecified_partial = false;
         }
+        self.five_prime_partial |= phase != 0;
         self
     }
 
