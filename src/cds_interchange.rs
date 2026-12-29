@@ -3,6 +3,7 @@
 use crate::{
     Error, FeatureId, FeatureRef, Interval, ReferenceDb,
     annotation::{Attribute, Feature, Strand},
+    biology::ResolvedBoundaries,
     interop::{OwnerIdentity, owner_identity},
     projection::TranscriptProjection,
     transcripts::{
@@ -249,7 +250,7 @@ fn build_plan<'db>(
             }
             StopConvention::Unknown => {}
             source if source == target => {}
-            _ => pending.push(ordinal),
+            source => pending.push((ordinal, source)),
         }
     }
     if pending.is_empty() {
@@ -262,7 +263,7 @@ fn build_plan<'db>(
     };
     let context = CodingContext::Transcript(&model);
     let mut associations = None;
-    for ordinal in pending {
+    for (ordinal, source) in pending {
         let coding = &models[ordinal];
         let Ok(phase) = context
             .geometry(coding, projection.as_ref())
@@ -270,7 +271,8 @@ fn build_plan<'db>(
         else {
             continue;
         };
-        if !context.completeness(coding, phase)?.complete_end()
+        let boundaries = context.resolve_boundaries(coding, phase, source)?;
+        if !boundaries.completeness.complete_end()
             || !context.exceptions_for(db, coding)?.kinds.is_empty()
         {
             continue;
@@ -281,7 +283,7 @@ fn build_plan<'db>(
         let associations = associations.as_ref().unwrap();
         let stops = &associations.by_model[ordinal][1];
         if target == StopConvention::Included {
-            let added = if complete_coding_bases(coding, phase).is_some() {
+            let added = if boundaries.integral_bases(coding).is_some() {
                 added_stop(db, &model, coding, projection.as_ref(), stops)?
             } else {
                 None
@@ -314,7 +316,7 @@ fn build_plan<'db>(
             let removed = if associations.ambiguous[ordinal][1] {
                 Vec::new()
             } else {
-                removed_stop(db, &model, coding, projection.as_ref(), stops, phase)?
+                removed_stop(db, &model, coding, projection.as_ref(), stops, &boundaries)?
             };
             if removed.is_empty() {
                 plan.models
@@ -390,22 +392,13 @@ fn extend_segments(
     Ok((terminal, additional))
 }
 
-fn complete_coding_bases(coding: &CodingModel<'_>, initial_phase: u8) -> Option<u64> {
-    let length = coding
-        .segments
-        .iter()
-        .try_fold(0u64, |total, row| total.checked_add(row.interval.len()))?;
-    let coding_bases = length.checked_sub(u64::from(initial_phase))?;
-    (coding_bases != 0 && coding_bases.is_multiple_of(3)).then_some(coding_bases)
-}
-
 fn removed_stop<'db>(
     db: &ReferenceDb,
     model: &TranscriptModel<'_>,
     coding: &CodingModel<'db>,
     projection: Option<&TranscriptProjection<'_>>,
     stop_rows: &[FeatureRef<'_>],
-    initial_phase: u8,
+    boundaries: &ResolvedBoundaries,
 ) -> Result<Vec<(FeatureId, TerminalEdit<'db>)>, Error> {
     let mut remaining = 3;
     let mut tail = Vec::new();
@@ -423,7 +416,9 @@ fn removed_stop<'db>(
         }
     }
     if remaining != 0
-        || complete_coding_bases(coding, initial_phase).is_none_or(|length| length <= 3)
+        || boundaries
+            .integral_bases(coding)
+            .is_none_or(|length| length <= 3)
     {
         return Ok(Vec::new());
     }

@@ -2038,3 +2038,94 @@ fn basic_imports_keep_boundary_assumptions_separate_from_annotated_status() {
         }
     }
 }
+
+#[test]
+fn coding_rules_agree_for_partial_mitochondrial_cds_across_conversion() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let source = concat!(
+        "##gff-version 3\n",
+        "mt\ts\tgene\t1\t10\t.\t+\t.\tID=g;transl_table=2\n",
+        "mt\ts\tmRNA\t1\t10\t.\t+\t.\tID=t;Parent=g\n",
+        "mt\ts\texon\t1\t10\t.\t+\t.\tParent=t\n",
+        "mt\ts\tCDS\t1\t10\t.\t+\t1\tParent=t;partial=true;start_range=.,1\n",
+    );
+    fs::write(path.join("source.gff3"), source).unwrap();
+    fs::write(path.join("ref.fa"), ">mt\nCATGTGAAGA\n").unwrap();
+    let build = |annotation, db| {
+        stdout(
+            path,
+            &[
+                "build",
+                "--annotation",
+                annotation,
+                "--fasta",
+                "ref.fa",
+                "--out",
+                db,
+            ],
+        )
+    };
+    build("source.gff3", "source.kref");
+    let gtf = stdout(path, &["features", "source.kref", "--format", "gtf"]);
+    assert!(gtf.contains("\tCDS\t1\t7\t.\t+\t1\t"), "{gtf}");
+    assert!(gtf.contains("\tstop_codon\t8\t10\t.\t+\t0\t"), "{gtf}");
+    fs::write(path.join("converted.gtf"), gtf).unwrap();
+    build("converted.gtf", "gtf.kref");
+    let converted = stdout(path, &["features", "gtf.kref", "--format", "gff3"]);
+    assert!(converted.contains("\tCDS\t1\t10\t.\t+\t1\t"), "{converted}");
+    fs::write(path.join("converted.gff3"), converted).unwrap();
+    build("converted.gff3", "final.kref");
+    for (file, db, expected) in [
+        ("source.gff3", "source.kref", "MW*"),
+        ("converted.gtf", "gtf.kref", "MW"),
+        ("converted.gff3", "final.kref", "MW*"),
+    ] {
+        let checked: serde_json::Value = serde_json::from_str(&stdout(
+            path,
+            &[
+                "validate",
+                file,
+                "--fasta",
+                "ref.fa",
+                "--profile",
+                "biological",
+                "--report",
+                "-",
+            ],
+        ))
+        .unwrap();
+        assert_eq!(
+            checked["rule_coverage"]["coding_models_with_sequence"]["checked"], 1,
+            "{checked}"
+        );
+        for violation in [
+            "missing_terminal_stop",
+            "internal_stop",
+            "cds_genetic_code",
+            "annotated_codon_sequence",
+        ] {
+            assert!(
+                checked["diagnostic_counts"].get(violation).is_none(),
+                "{checked}"
+            );
+        }
+        let report: serde_json::Value = serde_json::from_str(&stdout(
+            path,
+            &[
+                "translate",
+                db,
+                "--id",
+                "t",
+                "--allow-partial",
+                "--require-explicit-code",
+                "--json",
+            ],
+        ))
+        .unwrap();
+        assert_eq!(report["phase"], 1, "{report}");
+        assert_eq!(report["genetic_code"], 2, "{report}");
+        assert_eq!(report["protein"], expected, "{report}");
+        assert_eq!(report["cds_ends"][0], "incomplete", "{report}");
+    }
+}

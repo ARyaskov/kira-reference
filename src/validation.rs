@@ -1,10 +1,11 @@
 //! Scientific checks for annotation models and reference sequence alphabets.
 
+use crate::biology::ResolvedCodingModel;
 use crate::projection::TranscriptProjection;
 use crate::transcripts::{
     CodingContext, CodingException, CodingModel, CodingSequence, ExceptionAnnotations,
-    StopConvention, TranscriptModel, annotated_stop_boundary, associate_codons, coding_identifier,
-    coding_sequence, contains, group_cds, resolve_genetic_code, sequence_for_model, splice_spans,
+    StopConvention, TranscriptModel, associate_codons, coding_identifier, coding_sequence,
+    contains, group_cds, resolve_genetic_code, sequence_for_model, splice_spans,
 };
 use crate::{Error, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand, invalid};
 use serde_json::{Value, json};
@@ -888,21 +889,24 @@ fn validate_coding_model(
         skip_coding_bases(report, codons);
         return Ok(());
     }
-    let terminal = match (model, codons, stop_convention) {
-        (CodingContext::Transcript(model), Some(codons), StopConvention::Separate) => {
-            annotated_stop_boundary(model, &coding, projection, &codons[1]).map(|(kind, _)| kind)
-        }
-        _ => None,
-    };
-    match sequence_for_model(
-        db,
-        model,
-        &coding,
-        phase,
-        exceptions,
-        genetic_code,
-        terminal,
-    ) {
+    let reconstruction = model
+        .resolve_boundaries(&coding, phase, stop_convention)
+        .and_then(|mut boundaries| {
+            if let Some(codons) = codons {
+                boundaries.observe_stop(model, &coding, projection, &codons[1]);
+            }
+            sequence_for_model(
+                db,
+                model,
+                &coding,
+                ResolvedCodingModel {
+                    boundaries,
+                    exceptions,
+                    genetic_code,
+                },
+            )
+        });
+    match reconstruction {
         Ok(coding) => {
             if let Some(codons) = codons {
                 validate_codon_bases(db, model, &coding, codons, report)?;
@@ -1079,11 +1083,10 @@ fn validate_coding_bases(
     }
     report.checked("coding_models_with_sequence");
     let code = coding.genetic_code.unwrap_or_default();
-    let bases = coding
-        .bases
-        .get(usize::from(coding.phase)..)
-        .unwrap_or_default();
-    let (codons, remainder) = bases.as_chunks::<3>();
+    let triplets = coding.triplets();
+    let (codons, internal, remainder) = triplets.map_or((&[][..], &[][..], &[][..]), |triplets| {
+        (triplets.all, triplets.internal, triplets.remainder)
+    });
     if !remainder.is_empty() {
         report.feature(
             db,
@@ -1112,7 +1115,6 @@ fn validate_coding_bases(
             true,
         );
     }
-    let internal = &codons[..coding.internal_codon_count(codons.len(), remainder)];
     if internal
         .iter()
         .any(|&codon| code.classify_codon(codon) == crate::transcripts::CodonOutcome::PossibleStop)

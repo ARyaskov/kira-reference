@@ -1,5 +1,10 @@
 //! Strand-aware transcript and coding sequence extraction from reference annotations.
 
+pub(crate) use crate::biology::StopConvention;
+pub use crate::biology::{CdsCompleteness, CdsEndEvidence, CdsEndEvidenceSource, CdsEndStatus};
+use crate::biology::{
+    CodingGeometry, ResolvedBoundaries, ResolvedCodingModel, require_coding_strand,
+};
 use crate::{
     Error, FeatureClass, FeatureId, FeatureRef, Interval, ReferenceDb, annotation::Strand,
     classify, invalid, projection::TranscriptProjection, validation::SequenceAlphabet,
@@ -188,15 +193,6 @@ pub struct GeneticCodeResolver {
     stop_dialects: [bool; 2],
     gene_pred_stop_policy: GenePredStopPolicy,
     annotation_rows: Option<Vec<crate::annotation::AnnotationRows>>,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) enum StopConvention {
-    #[default]
-    Unknown,
-    Included,
-    Separate,
-    Mixed,
 }
 
 impl GeneticCodeResolver {
@@ -403,92 +399,6 @@ pub enum GeneticCodeSource {
     ExplicitSelection,
     AnnotationOrReference,
     StandardDefault,
-}
-
-/// Evidence about a boundary of the coding sequence in transcript order.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CdsEndStatus {
-    Complete,
-    Incomplete,
-    Unknown,
-    NotApplicable,
-}
-
-/// The evidence available for one coding boundary.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
-pub struct CdsEndEvidence {
-    pub status: CdsEndStatus,
-    pub source: CdsEndEvidenceSource,
-    /// Boundary treatment used when interpreting the coding sequence.
-    pub effective_status: CdsEndStatus,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CdsEndEvidenceSource {
-    GenePredExt,
-    PartialAnnotation,
-    AnnotatedPhase,
-    Unavailable,
-}
-
-/// Locations where CDS completeness is uncertain or explicitly partial.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct CdsCompleteness {
-    pub five_prime_partial: bool,
-    pub three_prime_partial: bool,
-    pub internal_gap: bool,
-    pub unspecified_partial: bool,
-}
-
-impl CdsCompleteness {
-    fn is_partial(self) -> bool {
-        self.five_prime_partial
-            || self.three_prime_partial
-            || self.internal_gap
-            || self.unspecified_partial
-    }
-
-    fn with_phase(mut self, phase: u8) -> Self {
-        self.five_prime_partial |= phase != 0;
-        // RefSeq may repeat partial=true across all segments, including complete boundaries.
-        if self.five_prime_partial || self.three_prime_partial || self.internal_gap {
-            self.unspecified_partial = false;
-        }
-        self
-    }
-
-    fn add_cds(&mut self, row: FeatureRef<'_>, first: bool, last: bool) -> Result<(), Error> {
-        let lower = row.values("start_range").next().transpose()?.is_some();
-        let upper = row.values("end_range").next().transpose()?.is_some();
-        let (five, three) = if row.strand == Strand::Reverse {
-            (upper, lower)
-        } else {
-            (lower, upper)
-        };
-        self.five_prime_partial |= first && five;
-        self.three_prime_partial |= last && three;
-        self.internal_gap |= (five && !first) || (three && !last);
-        let generic = row.values("partial").next().transpose()? == Some("true");
-        self.unspecified_partial |= generic;
-        self.add_tags(row)
-    }
-
-    pub(crate) fn complete_end(self) -> bool {
-        !self.three_prime_partial && !self.unspecified_partial && !self.internal_gap
-    }
-
-    fn add_tags(&mut self, row: FeatureRef<'_>) -> Result<(), Error> {
-        for value in row.values("tag") {
-            match value? {
-                "cds_start_NF" => self.five_prime_partial = true,
-                "cds_end_NF" => self.three_prime_partial = true,
-                _ => {}
-            }
-        }
-        Ok(())
-    }
 }
 
 /// Annotation signals that require an interpretation beyond ordinary translation.
@@ -912,59 +822,6 @@ impl<'a> CodingContext<'a, '_> {
     }
 }
 
-fn require_coding_strand(strand: Strand) -> Result<(), Error> {
-    if matches!(strand, Strand::Forward | Strand::Reverse) {
-        Ok(())
-    } else {
-        Err(crate::BiologicalError::CdsGeometry.error("CDS interpretation requires a known strand"))
-    }
-}
-
-/// Geometry facts are shared by validation, reconstruction, and interchange.
-pub(crate) struct CodingGeometry {
-    strand: Strand,
-    pub(crate) phase: Result<Option<u8>, Error>,
-    pub(crate) within_locus: bool,
-    pub(crate) within_exons: bool,
-    pub(crate) overlapping: bool,
-    pub(crate) internal_gap: Option<bool>,
-    pub(crate) missing_projection: bool,
-}
-
-impl CodingGeometry {
-    pub(crate) fn check_strand(&self) -> Result<(), Error> {
-        require_coding_strand(self.strand)
-    }
-
-    pub(crate) fn require_phase(self) -> Result<u8, Error> {
-        self.check_strand()?;
-        if self.internal_gap == Some(true) {
-            return Err(crate::BiologicalError::CdsInternalGap
-                .error("CDS segments are discontinuous in transcript coordinates"));
-        }
-        let phase = self
-            .phase?
-            .ok_or_else(|| invalid("coding model has no segments"))?;
-        if !self.within_locus {
-            return Err(crate::BiologicalError::CdsGeometry
-                .error("CDS segment falls outside the transcript locus or strand"));
-        }
-        if self.overlapping {
-            return Err(crate::BiologicalError::CdsGeometry
-                .error("overlapping CDS segments require biological reconciliation"));
-        }
-        if !self.within_exons {
-            return Err(crate::BiologicalError::CdsGeometry
-                .error("CDS segment includes bases outside its transcript exons"));
-        }
-        if self.missing_projection {
-            return Err(crate::BiologicalError::ExonGeometryOrBases
-                .error("CDS exon projection is unavailable"));
-        }
-        Ok(phase)
-    }
-}
-
 impl CodingContext<'_, '_> {
     pub(crate) fn geometry(
         &self,
@@ -991,15 +848,12 @@ impl CodingContext<'_, '_> {
         }
     }
 
-    pub(crate) fn completeness(
+    pub(crate) fn resolve_boundaries(
         &self,
         coding: &CodingModel<'_>,
         phase: u8,
-    ) -> Result<CdsCompleteness, Error> {
-        Ok(self.annotated_completeness(coding)?.with_phase(phase))
-    }
-
-    fn annotated_completeness(&self, coding: &CodingModel<'_>) -> Result<CdsCompleteness, Error> {
+        stop_convention: StopConvention,
+    ) -> Result<ResolvedBoundaries, Error> {
         let mut completeness = CdsCompleteness::default();
         if let CodingContext::Transcript(tx) = self {
             for &part in &tx.parts {
@@ -1010,7 +864,11 @@ impl CodingContext<'_, '_> {
         for (index, &row) in rows.iter().enumerate() {
             completeness.add_cds(row, index == 0, index + 1 == rows.len())?;
         }
-        Ok(completeness)
+        Ok(ResolvedBoundaries::from_segments(
+            completeness,
+            phase,
+            stop_convention,
+        ))
     }
 }
 
@@ -1443,37 +1301,21 @@ pub fn coding_sequence_for(
         }
         let bases = splice_spans(db, transcript.contig, transcript.strand, coding.spans)?;
         let genetic_code = resolve_genetic_code(db, transcript, &[])?;
-        let mut completeness = coding.completeness;
-        completeness.add_tags(transcript)?;
-        let mut boundary_annotation = CdsCompleteness::default();
-        boundary_annotation.add_tags(transcript)?;
-        let stop_convention = if coding
-            .end_statuses
-            .is_some_and(|[_, three]| three == CdsEndStatus::Complete)
-            && !completeness.three_prime_partial
-            && !completeness.internal_gap
-        {
-            match db.genetic_code_resolver()?.gene_pred_stop_policy {
-                GenePredStopPolicy::Included => StopConvention::Included,
-                GenePredStopPolicy::Separate => StopConvention::Separate,
-            }
-        } else {
-            StopConvention::Unknown
-        };
-        return Ok(CodingSequence {
+        let boundaries = ResolvedBoundaries::from_gene_pred(
+            transcript,
+            coding.phase,
+            coding.completeness,
+            coding.end_statuses,
+            db.genetic_code_resolver()?.gene_pred_stop_policy,
+        )?;
+        return Ok(CodingSequence::from_model(
             bases,
-            phase: coding.phase.unwrap_or_default(),
-            phase_from_annotation: coding.phase.is_some(),
-            annotated_stop_is_separate: stop_convention == StopConvention::Separate,
-            source_end_statuses: coding.end_statuses,
-            boundary_annotation,
-            genetic_code: genetic_code.code,
-            code_evidence: genetic_code.evidence,
-            partial: completeness.is_partial(),
-            completeness,
-            stop_convention,
-            exceptions: model.exceptions_for(db, None)?,
-        });
+            ResolvedCodingModel {
+                boundaries,
+                genetic_code,
+                exceptions: model.exceptions_for(db, None)?,
+            },
+        ));
     }
     let selected = select_model(&models, model_id)?;
     let coding = &models[selected];
@@ -1484,63 +1326,43 @@ pub fn coding_sequence_for(
         .require_phase()?;
     let exceptions = context.exceptions_for(db, coding)?;
     let genetic_code = resolve_genetic_code(db, transcript, &coding.segments)?;
-    let terminal = if coding.stop_convention(db)? == StopConvention::Separate {
+    let stop_convention = coding.stop_convention(db)?;
+    let mut boundaries = context.resolve_boundaries(coding, phase, stop_convention)?;
+    if stop_convention == StopConvention::Separate {
         let associations = associate_codons(db, &model, &models, projection.as_ref())?;
-        annotated_stop_boundary(
-            &model,
+        boundaries.observe_stop(
+            &context,
             coding,
             projection.as_ref(),
             &associations.by_model[selected][1],
-        )
-        .map(|(convention, _)| convention)
-    } else {
-        None
-    };
+        );
+    }
     sequence_for_model(
         db,
         &context,
         coding,
-        phase,
-        exceptions,
-        genetic_code,
-        terminal,
+        ResolvedCodingModel {
+            boundaries,
+            exceptions,
+            genetic_code,
+        },
     )
 }
 
 pub(crate) fn sequence_for_model(
     db: &ReferenceDb,
-    model: &CodingContext<'_, '_>,
+    context: &CodingContext<'_, '_>,
     coding: &CodingModel<'_>,
-    phase: u8,
-    exceptions: ExceptionAnnotations,
-    genetic_code: ResolvedGeneticCode,
-    annotated_stop: Option<StopConvention>,
+    model: ResolvedCodingModel,
 ) -> Result<CodingSequence, Error> {
-    let transcript = model.anchor();
-    let boundary_annotation = model.annotated_completeness(coding)?;
-    let completeness = boundary_annotation.with_phase(phase);
-    let stop_convention = coding.stop_convention(db)?;
+    let anchor = context.anchor();
     let sequence = splice_spans(
         db,
-        transcript.contig,
-        transcript.strand,
+        anchor.contig,
+        anchor.strand,
         coding.segments.iter().map(|r| r.interval),
     )?;
-
-    Ok(CodingSequence {
-        bases: sequence,
-        phase,
-        genetic_code: genetic_code.code,
-        code_evidence: genetic_code.evidence,
-        partial: completeness.is_partial(),
-        completeness,
-        stop_convention,
-        exceptions,
-        phase_from_annotation: true,
-        annotated_stop_is_separate: annotated_stop == Some(StopConvention::Separate),
-        source_end_statuses: None,
-        boundary_annotation,
-    })
+    Ok(CodingSequence::from_model(sequence, model))
 }
 
 pub(crate) fn resolve_genetic_code(
@@ -1577,6 +1399,28 @@ pub(crate) fn resolve_genetic_code(
 }
 
 impl CodingSequence {
+    fn from_model(bases: Vec<u8>, model: ResolvedCodingModel) -> Self {
+        let ResolvedCodingModel {
+            boundaries,
+            genetic_code,
+            exceptions,
+        } = model;
+        Self {
+            bases,
+            phase: boundaries.phase,
+            genetic_code: genetic_code.code,
+            code_evidence: genetic_code.evidence,
+            partial: boundaries.completeness.is_partial(),
+            completeness: boundaries.completeness,
+            stop_convention: boundaries.stop_convention,
+            exceptions,
+            phase_from_annotation: boundaries.phase_from_annotation,
+            annotated_stop_is_separate: boundaries.annotated_stop_is_separate,
+            source_end_statuses: boundaries.source_end_statuses,
+            boundary_annotation: boundaries.boundary_annotation,
+        }
+    }
+
     /// Return the effective statuses used by the translation algorithm.
     /// Use [Self::cds_end_evidence] to distinguish observations from assumptions.
     pub fn end_statuses(&self) -> [CdsEndStatus; 2] {
@@ -1665,10 +1509,21 @@ impl CodingSequence {
 
     /// The last complete triplet may be terminal only at the end of an
     /// integral CDS with no separately annotated stop following it.
-    pub(crate) fn internal_codon_count(&self, complete_codons: usize, remainder: &[u8]) -> usize {
+    fn internal_codon_count(&self, complete_codons: usize, remainder: &[u8]) -> usize {
         complete_codons.saturating_sub(usize::from(
             remainder.is_empty() && !self.annotated_stop_is_separate,
         ))
+    }
+
+    pub(crate) fn triplets(&self) -> Option<crate::biology::CodingTriplets<'_>> {
+        let coding = self.bases.get(usize::from(self.phase)..)?;
+        let (codons, remainder) = coding.as_chunks::<3>();
+        let internal = self.internal_codon_count(codons.len(), remainder);
+        Some(crate::biology::CodingTriplets {
+            all: codons,
+            internal: &codons[..internal],
+            remainder,
+        })
     }
 
     /// Inspect annotation exceptions independently of CDS sequence extraction.
@@ -1741,10 +1596,10 @@ impl CodingSequence {
                 .error("selected genetic code disagrees with the annotation or reference policy"));
         }
         let code = options.code.or(self.genetic_code).unwrap_or_default();
-        let coding = self.bases.get(usize::from(self.phase)..).ok_or_else(|| {
+        let triplets = self.triplets().ok_or_else(|| {
             crate::BiologicalError::CdsPhase.error("CDS is shorter than its initial phase")
         })?;
-        if coding.len() < 3 {
+        if triplets.all.is_empty() {
             return Err(crate::BiologicalError::PartialCds.error("CDS contains no complete codon"));
         }
         if self.completeness.internal_gap {
@@ -1752,16 +1607,15 @@ impl CodingSequence {
                 .error("internal CDS gap prevents reliable translation"));
         }
         let complete_start = self.has_complete_start();
-        if !options.allow_partial && (self.partial || !coding.len().is_multiple_of(3)) {
+        if !options.allow_partial && (self.partial || !triplets.remainder.is_empty()) {
             return Err(crate::BiologicalError::PartialCds
                 .error("partial CDS requires explicit allow_partial"));
         }
-        let (codons, remainder) = coding.as_chunks::<3>();
-        let mut protein = Vec::with_capacity(codons.len());
-        let internal = self.internal_codon_count(codons.len(), remainder);
+        let mut protein = Vec::with_capacity(triplets.all.len());
+        let internal = triplets.internal.len();
         let mut possible_internal_stops = Vec::new();
         let mut unresolved_codons = 0;
-        for (index, &codon) in codons.iter().enumerate() {
+        for (index, &codon) in triplets.all.iter().enumerate() {
             let amino_acid = if index == 0 && complete_start {
                 if !code.is_start(codon) {
                     return Err(crate::BiologicalError::UnsupportedStart
@@ -1797,7 +1651,10 @@ impl CodingSequence {
             return Err(crate::BiologicalError::InternalStop
                 .error("CDS translation contains an internal stop codon"));
         }
-        if self.requires_terminal_stop() && remainder.is_empty() && protein.last() != Some(&b'*') {
+        if self.requires_terminal_stop()
+            && triplets.remainder.is_empty()
+            && protein.last() != Some(&b'*')
+        {
             return Err(crate::BiologicalError::MissingTerminalStop
                 .error("complete CDS lacks an included terminal stop codon"));
         }
@@ -1819,7 +1676,7 @@ impl CodingSequence {
             genetic_code_evidence: self.code_evidence.clone(),
             cds_ends: cds_end_evidence.map(|end| end.status),
             cds_end_evidence,
-            partial: self.partial || !remainder.is_empty(),
+            partial: self.partial || !triplets.remainder.is_empty(),
             possible_internal_stops,
             unresolved_codons,
         })

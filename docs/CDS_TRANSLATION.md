@@ -140,3 +140,10 @@ while the effective five-prime status retains the historical start-codon
 check. For each end, `cds_end_evidence` identifies the source and the effective
 status. Requiring annotated completeness demands explicit known values at
 both ends. It is independent of the option to accept annotated partial CDS.
+
+Coding geometry first establishes strand, locus, exon membership and phase.
+Validation retains individual diagnostics from that step. Reconstruction and
+export consume the resolved boundary facts. Reconstruction combines those
+facts with the table assignment and scoped exceptions before extracting
+bases. The validator and translator inspect the same partition into a
+leading phase, complete triplets, internal triplets and trailing bases.

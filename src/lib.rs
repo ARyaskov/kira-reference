@@ -1,6 +1,7 @@
 //! Genomic reference and annotation access.
 
 pub mod annotation;
+mod biology;
 mod cds_interchange;
 mod hardware;
 mod loci;
