@@ -76,6 +76,8 @@ impl SequenceDigest {
 pub(crate) struct ManifestView<'a> {
     #[serde(borrow)]
     sequences: &'a serde_json::value::RawValue,
+    #[serde(borrow)]
+    pub(crate) sources: &'a serde_json::value::RawValue,
     #[serde(flatten)]
     pub(crate) fields: serde_json::Map<String, Value>,
 }
@@ -105,7 +107,7 @@ struct IdentityArrays<'a> {
     sources: &'a serde_json::value::RawValue,
 }
 
-fn identity_rows<'a, T: serde::Deserialize<'a>>(
+pub(crate) fn identity_rows<'a, T: serde::Deserialize<'a>>(
     array: &'a serde_json::value::RawValue,
 ) -> Result<impl Iterator<Item = Result<T, Error>> + use<'a, T>, Error> {
     let mut rest = array

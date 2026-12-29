@@ -229,9 +229,9 @@ impl ReferenceDb {
             }
         }
 
-        self.verify_sequence_identities(&view)?;
+        self.verify_sequence_identities(&view, budget, temp_dir)?;
 
-        self.verify_postings(budget, temp_dir, &manifest)?;
+        self.verify_postings(budget, temp_dir, &manifest, view.sources)?;
         self.verify_graph(budget, temp_dir)
     }
 
@@ -265,6 +265,7 @@ impl ReferenceDb {
     fn verify_source_ranges(
         &self,
         manifest: &serde_json::Value,
+        sources: &serde_json::value::RawValue,
     ) -> Result<Option<Vec<crate::annotation::AnnotationRows>>, Error> {
         use crate::annotation::{AnnotationRows, Format};
         let current = manifest["algorithms"]["coding"] == "source-cds-boundaries-4";
@@ -277,19 +278,20 @@ impl ReferenceDb {
         let ranges: Vec<AnnotationRows> =
             serde_json::from_value(manifest["annotation_rows"].clone())
                 .map_err(|_| invalid("invalid source ranges"))?;
-        let inputs = manifest["sources"]
-            .as_array()
-            .ok_or_else(|| invalid("missing source identities"))?;
-        let mut formats = inputs
-            .iter()
-            .filter_map(|s| s["format"].as_str())
-            .filter(|f| *f != "Fasta")
-            .collect::<Vec<_>>();
-        if manifest["id_scope"] == "Shared" && formats.contains(&"Gtf") {
-            formats.retain(|f| *f != "Gtf");
-            formats.push("Gtf");
-        }
-        let mut available = formats.into_iter();
+        let shared = manifest["id_scope"] == "Shared";
+        let mut deferred_gtf = false;
+        let mut inputs = crate::identity::identity_rows::<crate::SourceIdentity>(sources)?.fuse();
+        // Shared GTF rows are appended only after the ordinary sources.
+        let mut available = std::iter::from_fn(|| {
+            for row in inputs.by_ref() {
+                match row {
+                    Ok(row) if row.format == "Fasta" => continue,
+                    Ok(row) if shared && row.format == "Gtf" => deferred_gtf = true,
+                    other => return Some(other.map(|row| row.format)),
+                }
+            }
+            std::mem::take(&mut deferred_gtf).then_some(Ok(std::borrow::Cow::Borrowed("Gtf")))
+        });
         let mut end = 0;
         for range in &ranges {
             let name = match range.format {
@@ -299,10 +301,20 @@ impl ReferenceDb {
                 Format::GenePred => "GenePred",
                 Format::RefFlat => "RefFlat",
             };
-            if range.start != end || range.end <= range.start || !available.any(|f| f == name) {
+            let mut matched = false;
+            for format in available.by_ref() {
+                if format? == name {
+                    matched = true;
+                    break;
+                }
+            }
+            if range.start != end || range.end <= range.start || !matched {
                 return Err(invalid("inconsistent annotation source ranges"));
             }
             end = range.end;
+        }
+        for remaining in available {
+            remaining?;
         }
         let count = |key: &str| {
             manifest["transformations"][key]
@@ -338,9 +350,10 @@ impl ReferenceDb {
         budget: usize,
         temp_dir: Option<&Path>,
         manifest: &serde_json::Value,
+        sources: &serde_json::value::RawValue,
     ) -> Result<(), Error> {
         let circular = &manifest["circular_contigs"];
-        let ranges = self.verify_source_ranges(manifest)?;
+        let ranges = self.verify_source_ranges(manifest, sources)?;
         let mut landmarks = std::collections::BTreeSet::new();
         let mut expected = Sorter::new(budget, temp_dir.map(Path::to_path_buf));
         let lookup_key = |record: &[u64; 3]| self.decoded_lookup_key(*record).ok();
@@ -492,10 +505,16 @@ impl ReferenceDb {
     fn verify_sequence_identities(
         &self,
         manifest: &crate::identity::ManifestView<'_>,
+        budget: usize,
+        temp_dir: Option<&Path>,
     ) -> Result<(), Error> {
         use crate::identity::SequenceDigest;
 
-        let mut seen = vec![0u64; (self.header.contig_count as usize).div_ceil(64)];
+        let mut seen = Scratch::new(
+            (self.header.contig_count as usize).div_ceil(64),
+            budget,
+            temp_dir,
+        )?;
         let mut expected_offset = 0u64;
         let mut scan = match &self.bytes {
             Bytes::Buffered { file, .. } => Some(SequenceScan::new(self, file)),
@@ -510,12 +529,12 @@ impl ReferenceDb {
                 .filter(|_| self.header.has_sequence)
                 .ok_or_else(|| invalid(format!("no sequence for contig {name}")))?;
             let bit = 1u64 << (index % 64);
-            if seen[index / 64] & bit != 0 || offset != expected_offset {
+            if seen.get(index / 64) & bit != 0 || offset != expected_offset {
                 return Err(invalid(format!(
                     "KREF sequence range disagrees with manifest order at {name}"
                 )));
             }
-            seen[index / 64] |= bit;
+            seen.set(index / 64, seen.get(index / 64) | bit);
             expected_offset = offset + length;
             if row.length != length {
                 return Err(invalid(format!("KREF sequence length disagrees at {name}")));
@@ -547,7 +566,7 @@ impl ReferenceDb {
         }
         for (index, contig) in self.contigs().enumerate() {
             let (name, length) = contig?;
-            if length.is_some() && seen[index / 64] & (1 << (index % 64)) == 0 {
+            if length.is_some() && seen.get(index / 64) & (1 << (index % 64)) == 0 {
                 return Err(invalid(format!("KREF sequence manifest is missing {name}")));
             }
         }
@@ -719,6 +738,31 @@ mod verification_tests {
         let db = open();
         assert_eq!(db.sequence_identities().unwrap().count(), 1);
         assert!(db.checked_sequence_identities().is_err());
+    }
+
+    #[test]
+    fn semantic_coverage_spills_and_provenance_stays_borrowed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("many");
+        let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+        for n in 0..130 {
+            b.add_fasta(format!(">c{n}\nAC\n").as_bytes()).unwrap();
+        }
+        b.finish(&path).unwrap();
+        let db = ReferenceDb::open(path).unwrap();
+        let manifest = db.manifest_view().unwrap();
+        assert!(!manifest.fields.contains_key("sources"));
+        assert_eq!(db.source_identities().unwrap().count(), 130);
+        assert!(
+            db.verify_with_budget(
+                VerificationLevel::Semantic,
+                0,
+                Some(&dir.path().join("missing"))
+            )
+            .is_err()
+        );
+        db.verify_with_budget(VerificationLevel::Semantic, 0, Some(dir.path()))
+            .unwrap();
     }
 
     #[test]

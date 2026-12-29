@@ -189,11 +189,12 @@ pub struct GeneticCodeResolver {
 impl GeneticCodeResolver {
     pub(crate) fn from_manifest(input: &str) -> Result<Self, Error> {
         #[derive(serde::Deserialize)]
-        struct Manifest {
+        struct Manifest<'a> {
             #[serde(default)]
             contig_genetic_codes: BTreeMap<String, u8>,
             #[serde(default)]
-            sources: Vec<Source>,
+            #[serde(borrow)]
+            sources: Option<&'a serde_json::value::RawValue>,
             #[serde(default)]
             gene_pred_stop_policy: GenePredStopPolicy,
             annotation_rows: Option<Vec<crate::annotation::AnnotationRows>>,
@@ -211,15 +212,22 @@ impl GeneticCodeResolver {
             .into_iter()
             .map(|(contig, id)| Ok((contig, GeneticCode::try_from(id)?)))
             .collect::<Result<_, Error>>()?;
-        let mut formats = manifest
-            .sources
-            .iter()
-            .filter_map(|source| (source.format != "Fasta").then_some(source.format.as_str()));
-        let stop_convention = match formats.next() {
-            Some("Gff3") if formats.all(|format| format == "Gff3") => StopConvention::Included,
-            Some("Gtf") if formats.all(|format| format == "Gtf") => StopConvention::Separate,
-            _ => StopConvention::Unknown,
-        };
+        let mut legacy = None;
+        if let Some(sources) = manifest.sources {
+            for source in crate::identity::identity_rows::<Source>(sources)? {
+                let next = match source?.format.as_str() {
+                    "Fasta" => continue,
+                    "Gff3" => StopConvention::Included,
+                    "Gtf" => StopConvention::Separate,
+                    _ => StopConvention::Unknown,
+                };
+                legacy = Some(match legacy {
+                    Some(previous) if previous != next => StopConvention::Unknown,
+                    _ => next,
+                });
+            }
+        }
+        let stop_convention = legacy.unwrap_or_default();
         if let Some(rows) = &manifest.annotation_rows
             && (rows.iter().any(|source| source.start >= source.end)
                 || rows.windows(2).any(|pair| pair[0].end > pair[1].start))
