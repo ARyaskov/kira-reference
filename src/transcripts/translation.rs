@@ -43,7 +43,13 @@ impl CodingSequence {
             } else {
                 five
             },
-            if self.completeness.three_prime_partial {
+            if self.completeness.three_prime_partial
+                || self
+                    .bases
+                    .len()
+                    .checked_sub(usize::from(self.phase))
+                    .is_some_and(|length| !length.is_multiple_of(3))
+            {
                 Incomplete
             } else {
                 three
@@ -55,15 +61,7 @@ impl CodingSequence {
     pub fn cds_end_evidence(&self) -> [CdsEndEvidence; 2] {
         use CdsEndEvidenceSource::{AnnotatedPhase, GenePredExt, PartialAnnotation, Unavailable};
         use CdsEndStatus::{Incomplete, Unknown};
-        let mut effective_statuses = self.end_statuses();
-        if self
-            .bases
-            .len()
-            .checked_sub(usize::from(self.phase))
-            .is_some_and(|length| !length.is_multiple_of(3))
-        {
-            effective_statuses[1] = Incomplete;
-        }
+        let effective_statuses = self.end_statuses();
         let partial = [
             self.boundary_annotation.five_prime_partial,
             self.boundary_annotation.three_prime_partial,
