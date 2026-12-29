@@ -495,7 +495,7 @@ impl ReferenceDb {
     ) -> Result<(), Error> {
         use crate::identity::SequenceDigest;
 
-        let mut names = BTreeSet::new();
+        let mut seen = vec![0u64; (self.header.contig_count as usize).div_ceil(64)];
         let mut expected_offset = 0u64;
         let mut scan = match &self.bytes {
             Bytes::Buffered { file, .. } => Some(SequenceScan::new(self, file)),
@@ -505,12 +505,17 @@ impl ReferenceDb {
         for row in manifest.rows()? {
             let row = row?;
             let name = row.name.as_ref();
-            let (offset, length) = self.sequence_contig(name)?;
-            if !names.insert(name.to_owned()) || offset != expected_offset {
+            let (index, offset, length) = self.indexed_contig(name)?;
+            let length = length
+                .filter(|_| self.header.has_sequence)
+                .ok_or_else(|| invalid(format!("no sequence for contig {name}")))?;
+            let bit = 1u64 << (index % 64);
+            if seen[index / 64] & bit != 0 || offset != expected_offset {
                 return Err(invalid(format!(
                     "KREF sequence range disagrees with manifest order at {name}"
                 )));
             }
+            seen[index / 64] |= bit;
             expected_offset = offset + length;
             if row.length != length {
                 return Err(invalid(format!("KREF sequence length disagrees at {name}")));
@@ -540,9 +545,9 @@ impl ReferenceDb {
         if let Some(scan) = scan {
             scan.finish()?;
         }
-        for contig in self.contigs() {
+        for (index, contig) in self.contigs().enumerate() {
             let (name, length) = contig?;
-            if length.is_some() && !names.contains(name) {
+            if length.is_some() && seen[index / 64] & (1 << (index % 64)) == 0 {
                 return Err(invalid(format!("KREF sequence manifest is missing {name}")));
             }
         }

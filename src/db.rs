@@ -1075,6 +1075,11 @@ impl ReferenceDb {
     }
 
     fn contig_entry(&self, contig: &str) -> Result<(u64, Option<u64>), Error> {
+        let (_, offset, length) = self.indexed_contig(contig)?;
+        Ok((offset, length))
+    }
+
+    fn indexed_contig(&self, contig: &str) -> Result<(usize, u64, Option<u64>), Error> {
         let count = self.header.contig_count as usize;
         let index = partition(0, count, |index| Ok(self.contig(index)?.0 < contig))?;
         if index >= count {
@@ -1084,7 +1089,7 @@ impl ReferenceDb {
         if name != contig {
             return Err(invalid(format!("unknown contig {contig}")));
         }
-        Ok((offset, length))
+        Ok((index, offset, length))
     }
 
     fn sequence_contig(&self, contig: &str) -> Result<(u64, u64), Error> {

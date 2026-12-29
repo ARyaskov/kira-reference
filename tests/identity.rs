@@ -207,3 +207,33 @@ fn spooled_catalog_preserves_v1_bytes_and_escaped_names_across_sources() {
     };
     assert_eq!(build(256 * 1024), build(16 * 1024 * 1024));
 }
+
+#[test]
+fn ordered_identity_streams_preserve_escaped_names_and_source_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("test.kref");
+    let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    b.add_fasta(b">z\"q\nAcGt\n".as_slice()).unwrap();
+    b.add_fasta(b">a\nC\n".as_slice()).unwrap();
+    b.finish(&path).unwrap();
+    let db = ReferenceDb::open_subset(path, 0, kira_reference::ReferenceScope::Identity).unwrap();
+    let value = db.identity().unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(db.identity_json().unwrap()).unwrap(),
+        value
+    );
+    let sequences = db
+        .sequence_identities()
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(sequences[0].name, "z\"q");
+    assert_eq!(serde_json::to_value(sequences).unwrap(), value["sequences"]);
+    let sources = db
+        .source_identities()
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(sources.len(), 2);
+    assert_eq!(serde_json::to_value(sources).unwrap(), value["sources"]);
+}

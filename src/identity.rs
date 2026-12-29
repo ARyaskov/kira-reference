@@ -36,14 +36,14 @@ pub(crate) struct SequenceDigest {
 // Keep the canonical JSON field order used by the v1 identity manifest.
 #[derive(serde::Serialize, serde::Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct SequenceIdentity<'a> {
+pub struct SequenceIdentity<'a> {
     #[serde(rename = "M5")]
-    pub(crate) m5: String,
-    pub(crate) length: u64,
+    pub m5: String,
+    pub length: u64,
     #[serde(borrow)]
-    pub(crate) name: std::borrow::Cow<'a, str>,
-    sha256: String,
-    sha512t24u: String,
+    pub name: std::borrow::Cow<'a, str>,
+    pub sha256: String,
+    pub sha512t24u: String,
 }
 
 impl SequenceDigest {
@@ -84,28 +84,76 @@ impl<'a> ManifestView<'a> {
     pub(crate) fn rows(
         &self,
     ) -> Result<impl Iterator<Item = Result<SequenceIdentity<'a>, Error>> + use<'a>, Error> {
-        let mut rest = self
-            .sequences
-            .get()
-            .strip_prefix('[')
-            .and_then(|s| s.strip_suffix(']'))
-            .ok_or_else(|| invalid("missing sequence identities"))?
-            .trim_start();
-        Ok(std::iter::from_fn(move || {
-            let mut stream =
-                serde_json::Deserializer::from_str(rest).into_iter::<SequenceIdentity<'a>>();
-            let row = stream.next()?;
-            rest = rest[stream.byte_offset()..].trim_start();
-            rest = rest.strip_prefix(',').unwrap_or(rest).trim_start();
-            if row.is_err() {
-                rest = "";
-            }
-            Some(row.map_err(|_| invalid("invalid KREF sequence identity")))
-        }))
+        identity_rows(self.sequences)
     }
 }
 
+/// Source digests cover decompressed input in original build order.
+#[derive(serde::Deserialize, serde::Serialize)]
+pub struct SourceIdentity<'a> {
+    #[serde(borrow)]
+    pub format: std::borrow::Cow<'a, str>,
+    #[serde(borrow)]
+    pub sha256: std::borrow::Cow<'a, str>,
+}
+
+#[derive(serde::Deserialize)]
+struct IdentityArrays<'a> {
+    #[serde(borrow)]
+    sequences: &'a serde_json::value::RawValue,
+    #[serde(borrow)]
+    sources: &'a serde_json::value::RawValue,
+}
+
+fn identity_rows<'a, T: serde::Deserialize<'a>>(
+    array: &'a serde_json::value::RawValue,
+) -> Result<impl Iterator<Item = Result<T, Error>> + use<'a, T>, Error> {
+    let mut rest = array
+        .get()
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .ok_or_else(|| invalid("missing identity array"))?
+        .trim_start();
+    Ok(std::iter::from_fn(move || {
+        let mut stream = serde_json::Deserializer::from_str(rest).into_iter::<T>();
+        let row = stream.next()?;
+        rest = rest[stream.byte_offset()..].trim_start();
+        rest = rest.strip_prefix(',').unwrap_or(rest).trim_start();
+        if row.is_err() {
+            rest = "";
+        }
+        Some(row.map_err(|_| invalid("invalid KREF identity row")))
+    }))
+}
+
 impl ReferenceDb {
+    fn identity_arrays(&self) -> Result<IdentityArrays<'_>, Error> {
+        serde_json::from_str(self.identity_text()?)
+            .map_err(|_| invalid("invalid reference manifest"))
+    }
+
+    /// Read one identity at a time in FASTA order. This checks syntax, not the stored bases.
+    pub fn sequence_identities(
+        &self,
+    ) -> Result<impl Iterator<Item = Result<SequenceIdentity<'_>, Error>>, Error> {
+        identity_rows(self.identity_arrays()?.sequences)
+    }
+
+    /// Stream provenance without materializing sequence or source arrays.
+    pub fn source_identities(
+        &self,
+    ) -> Result<impl Iterator<Item = Result<SourceIdentity<'_>, Error>>, Error> {
+        identity_rows(self.identity_arrays()?.sources)
+    }
+
+    /// Return the original manifest after checking JSON syntax.
+    pub fn identity_json(&self) -> Result<&str, Error> {
+        let text = self.identity_text()?;
+        serde_json::from_str::<&serde_json::value::RawValue>(text)
+            .map_err(|_| invalid("invalid reference manifest"))?;
+        Ok(text)
+    }
+
     pub(crate) fn manifest_view(&self) -> Result<ManifestView<'_>, Error> {
         serde_json::from_str(self.identity_text()?)
             .map_err(|_| invalid("invalid reference manifest"))
@@ -119,7 +167,7 @@ impl ReferenceDb {
 
     /// Require all contig names and case-sensitive sequences in input order.
     pub fn verify_fasta(&self, input: impl BufRead) -> Result<(), Error> {
-        let mut expected = self.manifest_view()?.rows()?.peekable();
+        let mut expected = self.sequence_identities()?.peekable();
         if expected.peek().is_none() {
             return Err(invalid("reference has no sequences"));
         }
@@ -185,11 +233,11 @@ impl ReferenceDb {
                 "sequence verification requires at least one contig",
             ));
         }
-        let manifest = self.manifest_view()?;
+
         let mut seen = BTreeSet::new();
         let mut cursor = crate::db::SequenceCursor::default();
         let mut sink = DigestSink::default();
-        for identity in manifest.rows()? {
+        for identity in self.sequence_identities()? {
             let identity = identity?;
             let name = identity.name.as_ref();
             if !requested.contains(name) {

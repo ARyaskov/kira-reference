@@ -180,6 +180,7 @@ pub mod validation;
 pub use model::{CLASSIFICATION_VERSION, FeatureClass, GeneMap, classify, is_gene, is_transcript};
 
 mod identity;
+pub use identity::{SequenceIdentity, SourceIdentity};
 mod interval_index;
 pub use db::{DistancePolicy, TraversalDirection, VerificationLevel};
 mod planner;

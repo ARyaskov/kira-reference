@@ -345,7 +345,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         Command::Identity(database) => writeln!(
             output,
             "{}",
-            open_subset(&database, ReferenceScope::Identity)?.identity()?
+            open_subset(&database, ReferenceScope::Identity)?.identity_json()?
         )?,
         Command::Inspect(database) => {
             let header = ReferenceDb::inspect(database.path())?;
