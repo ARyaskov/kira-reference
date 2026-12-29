@@ -228,3 +228,40 @@ fn stop_codons_roundtrip_across_exons_and_on_both_strands() {
         );
     }
 }
+
+#[test]
+fn normalization_keeps_gff_directives_and_group_boundaries_in_order() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let input = concat!(
+        "##gff-version 3\n#!genome-build GRCh38\n##species https://example.org/9606\n",
+        "##feature-ontology example.obo\n##sequence-region c 1 8\n",
+        "c\ts\tgene\t1\t4\t.\t+\t.\tID=g\n###\n##custom example\n",
+        "c\ts\tgene\t5\t8\t.\t+\t.\tID=h\n"
+    );
+    fs::write(path.join("source.gff3"), input).unwrap();
+    assert_eq!(stdout(path, &["normalize", "source.gff3"]), input);
+}
+
+#[test]
+fn bed3_rejects_decoded_gff_separators_before_output() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    for (i, sep) in ["%09", "%0A", "%0D"].iter().enumerate() {
+        fs::write(
+            path.join("bad.gff3"),
+            format!("##gff-version 3\nc{sep}d\ts\tgene\t1\t4\t.\t+\t.\tID=g\n"),
+        )
+        .unwrap();
+        let db = format!("{i}.kref");
+        stdout(path, &["create", "bad.gff3", "--out", &db]);
+        let result = run(path, &["features", &db, "--format", "bed"]);
+        assert!(!result.status.success());
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("whitespace"),
+            "{:?}",
+            result.stderr
+        );
+        assert!(result.stdout.is_empty());
+    }
+}

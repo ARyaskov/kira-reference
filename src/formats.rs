@@ -42,6 +42,18 @@ fn numbers(value: &str) -> Result<Vec<u64>, Error> {
         .collect()
 }
 
+/// Write one checked, zero-based BED3 interval.
+pub fn write_bed3(contig: &str, interval: Interval, mut output: impl Write) -> Result<(), Error> {
+    writeln!(
+        output,
+        "{}\t{}\t{}",
+        token(contig)?,
+        interval.start(),
+        interval.end()
+    )?;
+    Ok(())
+}
+
 fn token(value: &str) -> Result<&str, Error> {
     if value.is_empty()
         || value

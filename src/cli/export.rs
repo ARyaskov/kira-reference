@@ -44,13 +44,7 @@ fn write_feature<'a>(
         OutputFormat::Gff3 => annotation_export.write_gff3(feature, output)?,
         OutputFormat::Bed12 => formats::write_bed12(&feature.to_owned()?, output)?,
         OutputFormat::Gtf => unreachable!("GTF export is handled with the full parent graph"),
-        OutputFormat::Bed => writeln!(
-            output,
-            "{}\t{}\t{}",
-            feature.contig,
-            interval.start(),
-            interval.end()
-        )?,
+        OutputFormat::Bed => formats::write_bed3(feature.contig, interval, output)?,
         OutputFormat::Tsv => write_tsv(output, feature, None)?,
         OutputFormat::Jsonl => {
             // Keep the original JSON key order while avoiding an intermediate Value tree.
@@ -128,6 +122,15 @@ pub(super) fn normalize(
                 return Err(error(
                     "normalize supports annotation-only input. Use build for embedded FASTA.",
                 ));
+            }
+            Entry::Directive(directive)
+                if format == Format::Gff3
+                    && directive.split_ascii_whitespace().next() != Some("##gff-version") =>
+            {
+                writeln!(output, "{directive}")?;
+            }
+            Entry::Comment(directive) if format == Format::Gff3 && directive.starts_with("#!") => {
+                writeln!(output, "{directive}")?;
             }
             Entry::Directive(directive) if directive.starts_with("##sequence-region ") => {
                 writeln!(output, "{directive}")?;
