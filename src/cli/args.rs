@@ -363,6 +363,9 @@ impl Database {
 
 #[derive(Args)]
 pub(super) struct View {
+    /// Reject unresolved stop boundaries during graph-aware GTF or GFF3 conversion.
+    #[arg(long)]
+    pub(super) require_resolved_stop_conversion: bool,
     #[command(flatten)]
     pub(super) database: Database,
     #[arg(long = "type")]

@@ -216,7 +216,17 @@ fn emit(
     view: &View,
     matches: impl Fn(&FeatureRef<'_>) -> bool,
 ) -> Result<(), Error> {
+    if view.require_resolved_stop_conversion
+        && !matches!(view.format, OutputFormat::Gff3 | OutputFormat::Gtf)
+    {
+        return Err(error(
+            "--require-resolved-stop-conversion requires GTF or GFF3 output",
+        ));
+    }
     let mut rows = ExportRows::new(output, db, view.format, view.with_parents)?;
+    if view.require_resolved_stop_conversion {
+        rows.annotation_export.require_resolved_stop_conversion();
+    }
     for id in ids {
         let feature = db.feature(id?)?;
         if matches(&feature) {

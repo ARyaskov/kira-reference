@@ -604,6 +604,11 @@ impl<'db> AnnotationExport<'db> {
         }
     }
 
+    /// Reject a change in stop convention when the coding boundary is unresolved.
+    pub fn require_resolved_stop_conversion(&mut self) {
+        self.conversions.require_resolved = true;
+    }
+
     /// Write one physical row as GFF3 using the database's reference policy.
     pub fn write_gff3(
         &mut self,
@@ -1258,7 +1263,7 @@ pub fn read_assembly_report(input: impl BufRead) -> Result<AssemblyReport, Error
 /// Validate only fields that affect interpretation. Unknown user attributes
 /// remain opaque so future extensions can still pass through a v1 reader.
 pub(crate) fn validate_internal(feature: &Feature) -> Result<(), Error> {
-    use crate::cds_interchange::{CODON_MODEL, UNKNOWN_STOP};
+    use crate::cds_interchange::{CODON_MODEL, RETAINED_INCLUDED_STOP, UNKNOWN_STOP};
     let single = |key| -> Result<Option<&str>, Error> {
         let mut values = feature.values(key);
         let first = values.next();
@@ -1315,7 +1320,12 @@ pub(crate) fn validate_internal(feature: &Feature) -> Result<(), Error> {
         }
     }
     let kind = crate::classify(&feature.kind);
-    if single(UNKNOWN_STOP)?.is_some_and(|v| v != "true" || kind != crate::FeatureClass::Cds)
+    let unknown = single(UNKNOWN_STOP)?;
+    let retained = single(RETAINED_INCLUDED_STOP)?;
+    if (unknown.is_some() && retained.is_some())
+        || unknown
+            .or(retained)
+            .is_some_and(|v| v != "true" || kind != crate::FeatureClass::Cds)
         || (single(CDS_MODEL_ATTRIBUTE)?.is_some() && kind != crate::FeatureClass::Cds)
         || (single(CODON_MODEL)?.is_some()
             && !matches!(

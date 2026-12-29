@@ -1002,6 +1002,7 @@ impl CodingModel<'_> {
         if conventions.any(|other| other != convention) {
             return Ok(StopConvention::Mixed);
         }
+        let mut retained = 0;
         for row in &self.segments {
             if row
                 .values(crate::cds_interchange::UNKNOWN_STOP)
@@ -1011,6 +1012,21 @@ impl CodingModel<'_> {
             {
                 return Ok(StopConvention::Unknown);
             }
+            if row
+                .values(crate::cds_interchange::RETAINED_INCLUDED_STOP)
+                .next()
+                .transpose()?
+                .is_some()
+            {
+                retained += 1;
+            }
+        }
+        if retained != 0 && convention != StopConvention::Included {
+            return Ok(if retained == self.segments.len() {
+                StopConvention::Included
+            } else {
+                StopConvention::Mixed
+            });
         }
         Ok(convention)
     }
@@ -1657,7 +1673,7 @@ impl CodingSequence {
         }
         if self.requires_terminal_stop() && remainder.is_empty() && protein.last() != Some(&b'*') {
             return Err(crate::BiologicalError::MissingTerminalStop
-                .error("complete GFF3 CDS lacks an included terminal stop codon"));
+                .error("complete CDS lacks an included terminal stop codon"));
         }
         Ok(TranslationReport {
             protein,

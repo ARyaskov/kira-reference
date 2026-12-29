@@ -13,6 +13,7 @@ use crate::{
 
 use std::collections::{BTreeMap, VecDeque};
 
+pub(crate) const RETAINED_INCLUDED_STOP: &str = "kref_cds_stop_included";
 pub(crate) const UNKNOWN_STOP: &str = "kref_cds_stop_unknown";
 pub(crate) const CODON_MODEL: &str = "kref_codon_cds_id";
 
@@ -27,6 +28,7 @@ struct ConversionPlan<'db> {
 enum ModelEdit {
     MixedConvention,
     UnknownStop,
+    RetainedIncludedStop,
     Include {
         new_id: Box<str>,
         last: FeatureId,
@@ -73,8 +75,13 @@ impl ConversionPlan<'_> {
             return match edit {
                 ModelEdit::MixedConvention => Err(crate::BiologicalError::MixedCdsStopConvention
                     .error("CDS segments have conflicting source stop conventions")),
-                ModelEdit::UnknownStop => {
-                    feature.attributes.push(attribute(UNKNOWN_STOP, "true"));
+                ModelEdit::UnknownStop | ModelEdit::RetainedIncludedStop => {
+                    let key = match edit {
+                        ModelEdit::UnknownStop => UNKNOWN_STOP,
+                        _ => RETAINED_INCLUDED_STOP,
+                    };
+                    feature.attributes.retain(|attribute| attribute.key != key);
+                    feature.attributes.push(attribute(key, "true"));
                     Ok(vec![feature])
                 }
                 ModelEdit::Include {
@@ -117,15 +124,20 @@ impl ConversionPlan<'_> {
             } else {
                 Interval::new(row.interval.start(), edit.span.start())?
             };
+            cds.attributes
+                .retain(|attr| attr.key != RETAINED_INCLUDED_STOP);
             output.push(cds);
         }
         if !edit.annotated {
             feature.kind = "stop_codon".into();
             feature.interval = edit.span;
             feature.phase = Some(edit.phase);
-            feature
-                .attributes
-                .retain(|attr| !matches!(attr.key.as_str(), "ID" | "kref_cds_id" | "protein_id"));
+            feature.attributes.retain(|attr| {
+                !matches!(
+                    attr.key.as_str(),
+                    "ID" | "kref_cds_id" | "protein_id" | RETAINED_INCLUDED_STOP
+                )
+            });
             if let Some(id) = edit.model_id {
                 feature.attributes.push(attribute(CODON_MODEL, id));
             }
@@ -146,6 +158,7 @@ pub(crate) struct ConversionCache<'db> {
     plans: VecDeque<CachedPlan<'db>>,
     budget: usize,
     retained: usize,
+    pub(crate) require_resolved: bool,
     #[cfg(test)]
     built_plans: usize,
 }
@@ -157,6 +170,7 @@ impl<'db> ConversionCache<'db> {
             plans: VecDeque::new(),
             budget,
             retained: 0,
+            require_resolved: false,
             #[cfg(test)]
             built_plans: 0,
         }
@@ -173,14 +187,14 @@ impl<'db> ConversionCache<'db> {
             .genetic_code_resolver()?
             .may_convert_stop_conventions(target)
         {
-            return Ok(vec![row.to_owned()?]);
+            return self.check_stop_conversion(vec![row.to_owned()?], target);
         }
         let key = (owner_identity(owner)?, target);
         if let Some(index) = self.plans.iter().position(|entry| entry.key == key) {
             let cached = self.plans.remove(index).unwrap();
             let result = cached.plan.apply(row);
             self.plans.push_front(cached);
-            return result;
+            return self.check_stop_conversion(result?, target);
         }
         #[cfg(test)]
         {
@@ -197,7 +211,25 @@ impl<'db> ConversionCache<'db> {
             self.plans.push_front(CachedPlan { key, plan, bytes });
             self.retained += bytes;
         }
-        result
+        self.check_stop_conversion(result?, target)
+    }
+
+    fn check_stop_conversion(
+        &self,
+        features: Vec<Feature>,
+        target: StopConvention,
+    ) -> Result<Vec<Feature>, Error> {
+        if self.require_resolved
+            && features.iter().any(|feature| {
+                feature.values(UNKNOWN_STOP).next().is_some()
+                    || (target == StopConvention::Separate
+                        && feature.values(RETAINED_INCLUDED_STOP).next().is_some())
+            })
+        {
+            return Err(crate::BiologicalError::UnresolvedCdsStop
+                .error("CDS stop convention could not be converted to the requested format"));
+        }
+        Ok(features)
     }
 }
 
@@ -278,8 +310,13 @@ fn build_plan<'db>(
                 }
             }
         } else {
-            plan.tail
-                .extend(removed_stop(db, &model, coding, stops, phase)?);
+            let removed = removed_stop(db, &model, coding, stops, phase)?;
+            if removed.is_empty() {
+                plan.models
+                    .insert(coding.id, ModelEdit::RetainedIncludedStop);
+            } else {
+                plan.tail.extend(removed);
+            }
         }
     }
     Ok(plan)

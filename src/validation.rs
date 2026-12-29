@@ -1138,7 +1138,7 @@ fn validate_coding_bases(
         report.feature(
             db,
             "missing_terminal_stop",
-            "complete GFF3 CDS lacks an included terminal stop codon",
+            "complete CDS lacks an included terminal stop codon",
             id,
             true,
         );

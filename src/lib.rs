@@ -23,6 +23,7 @@ pub enum BiologicalError {
     UnsupportedStart,
     InternalStop,
     MissingTerminalStop,
+    UnresolvedCdsStop,
     MixedCdsStopConvention,
     UnprovenCdsPhase,
     UnspecifiedGeneticCode,

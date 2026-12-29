@@ -48,3 +48,9 @@ reference. The default cache retains an estimated 64 KiB of conversion plans.
 stores whole-model decisions and the small set of terminal segment edits.
 The budget applies to retained plans. The current model and its temporary
 conversion state also use memory while a plan is being built.
+
+When a complete GFF3 model cannot be converted to a separate stop, GTF
+output records `kref_cds_stop_included=true` on the CDS. Reimport preserves
+the included-stop requirement rather than treating the unresolved boundary as
+a GTF CDS ending before the stop. To reject unresolved stop conversions
+during graph-aware export, enable `AnnotationExport::require_resolved_stop_conversion`.

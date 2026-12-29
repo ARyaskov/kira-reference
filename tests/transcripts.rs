@@ -1678,3 +1678,102 @@ fn biological_checks_do_not_interpret_coding_bases_on_unknown_strands() {
         2
     );
 }
+
+#[test]
+fn unresolved_included_stop_still_requires_a_stop_after_gtf_round_trip() {
+    use kira_reference::{Lookup, ReferenceDb, formats::AnnotationExport};
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let mut gff3 = "##gff-version 3\n".to_owned();
+    let mut fasta = String::new();
+    for (id, strand, dna) in [
+        ("missing_f", "+", "ATGAAA"),
+        ("missing_r", "-", "TTTCAT"),
+        ("confirmed", "+", "ATGAAATAA"),
+    ] {
+        fasta.push_str(&format!(">{id}\n{dna}\n"));
+        let end = dna.len();
+        for (kind, phase, attrs) in [
+            ("gene", ".", format!("ID=g_{id}")),
+            ("mRNA", ".", format!("ID={id};Parent=g_{id}")),
+            ("exon", ".", format!("Parent={id}")),
+            ("CDS", "0", format!("Parent={id}")),
+        ] {
+            gff3.push_str(&format!(
+                "{id}\ts\t{kind}\t1\t{end}\t.\t{strand}\t{phase}\t{attrs}\n"
+            ));
+        }
+    }
+    fs::write(path.join("source.gff3"), gff3).unwrap();
+    fs::write(path.join("ref.fa"), fasta).unwrap();
+    let build = |annotation, output| {
+        stdout(
+            path,
+            &[
+                "build",
+                "--annotation",
+                annotation,
+                "--out",
+                output,
+                "--fasta",
+                "ref.fa",
+            ],
+        )
+    };
+    build("source.gff3", "source.kref");
+    assert!(
+        !run(
+            path,
+            &[
+                "features",
+                "source.kref",
+                "--format",
+                "gtf",
+                "--require-resolved-stop-conversion"
+            ]
+        )
+        .status
+        .success()
+    );
+    let converted = stdout(path, &["features", "source.kref", "--format", "gtf"]);
+    assert_eq!(
+        converted.matches("kref_cds_stop_included \"true\"").count(),
+        2,
+        "{converted}"
+    );
+    fs::write(path.join("converted.gtf"), converted).unwrap();
+    build("converted.gtf", "converted.kref");
+    for db in ["source.kref", "converted.kref"] {
+        for id in ["missing_f", "missing_r"] {
+            let result = run(path, &["translate", db, "--id", id, "--json"]);
+            assert!(!result.status.success());
+            let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+            assert_eq!(report["error"], "missing_terminal_stop", "{report}");
+        }
+    }
+    assert_eq!(
+        stdout(path, &["translate", "converted.kref", "--id", "confirmed"]),
+        ">confirmed\nMK\n"
+    );
+    let db = ReferenceDb::open(path.join("source.kref")).unwrap();
+    let mut strict = AnnotationExport::new(&db);
+    strict.require_resolved_stop_conversion();
+    for id in db.lookup(Lookup::Type("CDS")).unwrap() {
+        let row = db.feature(id.unwrap()).unwrap();
+        let mut buffer = Vec::new();
+        let result = strict.write_gtf(row, &mut buffer);
+        if row.contig == "confirmed" {
+            assert!(result.is_ok());
+            assert!(!buffer.is_empty());
+        } else {
+            assert!(matches!(
+                result,
+                Err(kira_reference::Error::Biological {
+                    code: kira_reference::BiologicalError::UnresolvedCdsStop,
+                    ..
+                })
+            ));
+            assert!(buffer.is_empty());
+        }
+    }
+}
