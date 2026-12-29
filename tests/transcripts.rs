@@ -1947,3 +1947,94 @@ fn included_stop_export_reuses_fragmented_stop_annotations_with_or_without_fasta
         }
     }
 }
+
+#[test]
+fn basic_imports_keep_boundary_assumptions_separate_from_annotated_status() {
+    use kira_reference::{
+        BiologicalError, Error, Lookup, ReferenceDb, transcripts::coding_sequence,
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(path.join("ref.fa"), ">c\nATGAAATAA\n>partial\nATGAAAC\n").unwrap();
+    fs::write(
+        path.join("basic.genePred"),
+        "basic\tc\t+\t0\t9\t0\t9\t1\t0,\t9,\n",
+    )
+    .unwrap();
+    fs::write(
+        path.join("partial.refFlat"),
+        "gene\trefFlat\tpartial\t+\t0\t7\t0\t7\t1\t0,\t7,\n",
+    )
+    .unwrap();
+    fs::write(
+        path.join("extended.genePredExt"),
+        "extended\tc\t+\t0\t9\t0\t9\t1\t0,\t9,\t0\tgene\tcmpl\tcmpl\t0,\n",
+    )
+    .unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "basic.genePred",
+            "--annotation",
+            "partial.refFlat",
+            "--annotation",
+            "extended.genePredExt",
+            "--fasta",
+            "ref.fa",
+            "--out",
+            "ref.kref",
+        ],
+    );
+    let db = ReferenceDb::open(path.join("ref.kref")).unwrap();
+    for (id, expected, effective_end) in [
+        ("basic", "MK*", "complete"),
+        ("refFlat", "MK", "incomplete"),
+        ("extended", "MK*", "complete"),
+    ] {
+        let report: serde_json::Value = serde_json::from_str(&stdout(
+            path,
+            &[
+                "translate",
+                "ref.kref",
+                "--id",
+                id,
+                "--allow-partial",
+                "--json",
+            ],
+        ))
+        .unwrap();
+        assert_eq!(report["protein"], expected, "{report}");
+        let source = if id == "extended" {
+            "complete"
+        } else {
+            "unknown"
+        };
+        assert_eq!(
+            report["cds_ends"],
+            serde_json::json!([source, source]),
+            "{report}"
+        );
+        let feature = db.lookup(Lookup::Id(id)).unwrap().next().unwrap().unwrap();
+        let sequence = coding_sequence(&db, feature).unwrap();
+        let ends = serde_json::to_value(sequence.cds_end_evidence()).unwrap();
+        assert_eq!(ends[1]["effective_status"], effective_end);
+        assert_eq!(
+            ends[1]["source"],
+            if id == "extended" {
+                "gene_pred_ext"
+            } else {
+                "unavailable"
+            }
+        );
+        match sequence.require_annotated_completeness() {
+            Ok(()) if id == "extended" => {}
+            Err(Error::Biological {
+                code: BiologicalError::UnprovenCdsCompleteness,
+                ..
+            }) if id != "extended" => {}
+            result => panic!("unexpected completeness check for {id}: {result:?}"),
+        }
+    }
+}

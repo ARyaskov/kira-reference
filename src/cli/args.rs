@@ -451,6 +451,9 @@ pub(super) struct Translate {
     /// Select NCBI code 1, 2, 4 or 11, consistent with any annotation or stored contig policy.
     #[arg(long)]
     pub(super) genetic_code: Option<u8>,
+    /// Require known, annotated statuses at both coding ends.
+    #[arg(long)]
+    pub(super) require_annotated_completeness: bool,
     /// Translate complete codons in a partial CDS.
     #[arg(long)]
     pub(super) allow_partial: bool,

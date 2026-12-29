@@ -821,6 +821,9 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             let id = single_transcript_id(&db, &command.coding.transcript.id)?;
             let coding =
                 transcripts::coding_sequence_for(&db, id, command.coding.cds_id.as_deref())?;
+            if command.require_annotated_completeness {
+                coding.require_annotated_completeness()?;
+            }
             let options = TranslationOptions {
                 code: command
                     .genetic_code
@@ -881,6 +884,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                             "genetic_code_source": report.genetic_code_source,
                             "genetic_code_evidence": report.genetic_code_evidence,
                             "cds_ends": report.cds_ends,
+                            "cds_end_evidence": report.cds_end_evidence,
                             "partial": report.partial,
                             "possible_internal_stops": report.possible_internal_stops,
                             "unresolved_codons": report.unresolved_codons,

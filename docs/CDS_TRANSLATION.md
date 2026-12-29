@@ -133,3 +133,10 @@ permits that geometry and checks each CDS triplet as internal. It does not
 infer a stop outside the declared coding interval. The alternate policy is
 stored in the v1 manifest and can be set with
 `ReferenceBuilder::set_gene_pred_stop_policy`.
+
+Reports distinguish boundary evidence from the policy used to interpret the
+codons. Basic genePred and refFlat normally report unknown observed statuses,
+while the effective five-prime status retains the historical start-codon
+check. For each end, `cds_end_evidence` identifies the source and the effective
+status. Requiring annotated completeness demands explicit known values at
+both ends. It is independent of the option to accept annotated partial CDS.
