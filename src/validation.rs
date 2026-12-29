@@ -761,8 +761,17 @@ fn validate_coding_model(
         skip_coding_bases(report, codons);
         return Ok(());
     }
-    let exceptions = model.exceptions_for(db, &coding)?;
     let geometry = model.geometry(&coding, projection);
+    if let Err(error) = geometry.check_strand() {
+        report.feature(db, "unknown_cds_strand", error.to_string(), id, false);
+        report.checked("coding_models_with_invalid_geometry");
+        skip_coding_bases(
+            report,
+            codons.filter(|rows| rows.iter().any(|r| !r.is_empty())),
+        );
+        return Ok(());
+    }
+    let exceptions = model.exceptions_for(db, &coding)?;
     report.checked("cds_phase");
     match &geometry.phase {
         Ok(Some(phase)) => {

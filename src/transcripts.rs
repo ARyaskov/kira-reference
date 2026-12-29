@@ -857,8 +857,17 @@ impl<'a> CodingContext<'a, '_> {
     }
 }
 
+fn require_coding_strand(strand: Strand) -> Result<(), Error> {
+    if matches!(strand, Strand::Forward | Strand::Reverse) {
+        Ok(())
+    } else {
+        Err(crate::BiologicalError::CdsGeometry.error("CDS interpretation requires a known strand"))
+    }
+}
+
 /// Geometry facts are shared by validation, reconstruction, and interchange.
 pub(crate) struct CodingGeometry {
+    strand: Strand,
     pub(crate) phase: Result<Option<u8>, Error>,
     pub(crate) within_locus: bool,
     pub(crate) within_exons: bool,
@@ -868,7 +877,12 @@ pub(crate) struct CodingGeometry {
 }
 
 impl CodingGeometry {
+    pub(crate) fn check_strand(&self) -> Result<(), Error> {
+        require_coding_strand(self.strand)
+    }
+
     pub(crate) fn require_phase(self) -> Result<u8, Error> {
+        self.check_strand()?;
         if self.internal_gap == Some(true) {
             return Err(crate::BiologicalError::CdsInternalGap
                 .error("CDS segments are discontinuous in transcript coordinates"));
@@ -912,6 +926,7 @@ impl CodingContext<'_, '_> {
             .filter(|_| within_locus && within_exons && !overlapping)
             .map(|projection| cds_has_internal_gap(projection, rows));
         CodingGeometry {
+            strand: self.anchor().strand,
             phase: cds_phase(rows),
             within_locus,
             within_exons,
@@ -1348,10 +1363,7 @@ pub fn coding_sequence_for(
 ) -> Result<CodingSequence, Error> {
     let model = TranscriptModel::load(db, id)?;
     let transcript = model.row;
-    if !matches!(transcript.strand, Strand::Forward | Strand::Reverse) {
-        return Err(crate::BiologicalError::CdsGeometry
-            .error("CDS extraction requires a transcript with a known strand"));
-    }
+    require_coding_strand(transcript.strand)?;
     let models = model.coding_models()?;
     if models.is_empty()
         && model_id.is_none()

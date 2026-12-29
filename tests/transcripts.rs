@@ -1628,3 +1628,53 @@ fn separate_stop_export_preserves_adjacent_exon_boundaries_on_both_strands() {
         ],
     );
 }
+
+#[test]
+fn biological_checks_do_not_interpret_coding_bases_on_unknown_strands() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let mut gff3 = "##gff-version 3\n".to_owned();
+    for (id, strand) in [("unknown", "?"), ("unstranded", "."), ("forward", "+")] {
+        gff3.push_str(&format!(
+            "c\ts\tmRNA\t1\t9\t.\t{strand}\t.\tID={id}\n\
+             c\ts\tCDS\t1\t9\t.\t{strand}\t0\tParent={id}\n"
+        ));
+    }
+    gff3.push_str("##FASTA\n>c\nATGAAATAA\n");
+    fs::write(path.join("models.gff3"), gff3).unwrap();
+    stdout(path, &["create", "models.gff3", "--out", "ref.kref"]);
+    for id in ["unknown", "unstranded"] {
+        let translated = run(path, &["translate", "ref.kref", "--id", id]);
+        assert!(!translated.status.success());
+        assert!(String::from_utf8_lossy(&translated.stderr).contains("requires a known strand"));
+    }
+    assert_eq!(
+        stdout(path, &["translate", "ref.kref", "--id", "forward"]),
+        ">forward\nMK*\n"
+    );
+    let validation = run(
+        path,
+        &[
+            "validate",
+            "models.gff3",
+            "--profile",
+            "biological",
+            "--report",
+            "-",
+        ],
+    );
+    assert!(!validation.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&validation.stdout).unwrap();
+    assert_eq!(
+        report["diagnostic_counts"]["unknown_cds_strand"]["errors"],
+        2
+    );
+    assert_eq!(
+        report["rule_coverage"]["coding_models_with_sequence"]["checked"],
+        1
+    );
+    assert_eq!(
+        report["rule_coverage"]["coding_models_with_sequence"]["skipped"],
+        2
+    );
+}
