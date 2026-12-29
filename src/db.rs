@@ -272,14 +272,16 @@ impl ReferenceDb {
         };
         Ok(FeatureRef {
             db: self,
-            id,
-            contig: self.metadata_string(contig, contig_len)?,
-            source: self.text(source, source_len)?,
-            kind: self.text(kind, kind_len)?,
-            interval: Interval::new(start, end)?,
-            strand,
-            phase,
-            score,
+            fields: FeatureFields {
+                id,
+                contig: self.metadata_string(contig, contig_len)?,
+                source: self.text(source, source_len)?,
+                kind: self.text(kind, kind_len)?,
+                interval: Interval::new(start, end)?,
+                strand,
+                phase,
+                score,
+            },
             attributes,
         })
     }
@@ -597,9 +599,23 @@ fn partition(
 }
 
 /// Read-only record view with strings borrowed from the database.
+///
+/// ```compile_fail
+/// fn replace_id(mut row: kira_reference::FeatureRef<'_>) {
+///     row.id = kira_reference::FeatureId(42);
+/// }
+/// ```
 #[derive(Clone, Copy)]
 pub struct FeatureRef<'a> {
     db: &'a ReferenceDb,
+    fields: FeatureFields<'a>,
+    attributes: &'a [u8],
+}
+
+/// A detached copy of these fields cannot modify the physical row.
+/// Use [FeatureRef::to_owned] for an editable annotation.
+#[derive(Clone, Copy)]
+pub struct FeatureFields<'a> {
     pub id: FeatureId,
     pub contig: &'a str,
     pub source: &'a str,
@@ -608,7 +624,14 @@ pub struct FeatureRef<'a> {
     pub strand: Strand,
     pub phase: Option<u8>,
     pub score: Option<f64>,
-    attributes: &'a [u8],
+}
+
+// Preserve field reads without permitting mutation of a borrowed row.
+impl<'a> std::ops::Deref for FeatureRef<'a> {
+    type Target = FeatureFields<'a>;
+    fn deref(&self) -> &Self::Target {
+        &self.fields
+    }
 }
 
 impl<'a> FeatureRef<'a> {
