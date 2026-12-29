@@ -854,87 +854,92 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             write_transcript_fasta(output, label, &coding.bases)?;
         }
         Command::Translate(command) => {
-            let db = open_subset(
-                &command.coding.transcript.database,
-                ReferenceScope::Translation,
-            )?;
-            let id = single_transcript_id(&db, &command.coding.transcript.id)?;
-            let coding =
-                transcripts::coding_sequence_for(&db, id, command.coding.cds_id.as_deref())?;
-            if command.require_annotated_completeness {
-                coding.require_annotated_completeness()?;
-            }
-            let options = TranslationOptions {
-                code: command
-                    .genetic_code
-                    .map(GeneticCode::try_from)
-                    .transpose()?,
-                allow_partial: command.allow_partial,
-            };
             let label = command
                 .coding
                 .cds_id
                 .as_deref()
                 .unwrap_or(&command.coding.transcript.id);
-            if command.json
-                || command.require_annotated_phase
-                || command.require_explicit_code
-                || command.reject_possible_internal_stop
-            {
-                let report = match coding.translation_report(
+            let mut evidence = serde_json::json!([]);
+            let mut stage = "open";
+            let result = (|| -> Result<_, Error> {
+                let db = open_subset(
+                    &command.coding.transcript.database,
+                    ReferenceScope::Translation,
+                )?;
+                stage = "lookup";
+                let id = single_transcript_id(&db, &command.coding.transcript.id)?;
+                stage = "coding_sequence";
+                let coding =
+                    transcripts::coding_sequence_for(&db, id, command.coding.cds_id.as_deref())?;
+                if command.json {
+                    evidence = serde_json::json!(coding.exception_evidence());
+                }
+                stage = "policy";
+                if command.require_annotated_completeness {
+                    coding.require_annotated_completeness()?;
+                }
+                let options = TranslationOptions {
+                    code: command
+                        .genetic_code
+                        .map(GeneticCode::try_from)
+                        .transpose()?,
+                    allow_partial: command.allow_partial,
+                };
+                stage = "translation";
+                if !command.json
+                    && !command.require_annotated_phase
+                    && !command.require_explicit_code
+                    && !command.reject_possible_internal_stop
+                {
+                    return Ok((coding.translate(options)?, None));
+                }
+                let report = coding.translation_report(
                     options,
                     TranslationPolicy {
                         require_annotated_phase: command.require_annotated_phase,
                         require_explicit_code: command.require_explicit_code,
                         reject_possible_internal_stop: command.reject_possible_internal_stop,
                     },
-                ) {
-                    Ok(report) => report,
-                    Err(err) => {
-                        if command.json {
-                            let reason = match &err {
-                                Error::Biological { code, .. } => serde_json::json!(code),
-                                _ => serde_json::json!("invalid_input"),
-                            };
-                            writeln!(
-                                output,
-                                "{}",
-                                serde_json::json!({
-                                    "id": label,
-                                    "error": reason,
-                                    "message": err.to_string(),
-                                    "exception_evidence": coding.exception_evidence(),
-                                })
-                            )?;
-                            output.flush()?;
-                        }
-                        return Err(err);
+                )?;
+                let json=command.json.then(||serde_json::json!({
+                    "operation":"translate","status":"ok","id":label,
+                    "protein":String::from_utf8_lossy(&report.protein),
+                    "phase":report.phase,"phase_source":report.phase_source,
+                    "genetic_code":report.genetic_code.ncbi_id(),
+                    "genetic_code_source":report.genetic_code_source,
+                    "genetic_code_evidence":report.genetic_code_evidence,
+                    "cds_ends":report.cds_ends,"cds_end_evidence":report.cds_end_evidence,
+                    "partial":report.partial,"possible_internal_stops":report.possible_internal_stops,
+                    "unresolved_codons":report.unresolved_codons,
+                }));
+                Ok((report.protein, json))
+            })();
+            match result {
+                Ok((_, Some(json))) => writeln!(output, "{json}")?,
+                Ok((protein, None)) => write_transcript_fasta(output, label, &protein)?,
+                Err(err) => {
+                    if command.json {
+                        let code = match &err {
+                            Error::Biological { code, .. } => serde_json::json!(code),
+                            Error::Io(_) => serde_json::json!("io"),
+                            Error::AmbiguousIdentifier { .. } => {
+                                serde_json::json!("ambiguous_identifier")
+                            }
+                            _ => serde_json::json!("invalid_input"),
+                        };
+                        writeln!(
+                            output,
+                            "{}",
+                            serde_json::json!({
+                                "operation":"translate","status":"error","stage":stage,
+                                "id":label,"error":code,"code":code,
+                                "message":err.to_string(),"exception_evidence":evidence,
+                            })
+                        )?;
+                        output.flush()?;
                     }
-                };
-                if command.json {
-                    writeln!(
-                        output,
-                        "{}",
-                        serde_json::json!({
-                            "id": label,
-                            "protein": String::from_utf8_lossy(&report.protein),
-                            "phase": report.phase,
-                            "phase_source": report.phase_source,
-                            "genetic_code": report.genetic_code.ncbi_id(),
-                            "genetic_code_source": report.genetic_code_source,
-                            "genetic_code_evidence": report.genetic_code_evidence,
-                            "cds_ends": report.cds_ends,
-                            "cds_end_evidence": report.cds_end_evidence,
-                            "partial": report.partial,
-                            "possible_internal_stops": report.possible_internal_stops,
-                            "unresolved_codons": report.unresolved_codons,
-                        })
-                    )?;
-                } else {
-                    write_transcript_fasta(output, label, &report.protein)?;
+                    return Err(err);
                 }
-            } else {
-                write_transcript_fasta(output, label, &coding.translate(options)?)?;
             }
         }
         Command::Project(command) => {

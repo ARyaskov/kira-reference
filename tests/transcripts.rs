@@ -2129,3 +2129,58 @@ fn coding_rules_agree_for_partial_mitochondrial_cds_across_conversion() {
         assert_eq!(report["cds_ends"][0], "incomplete", "{report}");
     }
 }
+
+#[test]
+fn translation_json_covers_failures_before_the_first_codon() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    std::fs::write(path.join("ref.fa"), ">c\nATGAAATAA\n").unwrap();
+    std::fs::write(
+        path.join("models.genePred"),
+        "tx\tc\t+\t0\t9\t0\t9\t1\t0,\t9,\nnc\tc\t+\t0\t9\t9\t9\t1\t0,\t9,\n",
+    )
+    .unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "models.genePred",
+            "--fasta",
+            "ref.fa",
+            "--out",
+            "ref.kref",
+        ],
+    );
+    for (db, id, extra, stage) in [
+        ("absent", "tx", vec![], "open"),
+        ("ref.kref", "absent", vec![], "lookup"),
+        ("ref.kref", "nc", vec![], "coding_sequence"),
+        (
+            "ref.kref",
+            "tx",
+            vec!["--require-annotated-completeness"],
+            "policy",
+        ),
+        (
+            "ref.kref",
+            "tx",
+            vec!["--require-explicit-code"],
+            "translation",
+        ),
+    ] {
+        let mut args = vec!["translate", db, "--id", id, "--json"];
+        args.extend(extra);
+        let result = run(path, &args);
+        assert!(!result.status.success(), "{args:?}");
+        let row: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(row["stage"], stage, "{row}");
+        assert_eq!(row["status"], "error");
+        assert_eq!(row["code"], row["error"]);
+        assert_eq!(row["id"], id);
+        assert!(row["exception_evidence"].is_array());
+        if stage == "policy" {
+            assert_eq!(row["code"], "unproven_cds_completeness");
+        }
+    }
+}
