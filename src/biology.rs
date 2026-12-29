@@ -85,17 +85,16 @@ pub(crate) struct CodingTriplets<'a> {
 
 impl<Code> ResolvedCodingModel<Code> {
     pub(crate) fn from_segments(
-        context: &CodingContext<'_, '_>,
-        coding: &CodingModel<'_>,
+        annotation: CdsCompleteness,
         phase: u8,
         convention: StopConvention,
         exceptions: ExceptionAnnotations,
         genetic_code: Code,
-    ) -> Result<Self, Error> {
-        Ok(Self {
-            boundaries: context.resolve_boundaries(coding, phase, convention)?,
+    ) -> Self {
+        Self {
+            boundaries: ResolvedBoundaries::from_segments(annotation, phase, convention),
             exceptions,
             genetic_code,
-        })
+        }
     }
 }

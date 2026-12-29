@@ -281,13 +281,12 @@ pub fn coding_sequence_for(
     let genetic_code = resolve_genetic_code(db, transcript, &coding.segments)?;
     let stop_convention = coding.stop_convention(db)?;
     let mut resolved = ResolvedCodingModel::from_segments(
-        &context,
-        coding,
+        context.annotated_completeness(coding)?,
         phase,
         stop_convention,
         exceptions,
         genetic_code,
-    )?;
+    );
     if stop_convention == StopConvention::Separate {
         let associations = associate_codons(db, &model, &models, projection.as_ref())?;
         resolved.boundaries.observe_stop(

@@ -331,12 +331,11 @@ impl CodingContext<'_, '_> {
         }
     }
 
-    pub(crate) fn resolve_boundaries(
+    /// Check source ranges even when the frame cannot be established.
+    pub(crate) fn annotated_completeness(
         &self,
         coding: &CodingModel<'_>,
-        phase: u8,
-        stop_convention: StopConvention,
-    ) -> Result<ResolvedBoundaries, Error> {
+    ) -> Result<CdsCompleteness, Error> {
         let mut completeness = CdsCompleteness::default();
         if let CodingContext::Transcript(tx) = self {
             for &part in &tx.parts {
@@ -364,11 +363,7 @@ impl CodingContext<'_, '_> {
         if repeated && localized {
             completeness.unspecified_partial = false;
         }
-        Ok(ResolvedBoundaries::from_segments(
-            completeness,
-            phase,
-            stop_convention,
-        ))
+        Ok(completeness)
     }
 }
 

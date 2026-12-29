@@ -484,3 +484,35 @@ fn cds_ranges_are_checked_with_and_without_sequence() {
         }
     }
 }
+
+#[test]
+fn ncbi_phase_warning_cannot_hide_a_malformed_boundary() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    fs::write(path.join("seq.fa"), ">x\nATGTAA\n").unwrap();
+    for (end, valid) in [(6, true), (5, false)] {
+        let annotation = format!(
+            "##gff-version 3\nx\ts\tmRNA\t1\t6\t.\t+\t.\tID=t\n\
+             x\ts\tCDS\t1\t3\t.\t+\t0\tParent=t;exception=ribosomal slippage\n\
+             x\ts\tCDS\t4\t6\t.\t+\t1\tParent=t;exception=ribosomal slippage;end_range={end},.\n"
+        );
+        fs::write(path.join("slip.gff3"), annotation).unwrap();
+        for with_sequence in [false, true] {
+            let mut args = vec!["slip.gff3", "--profile", "ncbi", "--report", "-"];
+            if with_sequence {
+                args.extend(["--fasta", "seq.fa"]);
+            }
+            let output = run(path, &args);
+            let report = json(&output);
+            assert_eq!(output.status.success(), valid, "{report}");
+            assert_eq!(
+                report["diagnostic_counts"]["cds_phase_continuity"]["warnings"],
+                1
+            );
+            assert_eq!(report["errors"], usize::from(!valid));
+            if !valid {
+                assert_eq!(report["diagnostic_counts"]["cds_boundary"]["errors"], 1);
+            }
+        }
+    }
+}

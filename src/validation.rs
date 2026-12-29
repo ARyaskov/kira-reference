@@ -793,6 +793,13 @@ fn validate_coding_model(
     let transcript = model.anchor();
     let id = transcript.id;
     let cds = &coding.segments;
+    let annotation = match model.annotated_completeness(&coding) {
+        Ok(value) => Some(value),
+        Err(error) => {
+            report.feature(db, "cds_boundary", error.to_string(), id, false);
+            None
+        }
+    };
     let stop_convention = coding.stop_convention(db)?;
     if stop_convention == StopConvention::Mixed {
         report.feature(
@@ -928,26 +935,17 @@ fn validate_coding_model(
             return Ok(());
         }
     };
-    // Boundary attributes are annotation evidence even without reference bases.
-    let mut resolved = match ResolvedCodingModel::from_segments(
-        model,
-        &coding,
+    let Some(annotation) = annotation.filter(|_| has_sequence) else {
+        skip_coding_bases(report, codons);
+        return Ok(());
+    };
+    let mut resolved = ResolvedCodingModel::from_segments(
+        annotation,
         phase,
         stop_convention,
         exceptions,
         genetic_code,
-    ) {
-        Ok(resolved) => resolved,
-        Err(error) => {
-            report.feature(db, "cds_boundary", error.to_string(), id, false);
-            skip_coding_bases(report, codons);
-            return Ok(());
-        }
-    };
-    if !has_sequence {
-        skip_coding_bases(report, codons);
-        return Ok(());
-    }
+    );
     if let Some(codons) = codons {
         resolved
             .boundaries

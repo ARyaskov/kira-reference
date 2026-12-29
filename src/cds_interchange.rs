@@ -387,13 +387,12 @@ fn build_plan<'db>(
             Err(error) => return Err(error),
         };
         let resolved = crate::biology::ResolvedCodingModel::from_segments(
-            &context,
-            coding,
+            context.annotated_completeness(coding)?,
             phase,
             source,
             context.exceptions_for(db, coding)?,
             (),
-        )?;
+        );
         let boundaries = resolved.boundaries;
         if !boundaries.completeness.complete_end() {
             plan.models
