@@ -80,6 +80,15 @@ pub(super) enum Command {
         /// Limit rows per ID and report whether a result was truncated.
         #[arg(long)]
         max_hits: Option<usize>,
+        /// Maximum UTF-8 bytes per key, excluding the line ending.
+        #[arg(long, default_value_t = 1048576)]
+        max_key_bytes: usize,
+        /// Fail instead of falling back to the native index.
+        #[arg(long)]
+        require_index: bool,
+        /// Print the selected backend and construction estimate to stderr.
+        #[arg(long)]
+        report_index: bool,
     },
     /// Find genomic overlaps.
     Region(RegionQuery),

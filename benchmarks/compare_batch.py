@@ -12,6 +12,10 @@ from compare_panel import digest
 
 
 def compare(binary, gtf, pairs=5, before=None):
+    def flags(mode):
+        # Old releases support budgets but cannot assert the backend.
+        return {"native": ["--report-index"], "kv": ["--require-index", "--report-index"]}.get(mode, [])
+
     names = set()
     with gtf.open() as stream:
         for line in stream:
@@ -36,7 +40,7 @@ def compare(binary, gtf, pairs=5, before=None):
         for i in range(pairs):
             row = {}
             for mode, tool, budget in (plans if i % 2 == 0 else reversed(plans)):
-                value = measure([tool, "get-batch", db, "--ids", ids, "--index-budget", budget])
+                value = measure([tool, "get-batch", db, "--ids", ids, "--index-budget", budget, *flags(mode)])
                 if value["returncode"] or not value["bytes"]:
                     raise ValueError(value)
                 if result.setdefault("output_sha256", value["sha256"]) != value["sha256"]:
@@ -63,7 +67,7 @@ def compare(binary, gtf, pairs=5, before=None):
                 row = {}
                 for mode, tool, budget in (plans if i % 2 == 0 else reversed(plans)):
                     value = measure([tool, "get-batch", heavy, "--ids", ids, "--attribute", "group",
-                                     "--index-budget", budget])
+                                     "--index-budget", budget, *flags(mode)])
                     if value["returncode"] or value["sha256"] != result["attribute"]["output_sha256"]:
                         raise ValueError(value)
                     row[mode] = value

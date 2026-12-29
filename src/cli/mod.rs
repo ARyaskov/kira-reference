@@ -390,31 +390,71 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             attribute,
             index_budget,
             max_hits,
+            max_key_bytes,
+            require_index,
+            report_index,
         } => {
             use kira_reference::{ExactIndexOptions, IndexFallback, PostingStorage};
             let db = open_subset(&database, ReferenceScope::Postings)?;
+            let started = std::time::Instant::now();
             let search = db.exact_index_with_options(
                 attribute.as_deref(),
                 ExactIndexOptions {
                     memory_limit: index_budget,
-                    posting_storage: PostingStorage::Reference,
-                    fallback: IndexFallback::Native,
+                    posting_storage: PostingStorage::Auto,
+                    fallback: if require_index {
+                        IndexFallback::Error
+                    } else {
+                        IndexFallback::Native
+                    },
                 },
             )?;
-            let input: Box<dyn BufRead> = if ids == Path::new("-") {
+            if report_index {
+                let backend = match search.posting_storage() {
+                    None => "native",
+                    Some(PostingStorage::Resident) => "kv-resident",
+                    Some(_) => "kv-reference",
+                };
+                eprintln!(
+                    "backend={backend} build_us={} estimate_bytes={}",
+                    started.elapsed().as_micros(),
+                    search.estimated_build_bytes()
+                );
+            }
+            let mut input: Box<dyn BufRead> = if ids == Path::new("-") {
                 Box::new(io::stdin().lock())
             } else {
                 Box::new(BufReader::new(File::open(ids)?))
             };
-            for line in input.lines() {
-                let id = line?;
+            let mut key = String::new();
+            let mut output = BufWriter::with_capacity(65536, output);
+            for line in 1u64.. {
+                key.clear();
+                if input
+                    .by_ref()
+                    .take(max_key_bytes.saturating_add(2) as u64)
+                    .read_line(&mut key)?
+                    == 0
+                {
+                    break;
+                }
+                let id = if let Some(text) = key.strip_suffix('\n') {
+                    text.strip_suffix('\r').unwrap_or(text)
+                } else {
+                    &key
+                };
+                if id.len() > max_key_bytes {
+                    return Err(error(format!(
+                        "batch identifier exceeds {max_key_bytes} bytes on line {line}"
+                    )));
+                }
                 if id.is_empty() {
                     return Err(error("empty batch identifier"));
                 }
-                let rows = search.lookup(&id)?;
+                let rows = search.lookup(id)?;
                 let total = rows.len();
                 output.write_all(br#"{"id":"#)?;
-                serde_json::to_writer(&mut *output, &id).map_err(io::Error::other)?;
+                serde_json::to_writer(&mut output, id).map_err(io::Error::other)?;
                 output.write_all(br#","rows":["#)?;
                 for (index, row) in rows.take(max_hits.unwrap_or(usize::MAX)).enumerate() {
                     if index != 0 {
@@ -428,6 +468,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 }
                 output.write_all(b"}\n")?;
             }
+            output.flush()?;
         }
         Command::Get {
             query,

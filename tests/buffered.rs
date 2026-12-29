@@ -436,6 +436,34 @@ fn batch_lookup_preserves_order_duplicates_and_missing_ids_under_fallback() {
         );
         out.stdout
     };
+    let probe = |budget: &str, limit: &str| {
+        Command::new(env!("CARGO_BIN_EXE_kira-reference"))
+            .arg("get-batch")
+            .arg(&path)
+            .arg("--ids")
+            .arg(&ids)
+            .args([
+                "--index-budget",
+                budget,
+                "--max-key-bytes",
+                limit,
+                "--require-index",
+                "--report-index",
+            ])
+            .output()
+            .unwrap()
+    };
+    assert!(!probe("0", "7").status.success());
+    let small = probe("9999999", "6");
+    assert!(!small.status.success());
+    assert!(String::from_utf8_lossy(&small.stderr).contains("line 2"));
+    let kv = probe("9999999", "7");
+    assert!(kv.status.success());
+    assert!(String::from_utf8_lossy(&kv.stderr).contains("kv-resident"));
+    let ranged = probe("66048", "7");
+    assert!(ranged.status.success());
+    assert!(String::from_utf8_lossy(&ranged.stderr).contains("kv-reference"));
+    assert_eq!(kv.stdout, ranged.stdout);
     let native = run("0");
     assert_eq!(native, run("10000000"));
     assert_eq!(

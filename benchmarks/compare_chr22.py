@@ -28,6 +28,12 @@ def measure(command):
                "sha256": hashlib.file_digest(out, "sha256").hexdigest()}
         if child.returncode:
             row["error"] = err.read().decode()[:512]
+        elif "--report-index" in command:
+            fields = dict(item.split("=", 1) for item in err.read().decode().split())
+            if ("--require-index" in command) != fields["backend"].startswith("kv-"):
+                raise ValueError(fields)
+            row.update(backend=fields["backend"], build_us=int(fields["build_us"]),
+                       estimate_bytes=int(fields["estimate_bytes"]))
         return row
 
 

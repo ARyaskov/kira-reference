@@ -12,6 +12,8 @@ pub struct ExactIndex<'db> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PostingStorage {
+    /// Keep posting IDs resident only if both keys and IDs fit the estimate.
+    Auto,
     Resident,
     Reference,
 }
@@ -40,6 +42,9 @@ pub struct ExactSearch<'db> {
 }
 
 impl ExactSearch<'_> {
+    pub fn posting_storage(&self) -> Option<PostingStorage> {
+        self.index.as_ref().map(|_| self.storage)
+    }
     pub fn is_native(&self) -> bool {
         self.index.is_none()
     }
@@ -96,8 +101,20 @@ impl ReferenceDb {
                 Ok(if attribute.is_some() { value } else { field })
             }),
         )?;
+        let (storage, estimate) = match options.posting_storage {
+            PostingStorage::Auto => {
+                let resident =
+                    estimate.saturating_add(range.len().saturating_mul(size_of::<FeatureId>()));
+                if resident <= options.memory_limit {
+                    (PostingStorage::Resident, resident)
+                } else {
+                    (PostingStorage::Reference, estimate)
+                }
+            }
+            explicit => (explicit, estimate),
+        };
         let index = if estimate <= options.memory_limit {
-            Some(self.build_exact_index(attribute, range, options.posting_storage)?)
+            Some(self.build_exact_index(attribute, range, storage)?)
         } else if options.fallback == IndexFallback::Native {
             None
         } else {
@@ -109,7 +126,7 @@ impl ReferenceDb {
             db: self,
             attribute,
             index,
-            storage: options.posting_storage,
+            storage,
             estimate,
         })
     }
