@@ -1,0 +1,4800 @@
+{
+  "datasets": {
+    "chr22": {
+      "after": {
+        "audit": {
+          "alternative_outcomes": {
+            "count": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+          },
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "chr22",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "79ab137122b2613d1f5e37aef50c8f6872d01515bc26014bc5343ca31aeeba4a",
+          "models": {
+            "cds": {
+              "examined": 4023,
+              "expected_rejection": 1203,
+              "matched": 2820,
+              "noncoding": 1203
+            },
+            "protein": {
+              "examined": 4023,
+              "expected_rejection": 1286,
+              "internal_stop": 15,
+              "matched": 2737,
+              "noncoding": 1203,
+              "partial_cds": 59,
+              "unsupported_start": 9
+            },
+            "transcript": {
+              "examined": 4023,
+              "matched": 4023
+            }
+          },
+          "nonempty_regions": 11,
+          "original_annotation_rows": 91184,
+          "provider": {},
+          "reference_bases": 50818468,
+          "reference_bases_compared": 29490,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "chr22:1-1"
+            },
+            {
+              "original_rows": 3,
+              "region": "chr22:10685646-10685647"
+            },
+            {
+              "original_rows": 9,
+              "region": "chr22:10685646-10689742"
+            },
+            {
+              "original_rows": 244,
+              "region": "chr22:21023275-21026023"
+            },
+            {
+              "original_rows": 29,
+              "region": "chr22:25177348-25180096"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:25408211-25410258"
+            },
+            {
+              "original_rows": 423,
+              "region": "chr22:29813430-29816178"
+            },
+            {
+              "original_rows": 183,
+              "region": "chr22:31792033-31794781"
+            },
+            {
+              "original_rows": 35,
+              "region": "chr22:37945042-37947790"
+            },
+            {
+              "original_rows": 23,
+              "region": "chr22:41953239-41955987"
+            },
+            {
+              "original_rows": 142,
+              "region": "chr22:50083084-50085832"
+            },
+            {
+              "original_rows": 4,
+              "region": "chr22:50795542-50799638"
+            },
+            {
+              "original_rows": 4,
+              "region": "chr22:50799637-50799637"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:50818468-50818468"
+            }
+          ],
+          "sha256": {
+            "fasta": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+            "gtf": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5",
+            "kref": "d4ce03c28810424bd38d0ba4c21acf268655b577a30a81f03fc878f617981060"
+          },
+          "unique_transcript_gene_pairs": 4023
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 8274.09,
+          "peak_mib": 45.53,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "0e777d6e7694a03a4189d112dbb6649d112ea6ccc63426388abc81db26db6304",
+          "1": "6a223282827206d3eba980c28cfd9ba67cdb1aadc1874af0793328c1335eef2c",
+          "10": "ebd2e1b0e7d27345a76aefe28aa2edc059630cd8165646f245c9978a3fafded8",
+          "11": "1df26e932c958ba1b8a8a8261c2ea660225523448f1bba5bb29dec0b811f1a03",
+          "2": "4af2e1a4f489da17ad0a97fa8464e4dbb0022c0dcc1ebb0eef7ff3d1564f70aa",
+          "3": "99b6e481160bc3b57004a1d129e8361fdfd0e00bf0292a7de21d4fde287971f0",
+          "4": "c8b3122abc54afbf01902317e3e60c7cf9b73133a7c1a4517bc9ef45630296bf",
+          "5": "bd7dfe94f1f0d1fe9782bd5cb9033f86c83d95be50cafe02afae4dce7c18edcc",
+          "6": "97aa6b0d10627b72555193dce393fca1c040efd817cb58f08e7c84a15422907f",
+          "7": "317b65767960c77db9d0def9e13b277ddb1b8828834748b589378aee6d3e6b9e",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "probe": {
+          "cached": {
+            "checksum": 8006574364392258515,
+            "count": 4023,
+            "p50_ns": 125,
+            "p95_ns": 17167,
+            "p99_ns": 42959,
+            "queries_per_s": 301589,
+            "workers": 1
+          },
+          "compound": [
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 22000,
+              "p95_ns": 104708,
+              "p99_ns": 163208,
+              "queries_per_s": 28373,
+              "workers": 1
+            },
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 24666,
+              "p95_ns": 129083,
+              "p99_ns": 234583,
+              "queries_per_s": 47116,
+              "workers": 2
+            },
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 23792,
+              "p95_ns": 129208,
+              "p99_ns": 363709,
+              "queries_per_s": 82950,
+              "workers": 4
+            },
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 23750,
+              "p95_ns": 117958,
+              "p99_ns": 354459,
+              "queries_per_s": 116723,
+              "workers": 8
+            }
+          ],
+          "id_index": {
+            "exact": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 42,
+              "p95_ns": 125,
+              "p99_ns": 208,
+              "queries_per_s": 7750732,
+              "workers": 1
+            },
+            "exact_build_us": 1275,
+            "group_us": 28049,
+            "hash": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 83,
+              "p95_ns": 208,
+              "p99_ns": 292,
+              "queries_per_s": 6330858,
+              "workers": 1
+            },
+            "hash_build_us": 285,
+            "keys": 5297,
+            "mph": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 42,
+              "p95_ns": 167,
+              "p99_ns": 292,
+              "queries_per_s": 4407886,
+              "workers": 1
+            },
+            "mph_build_us": 769,
+            "mph_serialized_bytes": 2333,
+            "native": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 1792,
+              "p95_ns": 2833,
+              "p99_ns": 3958,
+              "queries_per_s": 463465,
+              "workers": 1
+            },
+            "slot_bytes": 169504
+          },
+          "open_us": 40315,
+          "seed_rows": 242132,
+          "seeds": {
+            "attribute posting index": 812,
+            "coordinate index": 3211
+          },
+          "subset_open_us": 134,
+          "uncached": {
+            "checksum": 8006574364392258515,
+            "count": 4023,
+            "p50_ns": 6375,
+            "p95_ns": 168958,
+            "p99_ns": 486708,
+            "queries_per_s": 30041,
+            "workers": 1
+          }
+        },
+        "refseq": {
+          "coding_loci": 2820,
+          "counts": {
+            "different": 1,
+            "matched": 2638,
+            "missing_emitted": 98,
+            "missing_rejected": 74,
+            "rejected_with_product": 9
+          },
+          "differences": [
+            {
+              "expected": "S",
+              "first_difference": 4,
+              "observed": "P",
+              "observed_length": 231,
+              "protein": "NP_001382956.1",
+              "provider_length": 231,
+              "transcript": "NM_001396027.1"
+            }
+          ],
+          "linked_outcomes_sha256": "2aaea33264108a39c69917f9f4c25d9705df6601c721be5f25427b86f7516849",
+          "unresolved": [
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLC1"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLC2"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLC3"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLC4"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLC5"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLC6"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLC7"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLJ1"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLJ2"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLJ3"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLJ4"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLJ5"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLJ6"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLJ7"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-36"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-40"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-41"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-44"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-47"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-50"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-51"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-62"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV10-54"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV10-67"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV11-55"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-11"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-14"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-18"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-23"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-28"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-33"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-34"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-5"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-8"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-1"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-10"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-12"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-13"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-15"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-16"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-17"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-19"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-2"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-21"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-22"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-24"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-25"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-26"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-27"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-29"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-30"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-31"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-32"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-4"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-6"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-7"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-9"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV4-3"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV4-60"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV4-69"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV5-37_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV5-45_2"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV5-48"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV5-52"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV6-57"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV7-35"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV7-43_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV7-46"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV8-61"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV9-49"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVI-20"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVI-38"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVI-42"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVI-56"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVI-63"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVI-68"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVI-70"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVIV-53"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVIV-59"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVIV-64"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVIV-65"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVIV-66-1"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVV-58"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVV-66"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVVI-22-1"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVVI-25-1"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVVII-41-1"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "LOC124905154"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_000106.6_6"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_000631.5_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001002034.3_4"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001002862.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001007468.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001024938.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001024939.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001025161.3_6"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001031695.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001080843.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001082576.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001082577.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001082578.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001082579.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001084392.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001084393.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001097.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001135751.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001199281.1_2"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": "NP_001269590.2",
+              "provider": "present",
+              "transcript": "NM_001282661.3"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": "NP_001269591.2",
+              "provider": "present",
+              "transcript": "NM_001282662.3"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001282864.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001291715.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001291716.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001291717.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001291719.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001301339.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001315532.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001317946.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001318126.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001318127.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001331041.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349982.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349983.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349989.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349990.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349991.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349992.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349994.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349995.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349996.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349997.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349998.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349999.2_2"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": "NP_001339229.1",
+              "provider": "present",
+              "transcript": "NM_001352300.2"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": "NP_001339230.1",
+              "provider": "present",
+              "transcript": "NM_001352301.2"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": "NP_001339231.1",
+              "provider": "present",
+              "transcript": "NM_001352302.2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001355.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001358664.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001362877.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001363072.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001363804.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001372044.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001376903.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001376904.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001376905.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001378418.1_8"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001381852.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394108.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394109.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394110.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394111.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394112.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394113.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394114.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394115.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001397485.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_002415.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_002490.6_5"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_002854.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_003073.5_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_005650.4_8"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_005940.5_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_006115.5_2"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": "NP_006431.2",
+              "provider": "present",
+              "transcript": "NM_006440.5"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_013416.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_014309.4_2"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": "NP_065882.2",
+              "provider": "present",
+              "transcript": "NM_020831.6"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_030642.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_030807.5_2"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": "NP_113642.1",
+              "provider": "present",
+              "transcript": "NM_031454.2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_033318.5_4"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": "NP_536355.1",
+              "provider": "present",
+              "transcript": "NM_080430.4"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_080740.5_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_080764.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_181492.3_8"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_182520.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_198440.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_206953.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_206954.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_206955.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_206956.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_213720.3_2"
+            }
+          ]
+        },
+        "size": 98553584,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 5571,
+            "annotated_codon_sequence": 5571,
+            "cds_continuity": 2820,
+            "cds_exon_membership": 2820,
+            "cds_genetic_code": 2820,
+            "cds_phase": 2820,
+            "cds_transcript_membership": 2820,
+            "coding_models": 2820,
+            "coding_models_with_sequence": 2820,
+            "exon_geometry": 4023,
+            "transcripts": 4023
+          },
+          "diagnostic_counts": {
+            "annotated_codon_sequence": {
+              "errors": 0,
+              "warnings": 48
+            },
+            "internal_stop": {
+              "errors": 0,
+              "warnings": 47
+            },
+            "leading_partial_codon": {
+              "errors": 0,
+              "warnings": 14
+            },
+            "noncanonical_start": {
+              "errors": 0,
+              "warnings": 20
+            },
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 55
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "internal_stop",
+              "feature": 9418,
+              "message": "CDS contains an internal stop codon",
+              "severity": "warning"
+            },
+            {
+              "code": "annotated_codon_sequence",
+              "feature": 26822,
+              "message": "annotated start or stop has unexpected reference bases",
+              "severity": "warning"
+            },
+            {
+              "code": "noncanonical_start",
+              "feature": 26822,
+              "message": "CDS does not begin with a supported start codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 84,
+          "profile": "biological",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 5571,
+              "not_applicable": 69,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 5571,
+              "not_applicable": 69,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 4023,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 4023,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 184
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 4021.447,
+          "peak_mib": 54.91,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      },
+      "before": {
+        "audit": {
+          "alternative_outcomes": {
+            "count": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+          },
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "chr22",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "79ab137122b2613d1f5e37aef50c8f6872d01515bc26014bc5343ca31aeeba4a",
+          "models": {
+            "cds": {
+              "examined": 4023,
+              "expected_rejection": 1203,
+              "matched": 2820,
+              "noncoding": 1203
+            },
+            "protein": {
+              "examined": 4023,
+              "expected_rejection": 1286,
+              "internal_stop": 15,
+              "matched": 2737,
+              "noncoding": 1203,
+              "partial_cds": 59,
+              "unsupported_start": 9
+            },
+            "transcript": {
+              "examined": 4023,
+              "matched": 4023
+            }
+          },
+          "nonempty_regions": 11,
+          "original_annotation_rows": 91184,
+          "provider": {},
+          "reference_bases": 50818468,
+          "reference_bases_compared": 29490,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "chr22:1-1"
+            },
+            {
+              "original_rows": 3,
+              "region": "chr22:10685646-10685647"
+            },
+            {
+              "original_rows": 9,
+              "region": "chr22:10685646-10689742"
+            },
+            {
+              "original_rows": 244,
+              "region": "chr22:21023275-21026023"
+            },
+            {
+              "original_rows": 29,
+              "region": "chr22:25177348-25180096"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:25408211-25410258"
+            },
+            {
+              "original_rows": 423,
+              "region": "chr22:29813430-29816178"
+            },
+            {
+              "original_rows": 183,
+              "region": "chr22:31792033-31794781"
+            },
+            {
+              "original_rows": 35,
+              "region": "chr22:37945042-37947790"
+            },
+            {
+              "original_rows": 23,
+              "region": "chr22:41953239-41955987"
+            },
+            {
+              "original_rows": 142,
+              "region": "chr22:50083084-50085832"
+            },
+            {
+              "original_rows": 4,
+              "region": "chr22:50795542-50799638"
+            },
+            {
+              "original_rows": 4,
+              "region": "chr22:50799637-50799637"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:50818468-50818468"
+            }
+          ],
+          "sha256": {
+            "fasta": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+            "gtf": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5",
+            "kref": "d4ce03c28810424bd38d0ba4c21acf268655b577a30a81f03fc878f617981060"
+          },
+          "unique_transcript_gene_pairs": 4023
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 3682.329,
+          "peak_mib": 53.56,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "0e777d6e7694a03a4189d112dbb6649d112ea6ccc63426388abc81db26db6304",
+          "1": "6a223282827206d3eba980c28cfd9ba67cdb1aadc1874af0793328c1335eef2c",
+          "10": "ebd2e1b0e7d27345a76aefe28aa2edc059630cd8165646f245c9978a3fafded8",
+          "11": "1df26e932c958ba1b8a8a8261c2ea660225523448f1bba5bb29dec0b811f1a03",
+          "2": "4af2e1a4f489da17ad0a97fa8464e4dbb0022c0dcc1ebb0eef7ff3d1564f70aa",
+          "3": "99b6e481160bc3b57004a1d129e8361fdfd0e00bf0292a7de21d4fde287971f0",
+          "4": "c8b3122abc54afbf01902317e3e60c7cf9b73133a7c1a4517bc9ef45630296bf",
+          "5": "bd7dfe94f1f0d1fe9782bd5cb9033f86c83d95be50cafe02afae4dce7c18edcc",
+          "6": "97aa6b0d10627b72555193dce393fca1c040efd817cb58f08e7c84a15422907f",
+          "7": "317b65767960c77db9d0def9e13b277ddb1b8828834748b589378aee6d3e6b9e",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "probe": {
+          "cached": {
+            "checksum": 8006574364392258515,
+            "count": 4023,
+            "p50_ns": 125,
+            "p95_ns": 17917,
+            "p99_ns": 22000,
+            "queries_per_s": 216516,
+            "workers": 1
+          },
+          "compound": [
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 24666,
+              "p95_ns": 135083,
+              "p99_ns": 303250,
+              "queries_per_s": 22089,
+              "workers": 1
+            },
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 24667,
+              "p95_ns": 133667,
+              "p99_ns": 351041,
+              "queries_per_s": 41940,
+              "workers": 2
+            },
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 27667,
+              "p95_ns": 208042,
+              "p99_ns": 890375,
+              "queries_per_s": 36197,
+              "workers": 4
+            },
+            {
+              "checksum": 10505516943178735302,
+              "count": 12069,
+              "p50_ns": 26334,
+              "p95_ns": 289333,
+              "p99_ns": 2197125,
+              "queries_per_s": 39669,
+              "workers": 8
+            }
+          ],
+          "id_index": {
+            "exact": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 42,
+              "p95_ns": 125,
+              "p99_ns": 167,
+              "queries_per_s": 6745309,
+              "workers": 1
+            },
+            "exact_build_us": 2225,
+            "group_us": 49708,
+            "hash": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 83,
+              "p95_ns": 167,
+              "p99_ns": 291,
+              "queries_per_s": 4078774,
+              "workers": 1
+            },
+            "hash_build_us": 259,
+            "keys": 5297,
+            "mph": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 42,
+              "p95_ns": 125,
+              "p99_ns": 208,
+              "queries_per_s": 7046555,
+              "workers": 1
+            },
+            "mph_build_us": 1543,
+            "mph_serialized_bytes": 2333,
+            "native": {
+              "checksum": 10649379097375603166,
+              "count": 169504,
+              "p50_ns": 1875,
+              "p95_ns": 2958,
+              "p99_ns": 6375,
+              "queries_per_s": 276437,
+              "workers": 1
+            },
+            "slot_bytes": 169504
+          },
+          "open_us": 79544,
+          "seed_rows": 242132,
+          "seeds": {
+            "attribute posting index": 812,
+            "coordinate index": 3211
+          },
+          "subset_open_us": 116,
+          "uncached": {
+            "checksum": 8006574364392258515,
+            "count": 4023,
+            "p50_ns": 6875,
+            "p95_ns": 1231291,
+            "p99_ns": 3330083,
+            "queries_per_s": 5690,
+            "workers": 1
+          }
+        },
+        "refseq": {
+          "coding_loci": 2820,
+          "counts": {
+            "different": 1,
+            "matched": 2638,
+            "missing_emitted": 98,
+            "missing_rejected": 74,
+            "rejected_with_product": 9
+          },
+          "differences": [
+            {
+              "expected": "S",
+              "first_difference": 4,
+              "observed": "P",
+              "observed_length": 231,
+              "protein": "NP_001382956.1",
+              "provider_length": 231,
+              "transcript": "NM_001396027.1"
+            }
+          ],
+          "linked_outcomes_sha256": "2aaea33264108a39c69917f9f4c25d9705df6601c721be5f25427b86f7516849",
+          "unresolved": [
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLC1"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLC2"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLC3"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLC4"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLC5"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLC6"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLC7"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLJ1"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLJ2"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLJ3"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLJ4"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLJ5"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLJ6"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLJ7"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-36"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-40"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-41"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-44"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-47"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-50"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-51"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV1-62"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV10-54"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV10-67"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV11-55"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-11"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-14"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-18"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-23"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-28"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-33"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-34"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-5"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV2-8"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-1"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-10"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-12"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-13"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-15"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-16"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-17"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-19"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-2"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-21"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-22"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-24"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-25"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-26"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-27"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-29"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-30"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-31"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-32"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-4"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-6"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-7"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV3-9"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV4-3"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV4-60"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV4-69"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV5-37_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV5-45_2"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV5-48"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV5-52"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV6-57"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV7-35"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV7-43_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV7-46"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV8-61"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLV9-49"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVI-20"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVI-38"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVI-42"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVI-56"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVI-63"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVI-68"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVI-70"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVIV-53"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVIV-59"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVIV-64"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVIV-65"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVIV-66-1"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVV-58"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVV-66"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVVI-22-1"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVVI-25-1"
+            },
+            {
+              "observed": "partial_cds",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "IGLVVII-41-1"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "LOC124905154"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_000106.6_6"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_000631.5_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001002034.3_4"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001002862.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001007468.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001024938.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001024939.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001025161.3_6"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001031695.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001080843.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001082576.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001082577.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001082578.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001082579.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001084392.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001084393.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001097.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001135751.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001199281.1_2"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": "NP_001269590.2",
+              "provider": "present",
+              "transcript": "NM_001282661.3"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": "NP_001269591.2",
+              "provider": "present",
+              "transcript": "NM_001282662.3"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001282864.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001291715.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001291716.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001291717.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001291719.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001301339.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001315532.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001317946.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001318126.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001318127.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001331041.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349982.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349983.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349989.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349990.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349991.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349992.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349994.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349995.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349996.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349997.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349998.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001349999.2_2"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": "NP_001339229.1",
+              "provider": "present",
+              "transcript": "NM_001352300.2"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": "NP_001339230.1",
+              "provider": "present",
+              "transcript": "NM_001352301.2"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": "NP_001339231.1",
+              "provider": "present",
+              "transcript": "NM_001352302.2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001355.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001358664.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001362877.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001363072.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001363804.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001372044.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001376903.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001376904.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001376905.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001378418.1_8"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001381852.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394108.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394109.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394110.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394111.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394112.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394113.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394114.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001394115.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_001397485.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_002415.2_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_002490.6_5"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_002854.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_003073.5_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_005650.4_8"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_005940.5_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_006115.5_2"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": "NP_006431.2",
+              "provider": "present",
+              "transcript": "NM_006440.5"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_013416.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_014309.4_2"
+            },
+            {
+              "observed": "unsupported_start",
+              "protein": "NP_065882.2",
+              "provider": "present",
+              "transcript": "NM_020831.6"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_030642.1_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_030807.5_2"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": "NP_113642.1",
+              "provider": "present",
+              "transcript": "NM_031454.2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_033318.5_4"
+            },
+            {
+              "observed": "internal_stop",
+              "protein": "NP_536355.1",
+              "provider": "present",
+              "transcript": "NM_080430.4"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_080740.5_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_080764.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_181492.3_8"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_182520.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_198440.4_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_206953.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_206954.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_206955.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_206956.3_2"
+            },
+            {
+              "observed": "emitted",
+              "protein": null,
+              "provider": "no_link",
+              "transcript": "NM_213720.3_2"
+            }
+          ]
+        },
+        "size": 98553584,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 5571,
+            "annotated_codon_sequence": 5571,
+            "cds_continuity": 2820,
+            "cds_exon_membership": 2820,
+            "cds_genetic_code": 2820,
+            "cds_phase": 2820,
+            "cds_transcript_membership": 2820,
+            "coding_models": 2820,
+            "coding_models_with_sequence": 2820,
+            "exon_geometry": 4023,
+            "transcripts": 4023
+          },
+          "diagnostic_counts": {
+            "annotated_codon_sequence": {
+              "errors": 0,
+              "warnings": 48
+            },
+            "internal_stop": {
+              "errors": 0,
+              "warnings": 47
+            },
+            "leading_partial_codon": {
+              "errors": 0,
+              "warnings": 14
+            },
+            "noncanonical_start": {
+              "errors": 0,
+              "warnings": 20
+            },
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 55
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "internal_stop",
+              "feature": 9418,
+              "message": "CDS contains an internal stop codon",
+              "severity": "warning"
+            },
+            {
+              "code": "annotated_codon_sequence",
+              "feature": 26822,
+              "message": "annotated start or stop has unexpected reference bases",
+              "severity": "warning"
+            },
+            {
+              "code": "noncanonical_start",
+              "feature": 26822,
+              "message": "CDS does not begin with a supported start codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 84,
+          "profile": "biological",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 5571,
+              "not_applicable": 69,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 5571,
+              "not_applicable": 69,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 2820,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 4023,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 4023,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 184
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 1979.401,
+          "peak_mib": 54.8,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      }
+    },
+    "chrM": {
+      "after": {
+        "audit": {
+          "alternative_outcomes": {
+            "count": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+          },
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "chrM",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "2b646eec390ca292e6a34122c9b4d7aa8e72ce8f9f131868314d24c30b30d0fb",
+          "models": {
+            "cds": {
+              "examined": 37,
+              "expected_rejection": 24,
+              "matched": 13,
+              "noncoding": 24
+            },
+            "protein": {
+              "examined": 37,
+              "expected_rejection": 30,
+              "matched": 7,
+              "noncoding": 24,
+              "partial_cds": 6
+            },
+            "transcript": {
+              "examined": 37,
+              "matched": 37
+            }
+          },
+          "nonempty_regions": 12,
+          "original_annotation_rows": 107,
+          "provider": {
+            "protein": {
+              "matched": 7,
+              "provider_available_but_rejected": 6
+            }
+          },
+          "reference_bases": 16569,
+          "reference_bases_compared": 28640,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "chrM:1-1"
+            },
+            {
+              "original_rows": 2,
+              "region": "chrM:576-577"
+            },
+            {
+              "original_rows": 24,
+              "region": "chrM:576-4672"
+            },
+            {
+              "original_rows": 28,
+              "region": "chrM:3307-6055"
+            },
+            {
+              "original_rows": 24,
+              "region": "chrM:5587-8335"
+            },
+            {
+              "original_rows": 29,
+              "region": "chrM:7261-9308"
+            },
+            {
+              "original_rows": 31,
+              "region": "chrM:7446-10194"
+            },
+            {
+              "original_rows": 31,
+              "region": "chrM:8366-11114"
+            },
+            {
+              "original_rows": 25,
+              "region": "chrM:10059-12807"
+            },
+            {
+              "original_rows": 18,
+              "region": "chrM:10760-13508"
+            },
+            {
+              "original_rows": 29,
+              "region": "chrM:11928-16024"
+            },
+            {
+              "original_rows": 14,
+              "region": "chrM:14671-16569"
+            },
+            {
+              "original_rows": 2,
+              "region": "chrM:16023-16023"
+            },
+            {
+              "original_rows": 0,
+              "region": "chrM:16569-16569"
+            }
+          ],
+          "sha256": {
+            "fasta": "4f7735feca8d21054553df68ce6bdca8f188dbcc5f4fba9a5778393be6446581",
+            "gtf": "697d692bc8d7f005db5adee421d8f95fdb578a6bfed2a298f10e6c57f5c5d4c8",
+            "kref": "128e170da16d4b3fe443d65292c51ef034c1abd6039e776fe9e6dc06720cedac"
+          },
+          "unique_transcript_gene_pairs": 37
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 121.328,
+          "peak_mib": 4.69,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "e2414ea0e80d9dcfff8cd3bdeb07c27844210a0b8123f268133a3e753b78c02e",
+          "1": "bde64710f0f36431d187af85eb7ed834589925411de4b53d95bef1a82d586783",
+          "10": "ebeb6766f6e440564b460d65c163e73ef0bbe72900e4b1565bbb43e6cbc8b5c6",
+          "11": "85611925662c3d150e54dfcff154ca43e441184c09ae9a1380dde37b7a907f6d",
+          "2": "919d70f0127fbffb9a6382794c91262f165a0c3d3ed3e5cc8560c87f7b28ffb2",
+          "3": "75cb02d2276e7e104ea3136dbdd092b4b681ec9c5693aadb92bf8537f3f2ecca",
+          "4": "f572c05ae7c493822319f705d6b24832d525a1e2b1528e1848c40cb32db61421",
+          "5": "972d589e15f28f8655b9fe9f0349ba739a9837ffb66f13b52bc09aef7eea54b8",
+          "6": "5589430ee784d79739862cc7ca76b43253d1987a7d612b4501c9fd2ff0bc2537",
+          "7": "a340aac3708f15389f53db953505c67fff3696a4152c225a17933339554515ff",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "explicit": {
+          "different": 0,
+          "failed_ids": [],
+          "matched": 13,
+          "rejected": 0
+        },
+        "native": {
+          "products": {
+            "YP_003024026.1": {
+              "completed_stop": true,
+              "residues": 318,
+              "strand": "+"
+            },
+            "YP_003024027.1": {
+              "completed_stop": true,
+              "residues": 347,
+              "strand": "+"
+            },
+            "YP_003024028.1": {
+              "completed_stop": false,
+              "residues": 513,
+              "strand": "+"
+            },
+            "YP_003024029.1": {
+              "completed_stop": false,
+              "residues": 227,
+              "strand": "+"
+            },
+            "YP_003024030.1": {
+              "completed_stop": false,
+              "residues": 68,
+              "strand": "+"
+            },
+            "YP_003024031.1": {
+              "completed_stop": false,
+              "residues": 226,
+              "strand": "+"
+            },
+            "YP_003024032.1": {
+              "completed_stop": true,
+              "residues": 261,
+              "strand": "+"
+            },
+            "YP_003024033.1": {
+              "completed_stop": true,
+              "residues": 115,
+              "strand": "+"
+            },
+            "YP_003024034.1": {
+              "completed_stop": false,
+              "residues": 98,
+              "strand": "+"
+            },
+            "YP_003024035.1": {
+              "completed_stop": true,
+              "residues": 459,
+              "strand": "+"
+            },
+            "YP_003024036.1": {
+              "completed_stop": false,
+              "residues": 603,
+              "strand": "+"
+            },
+            "YP_003024037.1": {
+              "completed_stop": false,
+              "residues": 174,
+              "strand": "-"
+            },
+            "YP_003024038.1": {
+              "completed_stop": true,
+              "residues": 380,
+              "strand": "+"
+            }
+          },
+          "sha256": "75530b1d12c5fd11f5fe2af0c493896b46ef253a2bae34589fe8b43ee0f70340",
+          "warnings": 6
+        },
+        "partial": {
+          "different": 0,
+          "failed_ids": [],
+          "matched": 13,
+          "rejected": 0
+        },
+        "rotated": {
+          "YP_003024026.1": {
+            "cut": 3310,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024027.1": {
+            "cut": 4473,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024028.1": {
+            "cut": 5907,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024029.1": {
+            "cut": 7589,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024030.1": {
+            "cut": 8369,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024031.1": {
+            "cut": 8530,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024032.1": {
+            "cut": 9210,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024033.1": {
+            "cut": 10062,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024034.1": {
+            "cut": 10473,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024035.1": {
+            "cut": 10763,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024036.1": {
+            "cut": 12340,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024037.1": {
+            "cut": 14152,
+            "early_landmark": false,
+            "strand": "-"
+          },
+          "YP_003024038.1": {
+            "cut": 14750,
+            "early_landmark": true,
+            "strand": "+"
+          }
+        },
+        "size": 84008,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 20,
+            "annotated_codon_sequence": 20,
+            "cds_continuity": 13,
+            "cds_exon_membership": 13,
+            "cds_genetic_code": 13,
+            "cds_phase": 13,
+            "cds_transcript_membership": 13,
+            "coding_models": 13,
+            "coding_models_with_sequence": 13,
+            "exon_geometry": 37,
+            "transcripts": 37
+          },
+          "diagnostic_counts": {
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 6
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "trailing_partial_codon",
+              "feature": 4,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 26,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 37,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 0,
+          "profile": "biological",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 20,
+              "not_applicable": 6,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 20,
+              "not_applicable": 6,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 37,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 37,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 6
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 5.479,
+          "peak_mib": 4.19,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      },
+      "before": {
+        "audit": {
+          "alternative_outcomes": {
+            "count": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+          },
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "chrM",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "2b646eec390ca292e6a34122c9b4d7aa8e72ce8f9f131868314d24c30b30d0fb",
+          "models": {
+            "cds": {
+              "examined": 37,
+              "expected_rejection": 24,
+              "matched": 13,
+              "noncoding": 24
+            },
+            "protein": {
+              "examined": 37,
+              "expected_rejection": 30,
+              "matched": 7,
+              "noncoding": 24,
+              "partial_cds": 6
+            },
+            "transcript": {
+              "examined": 37,
+              "matched": 37
+            }
+          },
+          "nonempty_regions": 12,
+          "original_annotation_rows": 107,
+          "provider": {
+            "protein": {
+              "matched": 7,
+              "provider_available_but_rejected": 6
+            }
+          },
+          "reference_bases": 16569,
+          "reference_bases_compared": 28640,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "chrM:1-1"
+            },
+            {
+              "original_rows": 2,
+              "region": "chrM:576-577"
+            },
+            {
+              "original_rows": 24,
+              "region": "chrM:576-4672"
+            },
+            {
+              "original_rows": 28,
+              "region": "chrM:3307-6055"
+            },
+            {
+              "original_rows": 24,
+              "region": "chrM:5587-8335"
+            },
+            {
+              "original_rows": 29,
+              "region": "chrM:7261-9308"
+            },
+            {
+              "original_rows": 31,
+              "region": "chrM:7446-10194"
+            },
+            {
+              "original_rows": 31,
+              "region": "chrM:8366-11114"
+            },
+            {
+              "original_rows": 25,
+              "region": "chrM:10059-12807"
+            },
+            {
+              "original_rows": 18,
+              "region": "chrM:10760-13508"
+            },
+            {
+              "original_rows": 29,
+              "region": "chrM:11928-16024"
+            },
+            {
+              "original_rows": 14,
+              "region": "chrM:14671-16569"
+            },
+            {
+              "original_rows": 2,
+              "region": "chrM:16023-16023"
+            },
+            {
+              "original_rows": 0,
+              "region": "chrM:16569-16569"
+            }
+          ],
+          "sha256": {
+            "fasta": "4f7735feca8d21054553df68ce6bdca8f188dbcc5f4fba9a5778393be6446581",
+            "gtf": "697d692bc8d7f005db5adee421d8f95fdb578a6bfed2a298f10e6c57f5c5d4c8",
+            "kref": "128e170da16d4b3fe443d65292c51ef034c1abd6039e776fe9e6dc06720cedac"
+          },
+          "unique_transcript_gene_pairs": 37
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 15.263,
+          "peak_mib": 4.58,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "e2414ea0e80d9dcfff8cd3bdeb07c27844210a0b8123f268133a3e753b78c02e",
+          "1": "bde64710f0f36431d187af85eb7ed834589925411de4b53d95bef1a82d586783",
+          "10": "ebeb6766f6e440564b460d65c163e73ef0bbe72900e4b1565bbb43e6cbc8b5c6",
+          "11": "85611925662c3d150e54dfcff154ca43e441184c09ae9a1380dde37b7a907f6d",
+          "2": "919d70f0127fbffb9a6382794c91262f165a0c3d3ed3e5cc8560c87f7b28ffb2",
+          "3": "75cb02d2276e7e104ea3136dbdd092b4b681ec9c5693aadb92bf8537f3f2ecca",
+          "4": "f572c05ae7c493822319f705d6b24832d525a1e2b1528e1848c40cb32db61421",
+          "5": "972d589e15f28f8655b9fe9f0349ba739a9837ffb66f13b52bc09aef7eea54b8",
+          "6": "5589430ee784d79739862cc7ca76b43253d1987a7d612b4501c9fd2ff0bc2537",
+          "7": "a340aac3708f15389f53db953505c67fff3696a4152c225a17933339554515ff",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "explicit": {
+          "different": 0,
+          "failed_ids": [],
+          "matched": 13,
+          "rejected": 0
+        },
+        "native": {
+          "products": {
+            "YP_003024026.1": {
+              "completed_stop": true,
+              "residues": 318,
+              "strand": "+"
+            },
+            "YP_003024027.1": {
+              "completed_stop": true,
+              "residues": 347,
+              "strand": "+"
+            },
+            "YP_003024028.1": {
+              "completed_stop": false,
+              "residues": 513,
+              "strand": "+"
+            },
+            "YP_003024029.1": {
+              "completed_stop": false,
+              "residues": 227,
+              "strand": "+"
+            },
+            "YP_003024030.1": {
+              "completed_stop": false,
+              "residues": 68,
+              "strand": "+"
+            },
+            "YP_003024031.1": {
+              "completed_stop": false,
+              "residues": 226,
+              "strand": "+"
+            },
+            "YP_003024032.1": {
+              "completed_stop": true,
+              "residues": 261,
+              "strand": "+"
+            },
+            "YP_003024033.1": {
+              "completed_stop": true,
+              "residues": 115,
+              "strand": "+"
+            },
+            "YP_003024034.1": {
+              "completed_stop": false,
+              "residues": 98,
+              "strand": "+"
+            },
+            "YP_003024035.1": {
+              "completed_stop": true,
+              "residues": 459,
+              "strand": "+"
+            },
+            "YP_003024036.1": {
+              "completed_stop": false,
+              "residues": 603,
+              "strand": "+"
+            },
+            "YP_003024037.1": {
+              "completed_stop": false,
+              "residues": 174,
+              "strand": "-"
+            },
+            "YP_003024038.1": {
+              "completed_stop": true,
+              "residues": 380,
+              "strand": "+"
+            }
+          },
+          "sha256": "75530b1d12c5fd11f5fe2af0c493896b46ef253a2bae34589fe8b43ee0f70340",
+          "warnings": 6
+        },
+        "partial": {
+          "different": 0,
+          "failed_ids": [],
+          "matched": 13,
+          "rejected": 0
+        },
+        "rotated": {
+          "YP_003024026.1": {
+            "cut": 3310,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024027.1": {
+            "cut": 4473,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024028.1": {
+            "cut": 5907,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024029.1": {
+            "cut": 7589,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024030.1": {
+            "cut": 8369,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024031.1": {
+            "cut": 8530,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024032.1": {
+            "cut": 9210,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024033.1": {
+            "cut": 10062,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024034.1": {
+            "cut": 10473,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024035.1": {
+            "cut": 10763,
+            "early_landmark": false,
+            "strand": "+"
+          },
+          "YP_003024036.1": {
+            "cut": 12340,
+            "early_landmark": true,
+            "strand": "+"
+          },
+          "YP_003024037.1": {
+            "cut": 14152,
+            "early_landmark": false,
+            "strand": "-"
+          },
+          "YP_003024038.1": {
+            "cut": 14750,
+            "early_landmark": true,
+            "strand": "+"
+          }
+        },
+        "size": 84008,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 20,
+            "annotated_codon_sequence": 20,
+            "cds_continuity": 13,
+            "cds_exon_membership": 13,
+            "cds_genetic_code": 13,
+            "cds_phase": 13,
+            "cds_transcript_membership": 13,
+            "coding_models": 13,
+            "coding_models_with_sequence": 13,
+            "exon_geometry": 37,
+            "transcripts": 37
+          },
+          "diagnostic_counts": {
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 6
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "trailing_partial_codon",
+              "feature": 4,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 26,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 37,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 0,
+          "profile": "biological",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 20,
+              "not_applicable": 6,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 20,
+              "not_applicable": 6,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 13,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 37,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 37,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 6
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 5.202,
+          "peak_mib": 3.95,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      }
+    },
+    "ensembl": {
+      "after": {
+        "audit": {
+          "alternative_outcomes": {
+            "count": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+          },
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "22",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "f7467c22e16ce6ff8b77084d91761ed33f2c16f50060f90ef8368d734b041933",
+          "models": {
+            "cds": {
+              "examined": 1965,
+              "expected_rejection": 1528,
+              "matched": 437,
+              "noncoding": 1528
+            },
+            "protein": {
+              "examined": 1965,
+              "expected_rejection": 1693,
+              "internal_stop": 2,
+              "matched": 272,
+              "noncoding": 1528,
+              "partial_cds": 162,
+              "unsupported_start": 1
+            },
+            "transcript": {
+              "examined": 1965,
+              "matched": 1965
+            }
+          },
+          "nonempty_regions": 11,
+          "original_annotation_rows": 17461,
+          "provider": {
+            "protein": {
+              "matched": 272,
+              "provider_available_but_rejected": 165
+            }
+          },
+          "reference_bases": 50818468,
+          "reference_bases_compared": 29490,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "22:1-1"
+            },
+            {
+              "original_rows": 6,
+              "region": "22:20017013-20017014"
+            },
+            {
+              "original_rows": 42,
+              "region": "22:20017013-20021109"
+            },
+            {
+              "original_rows": 44,
+              "region": "22:20119013-20121761"
+            },
+            {
+              "original_rows": 21,
+              "region": "22:20141421-20144169"
+            },
+            {
+              "original_rows": 3,
+              "region": "22:22087924-22090672"
+            },
+            {
+              "original_rows": 87,
+              "region": "22:23470315-23473063"
+            },
+            {
+              "original_rows": 201,
+              "region": "22:23709786-23712534"
+            },
+            {
+              "original_rows": 7,
+              "region": "22:23768226-23770974"
+            },
+            {
+              "original_rows": 15,
+              "region": "22:24050825-24053573"
+            },
+            {
+              "original_rows": 7,
+              "region": "22:24942600-24946696"
+            },
+            {
+              "original_rows": 4,
+              "region": "22:24946695-24946695"
+            },
+            {
+              "original_rows": 0,
+              "region": "22:25408211-25410258"
+            },
+            {
+              "original_rows": 0,
+              "region": "22:50818468-50818468"
+            }
+          ],
+          "sha256": {
+            "fasta": "d753072c6e20e184f161ca2c5d42a7df73b7fd68ea1480cef7656e553e846d9d",
+            "gtf": "2698170cc1030d97fb0129a1d7702fb270a5ff1e7a2f6a367c9b9fef3ccf1029",
+            "kref": "c4670e25f447f52eac69d68193fe7c8e09432c6212d4d6e8d337a4f7d4b05ea2"
+          },
+          "unique_transcript_gene_pairs": 1965
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 2600.196,
+          "peak_mib": 20.97,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "e74370977beb230ee75ea1e47b9497374f48c4dbb2d95419ab9519c3da58dc49",
+          "1": "155c3557e62da4e09c91e111583692e22a95f29dea02307fa63822bcb8ea3e54",
+          "10": "ebd2e1b0e7d27345a76aefe28aa2edc059630cd8165646f245c9978a3fafded8",
+          "11": "f11ee3e33ed29424e755b1efeb0f56476126f3cc51c266d70935c468f65b77d6",
+          "2": "9a01574ebe46d50c997a33feccdcf647410aeba695a670eb02dc73c9c23b1cec",
+          "3": "5583799704eae8eaef21d3890b8e4d8227c054f4f355a095a920f58b95336a72",
+          "4": "15f162b9759b6d088d617d7790b1905e0a3789ed23e59f76a12b003f3217481b",
+          "5": "e3e31bc0d41345028ed658fd9fec451570b6258f19b9c24f0eb819c0ebb1f725",
+          "6": "643fa5ab605d6dcdfcb97a03fc35ce765c475ca8dc93d40264d295c664dbb1c0",
+          "7": "317b65767960c77db9d0def9e13b277ddb1b8828834748b589378aee6d3e6b9e",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "size": 67939024,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 699,
+            "annotated_codon_sequence": 699,
+            "cds_continuity": 437,
+            "cds_exon_membership": 437,
+            "cds_genetic_code": 437,
+            "cds_phase": 437,
+            "cds_transcript_membership": 437,
+            "coding_models": 437,
+            "coding_models_with_sequence": 437,
+            "exon_geometry": 1965,
+            "transcripts": 1965
+          },
+          "diagnostic_counts": {
+            "internal_stop": {
+              "errors": 0,
+              "warnings": 2
+            },
+            "leading_partial_codon": {
+              "errors": 0,
+              "warnings": 28
+            },
+            "noncanonical_start": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 87
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "trailing_partial_codon",
+              "feature": 37,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 93,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 296,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 18,
+          "profile": "ensembl",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 699,
+              "not_applicable": 175,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 699,
+              "not_applicable": 175,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 118
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 1975.049,
+          "peak_mib": 23.55,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      },
+      "before": {
+        "audit": {
+          "alternative_outcomes": {
+            "count": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+          },
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "22",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "f7467c22e16ce6ff8b77084d91761ed33f2c16f50060f90ef8368d734b041933",
+          "models": {
+            "cds": {
+              "examined": 1965,
+              "expected_rejection": 1528,
+              "matched": 437,
+              "noncoding": 1528
+            },
+            "protein": {
+              "examined": 1965,
+              "expected_rejection": 1693,
+              "internal_stop": 2,
+              "matched": 272,
+              "noncoding": 1528,
+              "partial_cds": 162,
+              "unsupported_start": 1
+            },
+            "transcript": {
+              "examined": 1965,
+              "matched": 1965
+            }
+          },
+          "nonempty_regions": 11,
+          "original_annotation_rows": 17461,
+          "provider": {
+            "protein": {
+              "matched": 272,
+              "provider_available_but_rejected": 165
+            }
+          },
+          "reference_bases": 50818468,
+          "reference_bases_compared": 29490,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "22:1-1"
+            },
+            {
+              "original_rows": 6,
+              "region": "22:20017013-20017014"
+            },
+            {
+              "original_rows": 42,
+              "region": "22:20017013-20021109"
+            },
+            {
+              "original_rows": 44,
+              "region": "22:20119013-20121761"
+            },
+            {
+              "original_rows": 21,
+              "region": "22:20141421-20144169"
+            },
+            {
+              "original_rows": 3,
+              "region": "22:22087924-22090672"
+            },
+            {
+              "original_rows": 87,
+              "region": "22:23470315-23473063"
+            },
+            {
+              "original_rows": 201,
+              "region": "22:23709786-23712534"
+            },
+            {
+              "original_rows": 7,
+              "region": "22:23768226-23770974"
+            },
+            {
+              "original_rows": 15,
+              "region": "22:24050825-24053573"
+            },
+            {
+              "original_rows": 7,
+              "region": "22:24942600-24946696"
+            },
+            {
+              "original_rows": 4,
+              "region": "22:24946695-24946695"
+            },
+            {
+              "original_rows": 0,
+              "region": "22:25408211-25410258"
+            },
+            {
+              "original_rows": 0,
+              "region": "22:50818468-50818468"
+            }
+          ],
+          "sha256": {
+            "fasta": "d753072c6e20e184f161ca2c5d42a7df73b7fd68ea1480cef7656e553e846d9d",
+            "gtf": "2698170cc1030d97fb0129a1d7702fb270a5ff1e7a2f6a367c9b9fef3ccf1029",
+            "kref": "c4670e25f447f52eac69d68193fe7c8e09432c6212d4d6e8d337a4f7d4b05ea2"
+          },
+          "unique_transcript_gene_pairs": 1965
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 1686.605,
+          "peak_mib": 28.81,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "e74370977beb230ee75ea1e47b9497374f48c4dbb2d95419ab9519c3da58dc49",
+          "1": "155c3557e62da4e09c91e111583692e22a95f29dea02307fa63822bcb8ea3e54",
+          "10": "ebd2e1b0e7d27345a76aefe28aa2edc059630cd8165646f245c9978a3fafded8",
+          "11": "f11ee3e33ed29424e755b1efeb0f56476126f3cc51c266d70935c468f65b77d6",
+          "2": "9a01574ebe46d50c997a33feccdcf647410aeba695a670eb02dc73c9c23b1cec",
+          "3": "5583799704eae8eaef21d3890b8e4d8227c054f4f355a095a920f58b95336a72",
+          "4": "15f162b9759b6d088d617d7790b1905e0a3789ed23e59f76a12b003f3217481b",
+          "5": "e3e31bc0d41345028ed658fd9fec451570b6258f19b9c24f0eb819c0ebb1f725",
+          "6": "643fa5ab605d6dcdfcb97a03fc35ce765c475ca8dc93d40264d295c664dbb1c0",
+          "7": "317b65767960c77db9d0def9e13b277ddb1b8828834748b589378aee6d3e6b9e",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "size": 67939024,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 699,
+            "annotated_codon_sequence": 699,
+            "cds_continuity": 437,
+            "cds_exon_membership": 437,
+            "cds_genetic_code": 437,
+            "cds_phase": 437,
+            "cds_transcript_membership": 437,
+            "coding_models": 437,
+            "coding_models_with_sequence": 437,
+            "exon_geometry": 1965,
+            "transcripts": 1965
+          },
+          "diagnostic_counts": {
+            "internal_stop": {
+              "errors": 0,
+              "warnings": 2
+            },
+            "leading_partial_codon": {
+              "errors": 0,
+              "warnings": 28
+            },
+            "noncanonical_start": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 87
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "trailing_partial_codon",
+              "feature": 37,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 93,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 296,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 18,
+          "profile": "ensembl",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 699,
+              "not_applicable": 175,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 699,
+              "not_applicable": 175,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 118
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 1321.511,
+          "peak_mib": 26.47,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      }
+    },
+    "gencode": {
+      "after": {
+        "audit": {
+          "alternative_outcomes": {
+            "count": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+          },
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "chr22",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "c1b6a6d6f165d37b79fb5a955a4aeab48e7f0084bf90f8e675eb4e04b789ac22",
+          "models": {
+            "cds": {
+              "examined": 1965,
+              "expected_rejection": 1528,
+              "matched": 437,
+              "noncoding": 1528
+            },
+            "protein": {
+              "examined": 1965,
+              "expected_rejection": 1693,
+              "internal_stop": 2,
+              "matched": 272,
+              "noncoding": 1528,
+              "partial_cds": 162,
+              "unsupported_start": 1
+            },
+            "transcript": {
+              "examined": 1965,
+              "matched": 1965
+            }
+          },
+          "nonempty_regions": 11,
+          "original_annotation_rows": 17472,
+          "provider": {
+            "protein": {
+              "matched": 272,
+              "missing_rejected_id": 2,
+              "provider_available_but_rejected": 163
+            }
+          },
+          "reference_bases": 50818468,
+          "reference_bases_compared": 29490,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "chr22:1-1"
+            },
+            {
+              "original_rows": 6,
+              "region": "chr22:20017013-20017014"
+            },
+            {
+              "original_rows": 42,
+              "region": "chr22:20017013-20021109"
+            },
+            {
+              "original_rows": 96,
+              "region": "chr22:20551436-20554184"
+            },
+            {
+              "original_rows": 43,
+              "region": "chr22:21035243-21037991"
+            },
+            {
+              "original_rows": 201,
+              "region": "chr22:21662253-21665001"
+            },
+            {
+              "original_rows": 62,
+              "region": "chr22:21970335-21973083"
+            },
+            {
+              "original_rows": 9,
+              "region": "chr22:23536881-23539629"
+            },
+            {
+              "original_rows": 197,
+              "region": "chr22:23697838-23700586"
+            },
+            {
+              "original_rows": 21,
+              "region": "chr22:24334410-24337158"
+            },
+            {
+              "original_rows": 7,
+              "region": "chr22:24942600-24946696"
+            },
+            {
+              "original_rows": 4,
+              "region": "chr22:24946695-24946695"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:25408211-25410258"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:50818468-50818468"
+            }
+          ],
+          "sha256": {
+            "fasta": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+            "gtf": "b838ba3e7b9128dba4472b800a0424e9e36c89bd66d7fb3c9b46eea584074a2e",
+            "kref": "4eb050a5e7a1c4cc0cfc8045f8e340b372fd6e79318d9a4f9d45ca59e3d5df83"
+          },
+          "unique_transcript_gene_pairs": 1965
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 2768.856,
+          "peak_mib": 27.94,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "39b82724be90be7ed513cb98a9108177dbebd3ecc0a49b45fb1fea07056563dd",
+          "1": "f284b4464c20481c15a7297d83ce446eb35cebc4234779d9b3ffcb79e8f64589",
+          "10": "ebd2e1b0e7d27345a76aefe28aa2edc059630cd8165646f245c9978a3fafded8",
+          "11": "40a32a81e6b53ca32c729f6ef39941103458267c59ca0f4b81783fd823d43e4f",
+          "2": "62260b7eb498a0e783ce93d4d8c7eb376e40ea761a0fa16f17d9ff2f9353f549",
+          "3": "89abb681ef7719f6f4c7c0bc4f57796381feba63f97085c0bc36d00de17136a6",
+          "4": "cb7d62697c6d3d31307996d8b2aca22020bb4c4061f4ad39243a3a0b92073d5c",
+          "5": "6f6acd9a1448d9941ef2602032d7afe2d82a561b372e1f94e96eba6ce85e799a",
+          "6": "97aa6b0d10627b72555193dce393fca1c040efd817cb58f08e7c84a15422907f",
+          "7": "317b65767960c77db9d0def9e13b277ddb1b8828834748b589378aee6d3e6b9e",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "size": 68559840,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 700,
+            "annotated_codon_sequence": 700,
+            "cds_continuity": 437,
+            "cds_exon_membership": 437,
+            "cds_genetic_code": 437,
+            "cds_phase": 437,
+            "cds_transcript_membership": 437,
+            "coding_models": 437,
+            "coding_models_with_sequence": 437,
+            "exon_geometry": 1965,
+            "transcripts": 1965
+          },
+          "diagnostic_counts": {
+            "annotated_codon_sequence": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "internal_stop": {
+              "errors": 0,
+              "warnings": 2
+            },
+            "leading_partial_codon": {
+              "errors": 0,
+              "warnings": 28
+            },
+            "noncanonical_start": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 87
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "trailing_partial_codon",
+              "feature": 31,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 190,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 303,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 19,
+          "profile": "gencode",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 700,
+              "not_applicable": 174,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 700,
+              "not_applicable": 174,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 119
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 2224.927,
+          "peak_mib": 25.64,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      },
+      "before": {
+        "audit": {
+          "alternative_outcomes": {
+            "count": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+          },
+          "cli_strands": [
+            "+",
+            "-"
+          ],
+          "contig": "chr22",
+          "difference_examples": [],
+          "exit": 0,
+          "model_outcomes_sha256": "c1b6a6d6f165d37b79fb5a955a4aeab48e7f0084bf90f8e675eb4e04b789ac22",
+          "models": {
+            "cds": {
+              "examined": 1965,
+              "expected_rejection": 1528,
+              "matched": 437,
+              "noncoding": 1528
+            },
+            "protein": {
+              "examined": 1965,
+              "expected_rejection": 1693,
+              "internal_stop": 2,
+              "matched": 272,
+              "noncoding": 1528,
+              "partial_cds": 162,
+              "unsupported_start": 1
+            },
+            "transcript": {
+              "examined": 1965,
+              "matched": 1965
+            }
+          },
+          "nonempty_regions": 11,
+          "original_annotation_rows": 17472,
+          "provider": {
+            "protein": {
+              "matched": 272,
+              "missing_rejected_id": 2,
+              "provider_available_but_rejected": 163
+            }
+          },
+          "reference_bases": 50818468,
+          "reference_bases_compared": 29490,
+          "region_comparisons": [
+            {
+              "original_rows": 0,
+              "region": "chr22:1-1"
+            },
+            {
+              "original_rows": 6,
+              "region": "chr22:20017013-20017014"
+            },
+            {
+              "original_rows": 42,
+              "region": "chr22:20017013-20021109"
+            },
+            {
+              "original_rows": 96,
+              "region": "chr22:20551436-20554184"
+            },
+            {
+              "original_rows": 43,
+              "region": "chr22:21035243-21037991"
+            },
+            {
+              "original_rows": 201,
+              "region": "chr22:21662253-21665001"
+            },
+            {
+              "original_rows": 62,
+              "region": "chr22:21970335-21973083"
+            },
+            {
+              "original_rows": 9,
+              "region": "chr22:23536881-23539629"
+            },
+            {
+              "original_rows": 197,
+              "region": "chr22:23697838-23700586"
+            },
+            {
+              "original_rows": 21,
+              "region": "chr22:24334410-24337158"
+            },
+            {
+              "original_rows": 7,
+              "region": "chr22:24942600-24946696"
+            },
+            {
+              "original_rows": 4,
+              "region": "chr22:24946695-24946695"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:25408211-25410258"
+            },
+            {
+              "original_rows": 0,
+              "region": "chr22:50818468-50818468"
+            }
+          ],
+          "sha256": {
+            "fasta": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+            "gtf": "b838ba3e7b9128dba4472b800a0424e9e36c89bd66d7fb3c9b46eea584074a2e",
+            "kref": "4eb050a5e7a1c4cc0cfc8045f8e340b372fd6e79318d9a4f9d45ca59e3d5df83"
+          },
+          "unique_transcript_gene_pairs": 1965
+        },
+        "build": {
+          "bytes": 0,
+          "ms": 2321.015,
+          "peak_mib": 22.31,
+          "returncode": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "data_sections": {
+          "0": "39b82724be90be7ed513cb98a9108177dbebd3ecc0a49b45fb1fea07056563dd",
+          "1": "f284b4464c20481c15a7297d83ce446eb35cebc4234779d9b3ffcb79e8f64589",
+          "10": "ebd2e1b0e7d27345a76aefe28aa2edc059630cd8165646f245c9978a3fafded8",
+          "11": "40a32a81e6b53ca32c729f6ef39941103458267c59ca0f4b81783fd823d43e4f",
+          "2": "62260b7eb498a0e783ce93d4d8c7eb376e40ea761a0fa16f17d9ff2f9353f549",
+          "3": "89abb681ef7719f6f4c7c0bc4f57796381feba63f97085c0bc36d00de17136a6",
+          "4": "cb7d62697c6d3d31307996d8b2aca22020bb4c4061f4ad39243a3a0b92073d5c",
+          "5": "6f6acd9a1448d9941ef2602032d7afe2d82a561b372e1f94e96eba6ce85e799a",
+          "6": "97aa6b0d10627b72555193dce393fca1c040efd817cb58f08e7c84a15422907f",
+          "7": "317b65767960c77db9d0def9e13b277ddb1b8828834748b589378aee6d3e6b9e",
+          "9": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "size": 68559840,
+        "validation": {
+          "checks": {
+            "annotated_codon_geometry": 700,
+            "annotated_codon_sequence": 700,
+            "cds_continuity": 437,
+            "cds_exon_membership": 437,
+            "cds_genetic_code": 437,
+            "cds_phase": 437,
+            "cds_transcript_membership": 437,
+            "coding_models": 437,
+            "coding_models_with_sequence": 437,
+            "exon_geometry": 1965,
+            "transcripts": 1965
+          },
+          "diagnostic_counts": {
+            "annotated_codon_sequence": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "internal_stop": {
+              "errors": 0,
+              "warnings": 2
+            },
+            "leading_partial_codon": {
+              "errors": 0,
+              "warnings": 28
+            },
+            "noncanonical_start": {
+              "errors": 0,
+              "warnings": 1
+            },
+            "trailing_partial_codon": {
+              "errors": 0,
+              "warnings": 87
+            }
+          },
+          "errors": 0,
+          "examples": [
+            {
+              "code": "trailing_partial_codon",
+              "feature": 31,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 190,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            },
+            {
+              "code": "trailing_partial_codon",
+              "feature": 303,
+              "message": "CDS terminates within a codon",
+              "severity": "warning"
+            }
+          ],
+          "exit": 0,
+          "ok": true,
+          "omitted_diagnostics": 19,
+          "profile": "gencode",
+          "rule_coverage": {
+            "annotated_codon_geometry": {
+              "checked": 700,
+              "not_applicable": 174,
+              "skipped": 0
+            },
+            "annotated_codon_sequence": {
+              "checked": 700,
+              "not_applicable": 174,
+              "skipped": 0
+            },
+            "cds_continuity": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_exon_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_genetic_code": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_phase": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "cds_transcript_membership": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "coding_models_with_sequence": {
+              "checked": 437,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "exon_geometry": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            },
+            "transcripts": {
+              "checked": 1965,
+              "not_applicable": 0,
+              "skipped": 0
+            }
+          },
+          "warnings": 119
+        },
+        "verify": {
+          "bytes": 3,
+          "ms": 1340.271,
+          "peak_mib": 26.84,
+          "returncode": 0,
+          "sha256": "dc51b8c96c2d745df3bd5590d990230a482fd247123599548e0632fdbf97fc22"
+        }
+      }
+    }
+  },
+  "inputs": {
+    "22.fa.gz": "d753072c6e20e184f161ca2c5d42a7df73b7fd68ea1480cef7656e553e846d9d",
+    "chr22.fa.gz": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+    "chr22.gtf": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5",
+    "chrM.fa.gz": "4f7735feca8d21054553df68ce6bdca8f188dbcc5f4fba9a5778393be6446581",
+    "chrM.gtf": "697d692bc8d7f005db5adee421d8f95fdb578a6bfed2a298f10e6c57f5c5d4c8",
+    "chrM.pep": "26d2bb4404cc26f48521d74774b22f31a8f7bff9e8aafbbbfe58fd345f49e8fa",
+    "ensembl.gtf": "2698170cc1030d97fb0129a1d7702fb270a5ff1e7a2f6a367c9b9fef3ccf1029",
+    "ensembl.pep.gz": "c51944dc7e44a72d7370d208a24a038d5a4672f8d2af32b5ea9df039b8e2ffd5",
+    "gencode.gtf": "b838ba3e7b9128dba4472b800a0424e9e36c89bd66d7fb3c9b46eea584074a2e",
+    "gencode.pep.gz": "7599db960a59e6bada98ff4676c1243d5b0d66b6f40c9c2cc6cc3314cc4588cc"
+  },
+  "refseq_inputs": {
+    "links": "668e02d0c438d1012688cae73018e781135ec895fc58cd86e5e06517a25389f4",
+    "proteins": "06a7a492f8d435466fbd50ddfc219ed55399a9c1651150e8cb1d8e48cdd0930b"
+  },
+  "tools": {
+    "after": {
+      "batch": "03db0d40ca45b07e98e30eaf835b6ce868d8fc71757b22285e1382d8734d8362",
+      "binary": "262165026d272e0acf3609b7c9c67a48540ebe6c7b91a38cfc70177d6f3909c7",
+      "probe": "8f3366ed4493946d08982551cf5fc5ead9bc24b8326513d120e3cf9acdc83441"
+    },
+    "before": {
+      "batch": "e7a0d51b689c73f9ddbc1bde1146e9033d909d2e6fab9fdf4ff44bfc2ba58930",
+      "binary": "37b5ace67df387c9bc39919c50a323f1063ab35b733b28b1aade7d6478ff9f51",
+      "probe": "de8feb0e6e6ff7f173bc029aa77d9c98e6f0337522d25edec70332d2bbd56f5e"
+    }
+  }
+}

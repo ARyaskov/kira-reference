@@ -1,0 +1,154 @@
+{
+  "audit_sha256": "e7a0d51b689c73f9ddbc1bde1146e9033d909d2e6fab9fdf4ff44bfc2ba58930",
+  "binary_sha256": "37b5ace67df387c9bc39919c50a323f1063ab35b733b28b1aade7d6478ff9f51",
+  "datasets": {
+    "chr22": {
+      "gff3": {
+        "counts": {
+          "cds_exact": 83,
+          "cds_same_rejection": 1203,
+          "cds_terminal_stop_only": 2724,
+          "cds_terminal_stop_only_rejected_protein": 13,
+          "protein_exact": 13,
+          "protein_same_rejection": 1286,
+          "protein_terminal_stop_only": 2724,
+          "transcript_exact": 4023
+        },
+        "differences": []
+      },
+      "gff3_loci": 4023,
+      "input_fasta_sha256": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+      "input_gtf_sha256": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5",
+      "input_loci": 4023,
+      "outcomes_sha256": {
+        "gff3": "feee33dc3ccca40b20fd4746715b9b6920d50041ff0451e701423b9910b269aa",
+        "roundtrip": "25f117c58539db282f00aa1e5f9096b6f7584ae881f687846115a4bf2f92ee38",
+        "source": "25f117c58539db282f00aa1e5f9096b6f7584ae881f687846115a4bf2f92ee38"
+      },
+      "roundtrip": {
+        "counts": {
+          "cds_exact": 2820,
+          "cds_same_rejection": 1203,
+          "protein_exact": 2737,
+          "protein_same_rejection": 1286,
+          "transcript_exact": 4023
+        },
+        "differences": []
+      },
+      "roundtrip_loci": 4023
+    },
+    "chrM": {
+      "gff3": {
+        "counts": {
+          "cds_exact": 6,
+          "cds_same_rejection": 24,
+          "cds_terminal_stop_only": 7,
+          "protein_same_rejection": 30,
+          "protein_terminal_stop_only": 7,
+          "transcript_exact": 37
+        },
+        "differences": []
+      },
+      "gff3_loci": 37,
+      "input_fasta_sha256": "4f7735feca8d21054553df68ce6bdca8f188dbcc5f4fba9a5778393be6446581",
+      "input_gtf_sha256": "697d692bc8d7f005db5adee421d8f95fdb578a6bfed2a298f10e6c57f5c5d4c8",
+      "input_loci": 37,
+      "outcomes_sha256": {
+        "gff3": "40fc86a4e56815cf7c1bcba53ae47719054a791e590d7d7c2611308dcf6788b9",
+        "roundtrip": "93519297188afdb0ef554b24c97b9a1fe4b41b9da6aa0ff4a0885c005c15a859",
+        "source": "93519297188afdb0ef554b24c97b9a1fe4b41b9da6aa0ff4a0885c005c15a859"
+      },
+      "partial_mito_proteins": {
+        "gff3": {
+          "matched": 13
+        },
+        "roundtrip": {
+          "matched": 13
+        },
+        "source": {
+          "matched": 13
+        }
+      },
+      "refseq_proteins_sha256": "26d2bb4404cc26f48521d74774b22f31a8f7bff9e8aafbbbfe58fd345f49e8fa",
+      "roundtrip": {
+        "counts": {
+          "cds_exact": 13,
+          "cds_same_rejection": 24,
+          "protein_exact": 7,
+          "protein_same_rejection": 30,
+          "transcript_exact": 37
+        },
+        "differences": []
+      },
+      "roundtrip_loci": 37
+    },
+    "ensembl": {
+      "gff3": {
+        "counts": {
+          "cds_exact": 128,
+          "cds_same_rejection": 1528,
+          "cds_terminal_stop_only": 272,
+          "cds_terminal_stop_only_rejected_protein": 37,
+          "protein_same_rejection": 1693,
+          "protein_terminal_stop_only": 272,
+          "transcript_exact": 1965
+        },
+        "differences": []
+      },
+      "gff3_loci": 1965,
+      "input_fasta_sha256": "d753072c6e20e184f161ca2c5d42a7df73b7fd68ea1480cef7656e553e846d9d",
+      "input_gtf_sha256": "2698170cc1030d97fb0129a1d7702fb270a5ff1e7a2f6a367c9b9fef3ccf1029",
+      "input_loci": 1965,
+      "outcomes_sha256": {
+        "gff3": "38e7c390e1e33f980b5dba09f7cfd2dce418a8d19912eee9f56b0e4b37d71ab9",
+        "roundtrip": "1841ec8c4416781c2534cd2b898a3220fa4fd666992d3d7a594ffeb40c987561",
+        "source": "1841ec8c4416781c2534cd2b898a3220fa4fd666992d3d7a594ffeb40c987561"
+      },
+      "roundtrip": {
+        "counts": {
+          "cds_exact": 437,
+          "cds_same_rejection": 1528,
+          "protein_exact": 272,
+          "protein_same_rejection": 1693,
+          "transcript_exact": 1965
+        },
+        "differences": []
+      },
+      "roundtrip_loci": 1965
+    },
+    "gencode": {
+      "gff3": {
+        "counts": {
+          "cds_exact": 128,
+          "cds_same_rejection": 1528,
+          "cds_terminal_stop_only": 272,
+          "cds_terminal_stop_only_rejected_protein": 37,
+          "protein_same_rejection": 1693,
+          "protein_terminal_stop_only": 272,
+          "transcript_exact": 1965
+        },
+        "differences": []
+      },
+      "gff3_loci": 1965,
+      "input_fasta_sha256": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+      "input_gtf_sha256": "b838ba3e7b9128dba4472b800a0424e9e36c89bd66d7fb3c9b46eea584074a2e",
+      "input_loci": 1965,
+      "outcomes_sha256": {
+        "gff3": "745a287f95e23ec92cdb1936f80084baddda4d097fafa3dbb6c7f9ce8353fea3",
+        "roundtrip": "b7d8ccfc10a6a8f04795f18186017dc10590f3fa3d74b03d582d56060b261bdc",
+        "source": "b7d8ccfc10a6a8f04795f18186017dc10590f3fa3d74b03d582d56060b261bdc"
+      },
+      "roundtrip": {
+        "counts": {
+          "cds_exact": 437,
+          "cds_same_rejection": 1528,
+          "protein_exact": 272,
+          "protein_same_rejection": 1693,
+          "transcript_exact": 1965
+        },
+        "differences": []
+      },
+      "roundtrip_loci": 1965
+    }
+  }
+}

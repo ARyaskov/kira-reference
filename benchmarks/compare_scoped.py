@@ -24,7 +24,13 @@ def compare(before, after, data):
             for index in range(50_000):
                 writer.write(f">c{index}\nAcGT\n")
         result["synthetic_fasta"] = digest(fasta)
+        many = root / "many.kref"
+        subprocess.run([before, "build", "--fasta", fasta, "--out", many], check=True)
         workloads = {
+            "stats": ["stats", db],
+            "query": ["query", db, "--type", "exon", "--region", "chr22:50769513-50783636"],
+            "many_verify": ["verify", many, "--fasta", fasta],
+            "many_dict": ["dict", "--db", many],
             "get": ["get", db, "--id", "XM_047441103.1"],
             "region": ["region", db, "--region", "chr22:50769513-50783636"],
             "children": ["children", db, "--id", "XM_047441103.1"],

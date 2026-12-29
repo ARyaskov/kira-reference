@@ -95,7 +95,7 @@ def compare(args):
         for key in ("gtf", "fasta"):
             if before["audit"]["sha256"][key] != after["audit"]["sha256"][key]:
                 raise ValueError(f"{name}: changed source {key}")
-        for key in ("models", "provider", "region_comparisons", "model_outcomes_sha256"):
+        for key in ("models", "provider", "region_comparisons", "model_outcomes_sha256", "alternative_outcomes"):
             if before["audit"][key] != after["audit"][key]:
                 raise ValueError(f"{name}: unexpected change in {key}")
         if name == "chr22":
@@ -110,7 +110,7 @@ def compare(args):
                 if probe["id_index"]["native"]["checksum"] != before["probe"]["id_index"]["native"]["checksum"]:
                     raise ValueError("ID posting checksum mismatch")
     if args.reviewed:
-        refseq.require_reviewed_panel(result)
+        refseq.require_reviewed_panel(result, require_details=True)
         if not args.native_mito:
             raise ValueError("reviewed comparisons require the native mitochondrial GFF3")
     if args.native_mito:

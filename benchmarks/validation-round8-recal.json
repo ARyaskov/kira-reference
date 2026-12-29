@@ -1,0 +1,84 @@
+{
+  "input": {
+    "alignment_records": 28548,
+    "hg002_bam_range": "115077746347-115083788019",
+    "hg002_source": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/data/AshkenazimTrio/HG002_NA24385_son/NIST_Illumina_2x250bps/novoalign_bams/HG002.GRCh38.2x250.bam",
+    "region": "chr22:20000001-20100000",
+    "sha256": {
+      "bam": "bb5fc58b29e79335afc0447ec0b0c7e1612cbc96eeea72431b5c619c8791534e",
+      "cram": "4ed4b0635797d655fa0956872151f13467a14c5d5cf4684d7e7a5e8933b52c9b",
+      "fasta": "ce3ee1ca39356238f7aee438a40a88b4f1b9d80b316b263e16fb12402212d10f"
+    }
+  },
+  "pairs": [
+    {
+      "bam": {
+        "after": {
+          "block_output_operations": 0,
+          "body_sha256": "1b665a5cdbbf9b1755dcd4ce3bd11da0e30535448e3ff274bf61a29582f9c595",
+          "calibrated_cells": 4693,
+          "logical_spill_bytes_read": 686314080,
+          "logical_spill_bytes_written": 686314080,
+          "peak_entries": 1025,
+          "peak_sites": 259,
+          "records": 100483,
+          "rss_bytes": 74153984,
+          "seconds": 16.77,
+          "spill_runs": 7062,
+          "system_seconds": 5.85,
+          "user_seconds": 4.94
+        },
+        "before": {
+          "block_output_operations": 0,
+          "body_sha256": "1b665a5cdbbf9b1755dcd4ce3bd11da0e30535448e3ff274bf61a29582f9c595",
+          "calibrated_cells": 4693,
+          "peak_entries": 1025,
+          "peak_sites": 353,
+          "records": 100483,
+          "rss_bytes": 74088448,
+          "seconds": 34.08,
+          "spill_runs": 7342,
+          "system_seconds": 11.79,
+          "user_seconds": 5.51
+        }
+      },
+      "cram": {
+        "after": {
+          "block_output_operations": 0,
+          "body_sha256": "1b665a5cdbbf9b1755dcd4ce3bd11da0e30535448e3ff274bf61a29582f9c595",
+          "calibrated_cells": 4693,
+          "logical_spill_bytes_read": 686314080,
+          "logical_spill_bytes_written": 686314080,
+          "peak_entries": 1025,
+          "peak_sites": 259,
+          "records": 100483,
+          "rss_bytes": 87834624,
+          "seconds": 20.26,
+          "spill_runs": 7062,
+          "system_seconds": 6.67,
+          "user_seconds": 5.19
+        },
+        "before": {
+          "block_output_operations": 0,
+          "body_sha256": "1b665a5cdbbf9b1755dcd4ce3bd11da0e30535448e3ff274bf61a29582f9c595",
+          "calibrated_cells": 4693,
+          "peak_entries": 1025,
+          "peak_sites": 353,
+          "records": 100483,
+          "rss_bytes": 80510976,
+          "seconds": 43.91,
+          "spill_runs": 7342,
+          "system_seconds": 12.85,
+          "user_seconds": 5.72
+        }
+      }
+    }
+  ],
+  "pending": 1024,
+  "scope": "One pair per format. Candidate with the final algorithm and earlier diagnostic line formatting.",
+  "tools": {
+    "after": "80d2fdab28ce7d96614b7f1b6bc581e3cbbb8bb5614552860438adbecbf35144",
+    "bcftools": "eb5ba454f68750bf6fc251bae9ca66773bfd6f7aaa8d2e13c8202146462702c0",
+    "before": "c67ebc9f2b82bae01db71c6e925e9235e9fc480de5f028ce518a85a9e7d369ba"
+  }
+}

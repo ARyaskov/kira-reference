@@ -9,6 +9,19 @@ from refseq import compare, read_links
 
 
 class RefSeqPanel(unittest.TestCase):
+    def test_review_requires_alternative_products_and_exclusion_reasons(self):
+        import copy
+        import json
+        from refseq import require_reviewed_panel
+        panel = json.loads(Path(__file__).with_name("validation-round8.json").read_text())
+        require_reviewed_panel(panel, require_details=True)
+        for path in (("refseq", "unresolved"), ("audit", "alternative_outcomes")):
+            changed = copy.deepcopy(panel)
+            for side in ("before", "after"):
+                del changed["datasets"]["chr22"][side][path[0]][path[1]]
+            with self.assertRaises(ValueError):
+                require_reviewed_panel(changed, require_details=True)
+
     def test_difference_and_rejection_are_distinct_from_missing_versions(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "links.txt.gz"
@@ -26,6 +39,8 @@ class RefSeqPanel(unittest.TestCase):
             self.assertEqual(report["counts"], dict(matched=1, different=1,
                                                     rejected_with_product=1, missing_emitted=1))
             self.assertEqual(report["differences"][0]["first_difference"], 2)
+            self.assertEqual([(row["provider"], row["observed"]) for row in report["unresolved"]],
+                             [("no_link", "emitted"), ("present", "partial_cds")])
             with self.assertRaises(ValueError):
                 compare(rows, links, [("NP_1.1", "MK")])
             with gzip.open(path, "at") as stream:

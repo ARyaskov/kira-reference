@@ -1,5 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import json
 import os
 import subprocess
 import sys
@@ -53,6 +54,10 @@ class LocusOracle(unittest.TestCase):
             fixture(path)
             subprocess.run([binary, "build", "--annotation", "in.gtf", "--fasta", "in.fa",
                             "--out", "in.kref"], cwd=path, check=True)
-            subprocess.run([sys.executable, "-B", Path(__file__).with_name("validate_real.py").resolve(),
+            report = subprocess.check_output([sys.executable, "-B", Path(__file__).with_name("validate_real.py").resolve(),
                             binary, "in.kref", "in.gtf", "in.fa", "--batch",
-                            root / "examples" / "transcript_audit"], cwd=path, check=True)
+                            root / "examples" / "transcript_audit"], cwd=path)
+            self.assertEqual(json.loads(report)["alternative_outcomes"], {
+                "count": 4,
+                "sha256": "c3d955804e7e396d3153a66b1f0f8130864499ecbc706b1233303eb18697c7cc",
+            })

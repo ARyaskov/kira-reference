@@ -83,9 +83,10 @@ fn query(path: &str) -> Result<(), kira_reference::Error> {
 ```
 
 The library's default database open takes an owned, checksum-verified snapshot.
-The CLI selects just the required tables for identity, dictionary and
-sequence commands. Automatic opening can page large tables from private
-temporary files. Buffered access verifies requested tables and reads sequence
+The CLI selects the required tables for identity, dictionary, sequence,
+statistics, query and graph operations. Graph-aware exports retain the
+full reader. Pass `--tmp-dir` to database queries to place paged snapshots
+in a specific directory. Buffered access verifies requested tables and reads sequence
 blocks on demand with per-block checksums. Use `ReferenceDb::open_buffered`
 and `copy_sequence` for the same behavior from Rust. For
 trusted immutable generations, the CLI flag `--mmap-immutable` enables lazy
@@ -94,7 +95,7 @@ immutability requirement. [Library examples](docs/LIBRARY_API.md)
 
 ## Performance and interoperability
 
-See the [chr22, chrM, GENCODE and Ensembl comparison](docs/VALIDATION_ROUND4.md)
+See the [chr22, chrM, GENCODE and Ensembl comparison](docs/VALIDATION_ROUND8.md)
 for paired release measurements and independent source checks. The historical
 [synthetic benchmark](docs/BENCHMARKS.md) used a different file layout. The
 [KIRA integration review](docs/KIRA_INTEGRATION.md) identifies verified
@@ -114,3 +115,31 @@ The in-memory kira_kv_engine index borrows keys from the opened database,
 checks full keys on every hit and retains ordered feature IDs. It costs
 additional startup time and memory proportional to the selected postings.
 The default reader and KREF v1 disk layout are unchanged.
+
+With `--features exact-index`, `get-batch` reads exact IDs, one per line.
+It emits JSON lines with the input ID and an array of zero-based physical
+row numbers. Missing keys produce an empty array. Repeated keys preserve
+input order. The additional index budget is an estimate in bytes. The
+default is 64 MiB. A zero budget forces native KREF lookups.
+
+```sh
+kira-reference get-batch reference.kref --ids identifiers.txt
+kira-reference get-batch reference.kref --ids - --attribute gene_id --index-budget 0
+```
+
+### Coding boundaries and diagnostics
+
+Complete three-prime genePredExt models include their terminal stop by
+default. For a producer that stores it separately, build with
+`--gene-pred-stop-policy separate`. Plain genePred and refFlat lack explicit
+end statuses. The JSON translation report distinguishes observed statuses
+from effective assumptions in `cds_end_evidence`. Use
+`--require-annotated-completeness` to require known statuses on both ends.
+It is independent of `--allow-partial`. With `translate --json`, runtime
+failures emit one error object with the stage and code, then exit nonzero.
+Argument parsing errors and failures writing stdout remain CLI errors.
+
+GTF and GFF3 export preserve unresolved included-stop requirements.
+Use `--require-resolved-stop-conversion` to reject unresolved conversions.
+See [coding boundaries](docs/CDS_BOUNDARIES.md) and
+[translation policies](docs/CDS_TRANSLATION.md).

@@ -41,12 +41,18 @@ def compare(records, links, fasta):
     totals = Counter()
     differences = []
     bindings = []
+    unresolved = []
     for tx, outcome in observations:
         protein = links.get(tx)
         expected = products.get(protein)
         bindings.append(json.dumps([
             tx, protein, outcome.get("code"), sequence_hash(outcome.get("sequence")), sequence_hash(expected),
         ], separators=(",", ":")))
+        if expected is None or "sequence" not in outcome:
+            unresolved.append(dict(transcript=tx, protein=protein,
+                                   provider="no_link" if protein is None else
+                                   "missing_version" if expected is None else "present",
+                                   observed=outcome.get("code", "emitted")))
         if expected is None:
             totals["missing_emitted" if "sequence" in outcome else "missing_rejected"] += 1
         elif "sequence" not in outcome:
@@ -66,7 +72,7 @@ def compare(records, links, fasta):
         raise ValueError("no comparable versioned RefSeq products")
     digest = hashlib.sha256("\n".join(sorted(bindings)).encode("ascii")).hexdigest()
     return dict(counts=dict(totals), coding_loci=len(observations), differences=differences,
-                linked_outcomes_sha256=digest)
+                linked_outcomes_sha256=digest, unresolved=sorted(unresolved, key=lambda row: row["transcript"]))
 
 
 def audit(batch, db, links, proteins, fasta_records):
@@ -78,7 +84,7 @@ def audit(batch, db, links, proteins, fasta_records):
     return report
 
 
-def require_reviewed_panel(panel):
+def require_reviewed_panel(panel, *, require_details=False):
     """Freeze independent outcomes as well as requiring before/after parity."""
     from pathlib import Path
     reviewed = json.loads(Path(__file__).with_name("validation-round5.json").read_text())
@@ -86,10 +92,19 @@ def require_reviewed_panel(panel):
         if panel.get(key) != reviewed[key]:
             raise ValueError(f"unreviewed {key}")
     bindings = json.loads(Path(__file__).with_name("reviewed-models.json").read_text())
+    details = None
+    if require_details:
+        details = json.loads(Path(__file__).with_name("validation-round8.json").read_text())["datasets"]
     for name, prior in reviewed["datasets"].items():
         expected = prior["after"]
         for side in ("before", "after"):
             current = panel["datasets"][name][side]
+            if details:
+                reference = details[name]["after"]
+                if current["audit"].get("alternative_outcomes") != reference["audit"]["alternative_outcomes"]:
+                    raise ValueError(f"unreviewed alternative products for {name}/{side}")
+                if name == "chr22" and current["refseq"].get("unresolved") != reference["refseq"]["unresolved"]:
+                    raise ValueError(f"unreviewed RefSeq exclusions for {side}")
             if current["audit"].get("model_outcomes_sha256") != bindings[name]:
                 raise ValueError(f"unreviewed model outcomes for {name}/{side}")
             if name == "chr22" and current.get("refseq", {}).get("linked_outcomes_sha256") != bindings["links"]:
@@ -97,7 +112,7 @@ def require_reviewed_panel(panel):
             for key in ("refseq", "rotated"):
                 value = current.get(key)
                 if key == "refseq" and value is not None:
-                    value = {k: v for k, v in value.items() if k != "linked_outcomes_sha256"}
+                    value = {k: v for k, v in value.items() if k not in ("linked_outcomes_sha256", "unresolved")}
                 if value != expected.get(key):
                     raise ValueError(f"unreviewed {name}/{side}/{key}")
             for key in ("models", "provider", "region_comparisons"):

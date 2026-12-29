@@ -1,0 +1,331 @@
+{
+  "after": {
+    "adjacent_exons": [
+      [
+        "1",
+        "6"
+      ],
+      [
+        "7",
+        "9"
+      ]
+    ],
+    "basic_gene_pred": {
+      "exit": 0,
+      "report": {
+        "cds_end_evidence": [
+          {
+            "effective_status": "complete",
+            "source": "unavailable",
+            "status": "unknown"
+          },
+          {
+            "effective_status": "complete",
+            "source": "unavailable",
+            "status": "unknown"
+          }
+        ],
+        "cds_ends": [
+          "unknown",
+          "unknown"
+        ],
+        "genetic_code": 1,
+        "genetic_code_evidence": {
+          "annotation_rows": [],
+          "contig_policy": false
+        },
+        "genetic_code_source": "standard_default",
+        "id": "gp",
+        "operation": "translate",
+        "partial": false,
+        "phase": 0,
+        "phase_source": "assumed_zero",
+        "possible_internal_stops": [],
+        "protein": "MK*",
+        "status": "ok",
+        "unresolved_codons": 0
+      }
+    },
+    "fragmented_stop": [
+      [
+        "7",
+        "7"
+      ],
+      [
+        "8",
+        "9"
+      ]
+    ],
+    "gene_pred_ext": {
+      "exit": 1,
+      "report": {
+        "code": "missing_terminal_stop",
+        "error": "missing_terminal_stop",
+        "exception_evidence": [],
+        "id": "gpe",
+        "message": "complete CDS lacks an included terminal stop codon",
+        "operation": "translate",
+        "stage": "translation",
+        "status": "error"
+      }
+    },
+    "missing_stop": {
+      "converted": {
+        "exit": 1,
+        "report": {
+          "code": "missing_terminal_stop",
+          "error": "missing_terminal_stop",
+          "exception_evidence": [],
+          "id": "t",
+          "message": "complete CDS lacks an included terminal stop codon",
+          "operation": "translate",
+          "stage": "translation",
+          "status": "error"
+        }
+      },
+      "source": {
+        "exit": 1,
+        "report": {
+          "code": "missing_terminal_stop",
+          "error": "missing_terminal_stop",
+          "exception_evidence": [],
+          "id": "t",
+          "message": "complete CDS lacks an included terminal stop codon",
+          "operation": "translate",
+          "stage": "translation",
+          "status": "error"
+        }
+      }
+    },
+    "separate_end": {
+      "exit": 0,
+      "report": {
+        "cds_end_evidence": [
+          {
+            "effective_status": "complete",
+            "source": "gene_pred_ext",
+            "status": "complete"
+          },
+          {
+            "effective_status": "complete",
+            "source": "gene_pred_ext",
+            "status": "complete"
+          }
+        ],
+        "cds_ends": [
+          "complete",
+          "complete"
+        ],
+        "genetic_code": 1,
+        "genetic_code_evidence": {
+          "annotation_rows": [],
+          "contig_policy": false
+        },
+        "genetic_code_source": "standard_default",
+        "id": "gpe",
+        "operation": "translate",
+        "partial": false,
+        "phase": 0,
+        "phase_source": "annotated",
+        "possible_internal_stops": [],
+        "protein": "MK",
+        "status": "ok",
+        "unresolved_codons": 0
+      }
+    },
+    "table_11": {
+      "exit": 0,
+      "report": {
+        "cds_end_evidence": [
+          {
+            "effective_status": "complete",
+            "source": "unavailable",
+            "status": "unknown"
+          },
+          {
+            "effective_status": "complete",
+            "source": "unavailable",
+            "status": "unknown"
+          }
+        ],
+        "cds_ends": [
+          "unknown",
+          "unknown"
+        ],
+        "genetic_code": 11,
+        "genetic_code_evidence": {
+          "annotation_rows": [],
+          "contig_policy": true
+        },
+        "genetic_code_source": "annotation_or_reference",
+        "id": "gp",
+        "operation": "translate",
+        "partial": false,
+        "phase": 0,
+        "phase_source": "assumed_zero",
+        "possible_internal_stops": [],
+        "protein": "MK*",
+        "status": "ok",
+        "unresolved_codons": 0
+      }
+    },
+    "table_4": {
+      "exit": 0,
+      "report": {
+        "cds_end_evidence": [
+          {
+            "effective_status": "complete",
+            "source": "unavailable",
+            "status": "unknown"
+          },
+          {
+            "effective_status": "complete",
+            "source": "unavailable",
+            "status": "unknown"
+          }
+        ],
+        "cds_ends": [
+          "unknown",
+          "unknown"
+        ],
+        "genetic_code": 4,
+        "genetic_code_evidence": {
+          "annotation_rows": [],
+          "contig_policy": true
+        },
+        "genetic_code_source": "annotation_or_reference",
+        "id": "gp",
+        "operation": "translate",
+        "partial": false,
+        "phase": 0,
+        "phase_source": "assumed_zero",
+        "possible_internal_stops": [],
+        "protein": "MW*",
+        "status": "ok",
+        "unresolved_codons": 0
+      }
+    },
+    "unknown_strand": {
+      "diagnostics": {
+        "unknown_cds_strand": {
+          "errors": 1,
+          "warnings": 0
+        }
+      },
+      "exit": 1,
+      "sequence_checks": {
+        "checked": 0,
+        "not_applicable": 0,
+        "skipped": 1
+      }
+    }
+  },
+  "before": {
+    "adjacent_exons": [
+      [
+        "1",
+        "9"
+      ]
+    ],
+    "basic_gene_pred": {
+      "exit": 0,
+      "report": {
+        "cds_ends": [
+          "complete",
+          "complete"
+        ],
+        "genetic_code": 1,
+        "genetic_code_evidence": {
+          "annotation_rows": [],
+          "contig_policy": false
+        },
+        "genetic_code_source": "standard_default",
+        "id": "gp",
+        "partial": false,
+        "phase": 0,
+        "phase_source": "assumed_zero",
+        "possible_internal_stops": [],
+        "protein": "MK*",
+        "unresolved_codons": 0
+      }
+    },
+    "fragmented_stop": [
+      [
+        "7",
+        "9"
+      ],
+      [
+        "7",
+        "7"
+      ],
+      [
+        "8",
+        "9"
+      ]
+    ],
+    "gene_pred_ext": {
+      "exit": 0,
+      "report": {
+        "cds_ends": [
+          "complete",
+          "complete"
+        ],
+        "genetic_code": 1,
+        "genetic_code_evidence": {
+          "annotation_rows": [],
+          "contig_policy": false
+        },
+        "genetic_code_source": "standard_default",
+        "id": "gpe",
+        "partial": false,
+        "phase": 0,
+        "phase_source": "annotated",
+        "possible_internal_stops": [],
+        "protein": "MK",
+        "unresolved_codons": 0
+      }
+    },
+    "missing_stop": {
+      "converted": {
+        "exit": 0,
+        "report": {
+          "cds_ends": [
+            "complete",
+            "complete"
+          ],
+          "genetic_code": 1,
+          "genetic_code_evidence": {
+            "annotation_rows": [],
+            "contig_policy": false
+          },
+          "genetic_code_source": "standard_default",
+          "id": "t",
+          "partial": false,
+          "phase": 0,
+          "phase_source": "annotated",
+          "possible_internal_stops": [],
+          "protein": "MK",
+          "unresolved_codons": 0
+        }
+      },
+      "source": {
+        "exit": 1,
+        "report": {
+          "error": "missing_terminal_stop",
+          "exception_evidence": [],
+          "id": "t",
+          "message": "complete GFF3 CDS lacks an included terminal stop codon"
+        }
+      }
+    },
+    "unknown_strand": {
+      "diagnostics": {},
+      "exit": 0,
+      "sequence_checks": {
+        "checked": 1,
+        "not_applicable": 0,
+        "skipped": 0
+      }
+    }
+  }
+}

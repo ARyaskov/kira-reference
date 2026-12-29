@@ -452,6 +452,20 @@ def compare_alternatives(observed, genome, rows, genetic_code, differences, *, l
                 differences.append(f"{observed['id']} {key}: incorrect {op}")
 
 
+def alternative_observations(locus, observed):
+    """Bind outcomes to the locus and coding model, including failed products."""
+    for model_id, products in observed.get("alternatives", {}).items():
+        for op in ("cds", "protein"):
+            outcome = products[op]
+            sequence = outcome.get("sequence")
+            digest = hashlib.sha256(sequence.encode("ascii")).hexdigest() if sequence is not None else None
+            yield locus, model_id, op, outcome.get("code", ""), digest
+
+
+def outcome_digest(rows):
+    return hashlib.sha256(json.dumps(sorted(rows), separators=(",", ":")).encode()).hexdigest()
+
+
 def audit_models(args, genomes, records, sequence_output):
     annotated = group_loci(records)
     by_name = defaultdict(list)
@@ -466,6 +480,7 @@ def audit_models(args, genomes, records, sequence_output):
     provider_counts = {op: Counter() for op in provider}
     differences = []
     observations = []
+    alternatives = []
     observed_ids = set()
     cli_strands = set()
     with subprocess.Popen([args.batch.resolve(), args.reference], stdout=subprocess.PIPE, text=True) as proc:
@@ -483,6 +498,7 @@ def audit_models(args, genomes, records, sequence_output):
                 continue
             observed_ids.add(tx)
             genome = genomes[tx[1]]
+            alternatives.extend(alternative_observations(tx, observed))
             compare_alternatives(
                 observed, genome, annotated[tx], args.genetic_code, differences,
                 legacy_policy=args.legacy_coding_policy,
@@ -535,8 +551,8 @@ def audit_models(args, genomes, records, sequence_output):
     for op, values in provider_counts.items():
         if not (values["matched"] + values["different"]) or values["missing_provider_id"]:
             differences.append(f"{op}: incomplete provider comparison: {dict(values)}")
-    fingerprint = hashlib.sha256(json.dumps(sorted(observations), separators=(",", ":")).encode()).hexdigest()
-    return counts, provider_counts, differences, sorted(cli_strands), fingerprint
+    return (counts, provider_counts, differences, sorted(cli_strands), outcome_digest(observations),
+            {"count": len(alternatives) // 2, "sha256": outcome_digest(alternatives)})
 
 
 def mismatch(got, expected, label):
@@ -626,14 +642,14 @@ def validate(args):
 
 
     assert nonempty_regions >= min(5, len(comparisons)), "insufficient regional coverage"
-    models, provider, differences, cli_strands, fingerprint = audit_models(args, genomes, records, sequence_output)
+    models, provider, differences, cli_strands, fingerprint, alternatives = audit_models(args, genomes, records, sequence_output)
 
     print(json.dumps({
         "contig": contig if len(genomes) == 1 else sorted(genomes), "reference_bases": sum(map(len, genomes.values())),
         "original_annotation_rows": len(records), "unique_transcript_gene_pairs": len(expected_map),
         "reference_bases_compared": compared_bases, "nonempty_regions": nonempty_regions,
         "region_comparisons": comparisons,
-        "model_outcomes_sha256": fingerprint, "models": models, "provider": provider, "cli_strands": cli_strands,
+        "alternative_outcomes": alternatives, "model_outcomes_sha256": fingerprint, "models": models, "provider": provider, "cli_strands": cli_strands,
         "difference_examples": differences[:20],
         "sha256": {"kref": digest(args.reference), "gtf": digest(args.gtf), "fasta": digest(args.fasta)},
     }, sort_keys=True))

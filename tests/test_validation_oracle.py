@@ -78,3 +78,15 @@ class ValidationOracle(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AlternativeProducts(unittest.TestCase):
+    def test_alternate_model_reassignment_changes_digest(self):
+        from validate_real import alternative_observations, outcome_digest
+        def digest(a, b):
+            row = {"alternatives": {"A": a, "B": b}}
+            return outcome_digest(alternative_observations(("tx", "c", "+"), row))
+        x = {"cds": {"sequence": "ATG"}, "protein": {"sequence": "M"}}
+        y = {"cds": {"sequence": "ATC"}, "protein": {"code": "partial_cds"}}
+        self.assertNotEqual(digest(x, y), digest(y, x))
+        self.assertNotEqual(digest(x, y), digest(x, dict(y, protein={"code": "internal_stop"})))

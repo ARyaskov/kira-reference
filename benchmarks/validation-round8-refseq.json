@@ -1,0 +1,19 @@
+{
+  "compared_bases": 696,
+  "compared_residues": 231,
+  "contig": "chr22",
+  "genomic_position_1based": 19029533,
+  "inputs": {
+    "fasta": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+    "genbank": "61d4cab97e5edcdce3aebcc2215c2945acf8c7071765b4bdc3a56b47defa9a8e",
+    "gtf": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5"
+  },
+  "protein": "NP_001382956.1",
+  "provider_codon": "TCC",
+  "provider_residue": "S",
+  "reference_codon": "CCC",
+  "reference_residue": "P",
+  "residue_1based": 4,
+  "transcript": "NM_001396027.1",
+  "transcript_position_1based": 10
+}
