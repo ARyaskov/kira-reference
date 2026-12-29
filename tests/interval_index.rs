@@ -83,3 +83,26 @@ fn rare_types_match_coordinate_only_readers_in_coordinate_order() {
         [(FeatureId(1), 0), (FeatureId(0), 0)]
     );
 }
+
+#[test]
+fn dense_ties_stream_on_one_contig_and_preserve_both_distance_policies() {
+    use kira_reference::DistancePolicy;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ties");
+    let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    let text = "c\ts\texon\t1\t3\t.\t+\t.\t.\n".repeat(1500)
+        + &"c\ts\texon\t5\t6\t.\t+\t.\t.\n".repeat(1500)
+        + "d\ts\texon\t4\t4\t.\t+\t.\t.\n";
+    b.add_annotation(text.as_bytes(), Format::Gff3).unwrap();
+    b.finish(&path).unwrap();
+    let db = ReferenceDb::open(&path).unwrap();
+    for (policy, d) in [(DistancePolicy::Gap, 0), (DistancePolicy::Bedtools, 1)] {
+        let rows = db
+            .nearest_iter("c", Interval::new(3, 4).unwrap(), Some("exon"), policy)
+            .unwrap();
+        assert!(
+            rows.map(Result::unwrap)
+                .eq((0..3000).map(|i| (FeatureId(i), d)))
+        );
+    }
+}

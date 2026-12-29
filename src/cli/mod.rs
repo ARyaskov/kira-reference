@@ -527,11 +527,40 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             distance,
             distance_policy,
         } => {
-            let scope = if query.view.kind.is_some() {
-                ReferenceScope::Query
-            } else {
-                ReferenceScope::Interval
-            };
+            let kind = query.view.kind.as_deref();
+            if distance
+                && (!matches!(query.view.format, OutputFormat::Tsv) || query.view.with_parents)
+            {
+                return Err(error(
+                    "--distance requires TSV output without --with-parents",
+                ));
+            }
+            let mut scope = ReferenceScope::Interval;
+            // Avoid loading features and coordinates for a globally absent type.
+            // Under memory pressure use only the coordinate snapshot.
+            if let Some(kind) = kind
+                && !cli.mmap_immutable
+                && !circular
+                && !matches!(query.view.format, OutputFormat::Gff3 | OutputFormat::Gtf)
+                && !query.view.with_parents
+                && !query.view.require_resolved_stop_conversion
+            {
+                let header = ReferenceDb::inspect(query.view.database.path())?;
+                if header.feature_count.saturating_mul(256) <= cli.memory_limit as u64 {
+                    let (_, interval) = parse_region(&query.region)?;
+                    if interval.is_empty() {
+                        return Err(error("nearest query requires a nonempty interval"));
+                    }
+                    let probe = open_subset(&query.view.database, ReferenceScope::Postings)?;
+                    let count = probe.type_frequency(kind)?;
+                    if count == 0 {
+                        return Ok(());
+                    }
+                    if count <= 1024 {
+                        scope = ReferenceScope::Query;
+                    }
+                }
+            }
             let db = open_view(&query.view, scope)?;
             let (contig, interval, tail) = if circular {
                 query_spans(&db, &query.region)?
@@ -543,12 +572,24 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 Distance::Gap => kira_reference::DistancePolicy::Gap,
                 Distance::Bedtools => kira_reference::DistancePolicy::Bedtools,
             };
-            let nearest = if circular {
-                ReferenceDb::nearest_circular
-            } else {
-                ReferenceDb::nearest_with_policy
-            };
-            let kind = query.view.kind.as_deref();
+            if !circular {
+                let rows = db.nearest_iter(contig, interval, kind, policy)?;
+                if distance {
+                    for row in rows {
+                        let (id, value) = row?;
+                        write_tsv(output, db.feature(id)?, Some(value))?;
+                    }
+                } else {
+                    emit_view(
+                        output,
+                        &db,
+                        rows.map(|row| row.map(|(id, _)| id)),
+                        &query.view,
+                    )?;
+                }
+                return Ok(());
+            }
+            let nearest = ReferenceDb::nearest_circular;
             let mut ids = nearest(&db, contig, interval, kind, policy)?;
             if let Some(span) = tail {
                 ids.extend(nearest(&db, contig, span, kind, policy)?);
@@ -558,11 +599,6 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 }
             }
             if distance {
-                if !matches!(query.view.format, OutputFormat::Tsv) || query.view.with_parents {
-                    return Err(error(
-                        "--distance requires TSV output without --with-parents",
-                    ));
-                }
                 for (id, value) in ids {
                     write_tsv(output, db.feature(id)?, Some(value))?;
                 }

@@ -345,6 +345,11 @@ impl ReferenceDb {
         self.lookup_count()
     }
 
+    /// Count physical rows without decoding their feature payload.
+    pub fn type_frequency(&self, kind: &str) -> Result<usize, Error> {
+        Ok(self.posting_range(Lookup::Type(kind))?.len())
+    }
+
     pub(crate) fn posting_range(&self, query: Lookup<'_>) -> Result<std::ops::Range<usize>, Error> {
         let count = self.posting_count()?;
         let key = query.key();

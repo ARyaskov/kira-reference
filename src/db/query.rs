@@ -189,8 +189,22 @@ impl ReferenceDb {
         kind: Option<&str>,
         policy: DistancePolicy,
     ) -> Result<Vec<(FeatureId, u64)>, Error> {
+        self.nearest_iter(contig, interval, kind, policy)?.collect()
+    }
+
+    /// Yield ties in coordinate order. Sparse postings use a bounded sort.
+    /// Dense queries determine the minimum before streaming the tied interval.
+    pub fn nearest_iter<'a>(
+        &'a self,
+        contig: &str,
+        interval: Interval,
+        kind: Option<&'a str>,
+        policy: DistancePolicy,
+    ) -> Result<impl Iterator<Item = Result<(FeatureId, u64), Error>> + 'a, Error> {
+        let mut sparse = Vec::new();
+        let mut best = u64::MAX;
         // For nonempty intervals the largest possible gap is u64::MAX - 2.
-        let distance = |position: Interval, gap: u64| {
+        let distance = move |position: Interval, gap: u64| {
             gap + u64::from(policy == DistancePolicy::Bedtools && !position.overlaps(interval))
         };
         self.require_table(COORDINATES)?;
@@ -204,70 +218,104 @@ impl ReferenceDb {
         // For rare kinds, probing the type index bounds work even when no
         // candidate exists on this contig. Coordinate-only readers retain
         // the original pruning path. Cap random reads for common kinds.
-        if let Some(kind) = kind
-            && self.require_table(LOOKUP).is_ok()
-        {
-            let range = self.posting_range(Lookup::Type(kind))?;
-            if range.len() <= ((high - low) / 16).clamp(16, 1024) {
-                let mut best = u64::MAX;
-                let mut hits = Vec::new();
-                for index in range {
-                    let id = self.posting_id(index)?;
-                    let row = self.feature(id)?;
-                    let pos = row.interval;
-                    if row.contig != contig || pos.is_empty() || row.kind != kind {
-                        continue;
+        let range = kind
+            .filter(|_| self.require_table(LOOKUP).is_ok())
+            .map(|k| self.posting_range(Lookup::Type(k)))
+            .transpose()?
+            .filter(|range| range.len() <= ((high - low) / 16).clamp(16, 1024));
+        let scan = range.is_none();
+        if let (Some(range), Some(kind)) = (range, kind) {
+            for index in range {
+                let id = self.posting_id(index)?;
+                let row = self.feature(id)?;
+                let pos = row.interval;
+                if row.contig != contig || pos.is_empty() || row.kind != kind {
+                    continue;
+                }
+                let gap = interval
+                    .start()
+                    .saturating_sub(pos.end())
+                    .max(pos.start().saturating_sub(interval.end()));
+                let d = distance(pos, gap);
+                if d < best {
+                    sparse.clear();
+                    best = d;
+                }
+                if d == best {
+                    sparse.push((pos.start(), pos.end(), id));
+                }
+            }
+            sparse.sort_unstable();
+        } else {
+            let middle = partition(low, high, |index| {
+                Ok(self.coordinate(index)?.1.start() < interval.start())
+            })?;
+            let mut cursor = interval_index::Cursor::new(count, low..middle, true);
+            while let Some(leaf) = cursor.next(interval.start().saturating_sub(best), |index| {
+                self.interval_maximum(index)
+            })? {
+                for index in leaf.rev() {
+                    let (_, position, id) = self.coordinate(index)?;
+                    if !position.is_empty()
+                        && (kind.is_none() || Some(self.feature(id)?.kind) == kind)
+                    {
+                        best = best.min(distance(
+                            position,
+                            interval.start().saturating_sub(position.end()),
+                        ));
                     }
+                }
+            }
+
+            for index in middle..high {
+                let (_, position, id) = self.coordinate(index)?;
+                let gap = position.start().saturating_sub(interval.end());
+                if gap > best {
+                    break;
+                }
+                if !position.is_empty() && (kind.is_none() || Some(self.feature(id)?.kind) == kind)
+                {
+                    best = best.min(distance(position, gap));
+                }
+            }
+        }
+        let stop = if scan && best != u64::MAX {
+            partition(low, high, |i| {
+                Ok(self.coordinate(i)?.1.start() <= interval.end().saturating_add(best))
+            })?
+        } else {
+            low
+        };
+        let mut cursor = interval_index::Cursor::new(count, low..stop, false);
+        let mut leaf = 0..0;
+        let mut next = move || -> Result<Option<(FeatureId, u64)>, Error> {
+            loop {
+                if let Some(index) = leaf.next() {
+                    let (_, pos, id) = self.coordinate(index)?;
                     let gap = interval
                         .start()
                         .saturating_sub(pos.end())
                         .max(pos.start().saturating_sub(interval.end()));
-                    let d = distance(pos, gap);
-                    if d < best {
-                        hits.clear();
-                        best = d;
+                    if !pos.is_empty()
+                        && distance(pos, gap) == best
+                        && (kind.is_none() || Some(self.feature(id)?.kind) == kind)
+                    {
+                        return Ok(Some((id, best)));
                     }
-                    if d == best {
-                        hits.push((pos.start(), pos.end(), id));
-                    }
-                }
-                hits.sort_unstable();
-                return Ok(hits.into_iter().map(|(_, _, id)| (id, best)).collect());
-            }
-        }
-        let middle = partition(low, high, |index| {
-            Ok(self.coordinate(index)?.1.start() < interval.start())
-        })?;
-        let mut best = u64::MAX;
-        let mut nearest = Vec::new();
-        let mut cursor = interval_index::Cursor::new(count, low..middle, true);
-        while let Some(leaf) = cursor.next(interval.start().saturating_sub(best), |index| {
-            self.interval_maximum(index)
-        })? {
-            for index in leaf.rev() {
-                let (_, position, id) = self.coordinate(index)?;
-                if !position.is_empty() && (kind.is_none() || Some(self.feature(id)?.kind) == kind)
+                } else if let Some(block) = cursor
+                    .next(interval.start().saturating_sub(best), |i| {
+                        self.interval_maximum(i)
+                    })?
                 {
-                    update_nearest(
-                        &mut nearest,
-                        &mut best,
-                        id,
-                        distance(position, interval.start().saturating_sub(position.end())),
-                    );
+                    leaf = block;
+                } else {
+                    return Ok(None);
                 }
             }
-        }
-        nearest.reverse();
-        for index in middle..high {
-            let (_, position, id) = self.coordinate(index)?;
-            let gap = position.start().saturating_sub(interval.end());
-            if gap > best {
-                break;
-            }
-            if !position.is_empty() && (kind.is_none() || Some(self.feature(id)?.kind) == kind) {
-                update_nearest(&mut nearest, &mut best, id, distance(position, gap));
-            }
-        }
-        Ok(nearest)
+        };
+        Ok(sparse
+            .into_iter()
+            .map(move |(_, _, id)| Ok((id, best)))
+            .chain(std::iter::from_fn(move || next().transpose())))
     }
 }
