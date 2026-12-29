@@ -85,6 +85,12 @@ def compare(args):
                     proc = subprocess.run([tools["probe"], directory / "chr22.kref"],
                                           capture_output=True, check=True)
                     row["probe"] = json.loads(proc.stdout)
+                if side == "after" and getattr(args, "verify_annotations", False):
+                    # Keep the extra source comparison outside both timed workloads.
+                    subprocess.run([tools["binary"], "verify", directory / (name + ".kref"),
+                                    "--annotation", args.data / (name + ".gtf")],
+                                   check=True, stdout=subprocess.DEVNULL)
+                    row["verified_annotation"] = result["inputs"][name + ".gtf"]
                 pair[side] = row
                 print(name, side, row["audit"]["models"]["protein"], flush=True)
         before, after = pair["before"], pair["after"]
@@ -136,6 +142,8 @@ if __name__ == "__main__":
             parser.add_argument(f"{side}_{program}", type=Path)
     parser.add_argument("data", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--verify-annotations", action="store_true",
+                        help="verify each original GTF against the candidate manifest outside timing")
     parser.add_argument("--require-mito-overrides", action="store_true")
     parser.add_argument("--native-mito", type=Path)
     parser.add_argument("--reviewed", action="store_true", help="require reviewed coverage and exact provider outcomes")

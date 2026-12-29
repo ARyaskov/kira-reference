@@ -1,0 +1,768 @@
+{
+  "binaries": {
+    "after": "1615a7c881f411b9e63020178476dc468372d69439fa71dce79dd4a0295f180f",
+    "before": "3d47d28716ff9a0faeff7d9a2b21155144e0ae473aeea415796f4e6095f1fbdc"
+  },
+  "datasets": {
+    "chr22": {
+      "genes": 1274,
+      "gtf_sha256": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5",
+      "median": {
+        "after": {
+          "count": {
+            "ms": 14.2635,
+            "peak_mib": 8.1015
+          },
+          "index": {
+            "ms": 530.292,
+            "peak_mib": 50.593999999999994
+          },
+          "inspect": {
+            "ms": 7.6175,
+            "peak_mib": 6.8985
+          },
+          "validate": {
+            "ms": 7.427,
+            "peak_mib": 6.836
+          }
+        },
+        "before": {
+          "count": {
+            "ms": 14.344999999999999,
+            "peak_mib": 8.2035
+          },
+          "index": {
+            "ms": 205.5435,
+            "peak_mib": 50.8595
+          },
+          "inspect": {
+            "ms": 7.651,
+            "peak_mib": 6.859
+          },
+          "validate": {
+            "ms": 7.3105,
+            "peak_mib": 6.8125
+          }
+        }
+      },
+      "pairs": [
+        {
+          "after": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 12.834,
+              "ms": 13.897,
+              "peak_mib": 8.109,
+              "stdout_sha256": "4ae0ea53d31369df8c6566fe80fb7e28d5a435ca8944d834aa91fc4a90e8e666"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 154.179,
+              "kci_sha256": "8353b2eac4a1eed1235984cacce693d806f081d18f3780931e57cd69f4eb7180",
+              "ms": 900.182,
+              "peak_mib": 50.891,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.697,
+              "ms": 7.509,
+              "peak_mib": 6.891,
+              "stdout_sha256": "4757a254a8be50eed3edf244b41ce747c739727846af96184552b337232e6948"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.606,
+              "ms": 7.039,
+              "peak_mib": 6.828,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "before": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 13.013,
+              "ms": 15.465,
+              "peak_mib": 8.266,
+              "stdout_sha256": "4ae0ea53d31369df8c6566fe80fb7e28d5a435ca8944d834aa91fc4a90e8e666"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 156.469,
+              "kci_sha256": "8353b2eac4a1eed1235984cacce693d806f081d18f3780931e57cd69f4eb7180",
+              "ms": 267.801,
+              "peak_mib": 51.266,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 6.049,
+              "ms": 8.143,
+              "peak_mib": 6.859,
+              "stdout_sha256": "4757a254a8be50eed3edf244b41ce747c739727846af96184552b337232e6948"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.486,
+              "ms": 7.5,
+              "peak_mib": 6.828,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        },
+        {
+          "after": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 13.235,
+              "ms": 14.63,
+              "peak_mib": 8.094,
+              "stdout_sha256": "4ae0ea53d31369df8c6566fe80fb7e28d5a435ca8944d834aa91fc4a90e8e666"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 150.853,
+              "kci_sha256": "8353b2eac4a1eed1235984cacce693d806f081d18f3780931e57cd69f4eb7180",
+              "ms": 160.402,
+              "peak_mib": 50.297,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.817,
+              "ms": 7.726,
+              "peak_mib": 6.906,
+              "stdout_sha256": "4757a254a8be50eed3edf244b41ce747c739727846af96184552b337232e6948"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.83,
+              "ms": 7.815,
+              "peak_mib": 6.844,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "before": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 12.144,
+              "ms": 13.225,
+              "peak_mib": 8.141,
+              "stdout_sha256": "4ae0ea53d31369df8c6566fe80fb7e28d5a435ca8944d834aa91fc4a90e8e666"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 135.039,
+              "kci_sha256": "8353b2eac4a1eed1235984cacce693d806f081d18f3780931e57cd69f4eb7180",
+              "ms": 143.286,
+              "peak_mib": 50.453,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.513,
+              "ms": 7.159,
+              "peak_mib": 6.859,
+              "stdout_sha256": "4757a254a8be50eed3edf244b41ce747c739727846af96184552b337232e6948"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.857,
+              "ms": 7.121,
+              "peak_mib": 6.797,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        }
+      ],
+      "sam_sha256": "b5ede8baad7033316828c5b8cc2789d74200107002caf73ae5a3bd66f9d9f8f5",
+      "uniquely_assigned_reads": 1124
+    },
+    "chrM": {
+      "genes": 37,
+      "gtf_sha256": "697d692bc8d7f005db5adee421d8f95fdb578a6bfed2a298f10e6c57f5c5d4c8",
+      "median": {
+        "after": {
+          "count": {
+            "ms": 81.096,
+            "peak_mib": 7.289
+          },
+          "index": {
+            "ms": 6.967499999999999,
+            "peak_mib": 7.093500000000001
+          },
+          "inspect": {
+            "ms": 6.4455,
+            "peak_mib": 6.8985
+          },
+          "validate": {
+            "ms": 9.908,
+            "peak_mib": 6.843500000000001
+          }
+        },
+        "before": {
+          "count": {
+            "ms": 7.282,
+            "peak_mib": 7.3045
+          },
+          "index": {
+            "ms": 9.6175,
+            "peak_mib": 7.133
+          },
+          "inspect": {
+            "ms": 18.5565,
+            "peak_mib": 6.859500000000001
+          },
+          "validate": {
+            "ms": 9.624500000000001,
+            "peak_mib": 6.797
+          }
+        }
+      },
+      "pairs": [
+        {
+          "after": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.144,
+              "ms": 5.854,
+              "peak_mib": 7.297,
+              "stdout_sha256": "df5b7b157da253a754598c47f5bbce2e4651ed8115fff274e57bf7f384c824dc"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.216,
+              "kci_sha256": "f838f324f29e884866c207724c2689c2536122dbcd072bc1c8440fcafdb595b6",
+              "ms": 7.457,
+              "peak_mib": 7.109,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.351,
+              "ms": 6.075,
+              "peak_mib": 6.891,
+              "stdout_sha256": "d7814ea77a135adedeca6e5afb3d8b22e0e0b05a0f8191227321350f0a542587"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.36,
+              "ms": 5.559,
+              "peak_mib": 6.812,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "before": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.101,
+              "ms": 6.482,
+              "peak_mib": 7.281,
+              "stdout_sha256": "df5b7b157da253a754598c47f5bbce2e4651ed8115fff274e57bf7f384c824dc"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 7.658,
+              "kci_sha256": "f838f324f29e884866c207724c2689c2536122dbcd072bc1c8440fcafdb595b6",
+              "ms": 9.841,
+              "peak_mib": 7.141,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.497,
+              "ms": 6.363,
+              "peak_mib": 6.844,
+              "stdout_sha256": "d7814ea77a135adedeca6e5afb3d8b22e0e0b05a0f8191227321350f0a542587"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.09,
+              "ms": 6.974,
+              "peak_mib": 6.797,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        },
+        {
+          "after": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 8.82,
+              "ms": 156.338,
+              "peak_mib": 7.281,
+              "stdout_sha256": "df5b7b157da253a754598c47f5bbce2e4651ed8115fff274e57bf7f384c824dc"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.92,
+              "kci_sha256": "f838f324f29e884866c207724c2689c2536122dbcd072bc1c8440fcafdb595b6",
+              "ms": 6.478,
+              "peak_mib": 7.078,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.434,
+              "ms": 6.816,
+              "peak_mib": 6.906,
+              "stdout_sha256": "d7814ea77a135adedeca6e5afb3d8b22e0e0b05a0f8191227321350f0a542587"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 7.426,
+              "ms": 14.257,
+              "peak_mib": 6.875,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "before": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.716,
+              "ms": 8.082,
+              "peak_mib": 7.328,
+              "stdout_sha256": "df5b7b157da253a754598c47f5bbce2e4651ed8115fff274e57bf7f384c824dc"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 6.271,
+              "kci_sha256": "f838f324f29e884866c207724c2689c2536122dbcd072bc1c8440fcafdb595b6",
+              "ms": 9.394,
+              "peak_mib": 7.125,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 8.062,
+              "ms": 30.75,
+              "peak_mib": 6.875,
+              "stdout_sha256": "d7814ea77a135adedeca6e5afb3d8b22e0e0b05a0f8191227321350f0a542587"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 6.381,
+              "ms": 12.275,
+              "peak_mib": 6.797,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        }
+      ],
+      "sam_sha256": "4669dd6b256171e54b4abe73191a4fc5818a0b886f823edabaf7d0af3fd9bb0c",
+      "uniquely_assigned_reads": 37
+    },
+    "ensembl": {
+      "genes": 413,
+      "gtf_sha256": "2698170cc1030d97fb0129a1d7702fb270a5ff1e7a2f6a367c9b9fef3ccf1029",
+      "median": {
+        "after": {
+          "count": {
+            "ms": 8.192499999999999,
+            "peak_mib": 7.656499999999999
+          },
+          "index": {
+            "ms": 67.5645,
+            "peak_mib": 33.804500000000004
+          },
+          "inspect": {
+            "ms": 6.5280000000000005,
+            "peak_mib": 6.906
+          },
+          "validate": {
+            "ms": 5.92,
+            "peak_mib": 6.8205
+          }
+        },
+        "before": {
+          "count": {
+            "ms": 8.288,
+            "peak_mib": 7.6955
+          },
+          "index": {
+            "ms": 68.944,
+            "peak_mib": 33.914
+          },
+          "inspect": {
+            "ms": 6.4555,
+            "peak_mib": 6.836
+          },
+          "validate": {
+            "ms": 5.923500000000001,
+            "peak_mib": 6.8125
+          }
+        }
+      },
+      "pairs": [
+        {
+          "after": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 6.491,
+              "ms": 8.167,
+              "peak_mib": 7.625,
+              "stdout_sha256": "d587949a5dbafde432fe275e90779416f4d0a99b267a808613317a4bea118cd1"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 62.891,
+              "kci_sha256": "c55cb6285258576323eb91e48a84ca3a10ac52ab15c4b6b18a30918773a81c7d",
+              "ms": 65.8,
+              "peak_mib": 33.828,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.411,
+              "ms": 6.277,
+              "peak_mib": 6.906,
+              "stdout_sha256": "6dc96b530e57d2aa84fbe4bbf4684bbd577b19df0c764c88d7b90cadbfa1f6fa"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.165,
+              "ms": 5.841,
+              "peak_mib": 6.844,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "before": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 6.62,
+              "ms": 8.439,
+              "peak_mib": 7.703,
+              "stdout_sha256": "d587949a5dbafde432fe275e90779416f4d0a99b267a808613317a4bea118cd1"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 64.513,
+              "kci_sha256": "c55cb6285258576323eb91e48a84ca3a10ac52ab15c4b6b18a30918773a81c7d",
+              "ms": 71.354,
+              "peak_mib": 33.859,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.613,
+              "ms": 6.409,
+              "peak_mib": 6.828,
+              "stdout_sha256": "6dc96b530e57d2aa84fbe4bbf4684bbd577b19df0c764c88d7b90cadbfa1f6fa"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.436,
+              "ms": 6.102,
+              "peak_mib": 6.797,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        },
+        {
+          "after": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 6.463,
+              "ms": 8.218,
+              "peak_mib": 7.688,
+              "stdout_sha256": "d587949a5dbafde432fe275e90779416f4d0a99b267a808613317a4bea118cd1"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 65.629,
+              "kci_sha256": "c55cb6285258576323eb91e48a84ca3a10ac52ab15c4b6b18a30918773a81c7d",
+              "ms": 69.329,
+              "peak_mib": 33.781,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.828,
+              "ms": 6.779,
+              "peak_mib": 6.906,
+              "stdout_sha256": "6dc96b530e57d2aa84fbe4bbf4684bbd577b19df0c764c88d7b90cadbfa1f6fa"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.405,
+              "ms": 5.999,
+              "peak_mib": 6.797,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "before": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 6.433,
+              "ms": 8.137,
+              "peak_mib": 7.688,
+              "stdout_sha256": "d587949a5dbafde432fe275e90779416f4d0a99b267a808613317a4bea118cd1"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 63.638,
+              "kci_sha256": "c55cb6285258576323eb91e48a84ca3a10ac52ab15c4b6b18a30918773a81c7d",
+              "ms": 66.534,
+              "peak_mib": 33.969,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.651,
+              "ms": 6.502,
+              "peak_mib": 6.844,
+              "stdout_sha256": "6dc96b530e57d2aa84fbe4bbf4684bbd577b19df0c764c88d7b90cadbfa1f6fa"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.108,
+              "ms": 5.745,
+              "peak_mib": 6.828,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        }
+      ],
+      "sam_sha256": "08e1f00ebd1d76ac3e8187a75a76a823aeec1323b44a14a15f797b61013baa30",
+      "uniquely_assigned_reads": 382
+    },
+    "gencode": {
+      "genes": 413,
+      "gtf_sha256": "b838ba3e7b9128dba4472b800a0424e9e36c89bd66d7fb3c9b46eea584074a2e",
+      "median": {
+        "after": {
+          "count": {
+            "ms": 8.406500000000001,
+            "peak_mib": 7.640499999999999
+          },
+          "index": {
+            "ms": 73.332,
+            "peak_mib": 30.515500000000003
+          },
+          "inspect": {
+            "ms": 7.7655,
+            "peak_mib": 6.938
+          },
+          "validate": {
+            "ms": 7.608499999999999,
+            "peak_mib": 6.797
+          }
+        },
+        "before": {
+          "count": {
+            "ms": 8.929,
+            "peak_mib": 7.711
+          },
+          "index": {
+            "ms": 83.6105,
+            "peak_mib": 30.664
+          },
+          "inspect": {
+            "ms": 6.563000000000001,
+            "peak_mib": 6.875
+          },
+          "validate": {
+            "ms": 6.614,
+            "peak_mib": 6.828
+          }
+        }
+      },
+      "pairs": [
+        {
+          "after": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 6.522,
+              "ms": 8.173,
+              "peak_mib": 7.609,
+              "stdout_sha256": "5471b67eaa0608ccb2095c888e4279c15ac5a7844283ee234674bf09bb3a27a2"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 68.034,
+              "kci_sha256": "ba90d555cc58d810749b1bfd9e8f9d21ee537bf2a3c6ca82815dccf28ef6818a",
+              "ms": 73.764,
+              "peak_mib": 30.547,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.353,
+              "ms": 7.695,
+              "peak_mib": 6.938,
+              "stdout_sha256": "7dcdd6d88fff19d5a024d7379778e275dc5ebbb45bea1ef6dbd4ba09fd1d1c0a"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.842,
+              "ms": 6.624,
+              "peak_mib": 6.797,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "before": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 6.772,
+              "ms": 9.407,
+              "peak_mib": 7.703,
+              "stdout_sha256": "5471b67eaa0608ccb2095c888e4279c15ac5a7844283ee234674bf09bb3a27a2"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 75.232,
+              "kci_sha256": "ba90d555cc58d810749b1bfd9e8f9d21ee537bf2a3c6ca82815dccf28ef6818a",
+              "ms": 83.122,
+              "peak_mib": 30.594,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.183,
+              "ms": 6.583,
+              "peak_mib": 6.859,
+              "stdout_sha256": "7dcdd6d88fff19d5a024d7379778e275dc5ebbb45bea1ef6dbd4ba09fd1d1c0a"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.293,
+              "ms": 6.545,
+              "peak_mib": 6.812,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        },
+        {
+          "after": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 6.844,
+              "ms": 8.64,
+              "peak_mib": 7.672,
+              "stdout_sha256": "5471b67eaa0608ccb2095c888e4279c15ac5a7844283ee234674bf09bb3a27a2"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 68.958,
+              "kci_sha256": "ba90d555cc58d810749b1bfd9e8f9d21ee537bf2a3c6ca82815dccf28ef6818a",
+              "ms": 72.9,
+              "peak_mib": 30.484,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.794,
+              "ms": 7.836,
+              "peak_mib": 6.938,
+              "stdout_sha256": "7dcdd6d88fff19d5a024d7379778e275dc5ebbb45bea1ef6dbd4ba09fd1d1c0a"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 6.969,
+              "ms": 8.593,
+              "peak_mib": 6.797,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "before": {
+            "count": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 6.933,
+              "ms": 8.451,
+              "peak_mib": 7.719,
+              "stdout_sha256": "5471b67eaa0608ccb2095c888e4279c15ac5a7844283ee234674bf09bb3a27a2"
+            },
+            "index": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 68.623,
+              "kci_sha256": "ba90d555cc58d810749b1bfd9e8f9d21ee537bf2a3c6ca82815dccf28ef6818a",
+              "ms": 84.099,
+              "peak_mib": 30.734,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "inspect": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 4.566,
+              "ms": 6.543,
+              "peak_mib": 6.891,
+              "stdout_sha256": "7dcdd6d88fff19d5a024d7379778e275dc5ebbb45bea1ef6dbd4ba09fd1d1c0a"
+            },
+            "validate": {
+              "block_inputs": 0,
+              "block_outputs": 0,
+              "cpu_ms": 5.067,
+              "ms": 6.683,
+              "peak_mib": 6.844,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        }
+      ],
+      "sam_sha256": "6b310791cbac6c5284d28680574f282d0c2293b34dd7021f06fbc6837886e17b",
+      "uniquely_assigned_reads": 382
+    }
+  }
+}

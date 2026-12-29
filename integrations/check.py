@@ -10,7 +10,7 @@ import tempfile
 from prepare import PROJECTS, REFERENCE
 
 SUITES = {
-    "kira-count": ["--test", "kref", "--test", "indexed_and_cram"],
+    "kira-count": ["--test", "kref", "--test", "indexed_and_cram", "--test", "cli_integration"],
     "kira-bam": ["--test", "reference_concordance", "cram_uses_kref"],
     "kira-ls-aligner": ["--test", "kref"],
     "kira-bio-tools": ["--test", "kref", "--test", "mpileup_indel_regressions",

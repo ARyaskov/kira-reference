@@ -1,0 +1,29 @@
+{
+  "cache_state": "inputs pre-read, OS residency uncontrolled",
+  "cli": "eed379ebd397723a6839963b42ac0410316c7115a6e3179557bce10188ae970a",
+  "identity": "afe14fadc58955941345dbab1356012a624912565337ebbce52834d6517f3d3a",
+  "kref": "4eb050a5e7a1c4cc0cfc8045f8e340b372fd6e79318d9a4f9d45ca59e3d5df83",
+  "probe": "32a5eef9cf9dcb806c2715eacbd4ead2e04374f9514f2239644d85961389bd5e",
+  "stages": {
+    "fasta_bytes_decoded": 51834845,
+    "fasta_other_us": 903939,
+    "fasta_read_decode_us": 253128,
+    "finish_us": 3951569,
+    "gtf_bytes_read": 14399518,
+    "gtf_other_us": 323967,
+    "gtf_read_us": 3590,
+    "identity_open_us": 97,
+    "identity_parse_us": 20,
+    "identity_write_us": 275
+  },
+  "startup_proxy": {
+    "block_inputs": 0,
+    "block_outputs": 0,
+    "bytes": 21,
+    "cpu_ms": 9.924,
+    "ms": 22.131,
+    "peak_mib": 2.94,
+    "returncode": 0,
+    "sha256": "031baf95c0b3bcb21200db38636a9b4c59fa7678f20f1954062399ab838ee5a7"
+  }
+}
