@@ -40,3 +40,23 @@ block cache with `ReferenceDb::with_sequence_cache`. Its budget covers the
 retained sequence payload. Concurrent reads can additionally retain active
 blocks and their working buffers. The default buffered reader checks the
 file blocks on each call. Full checksum verification always reads the file.
+
+## Streaming identities and database ownership
+
+Use `ReferenceDb::sequence_identities()` for FASTA order and
+`ReferenceDb::source_identities()` for input order. Both return fallible
+iterators. Consume every item to check all row shapes. They decode one
+record at a time, including escaped identifiers. The sequence row requires
+the canonical v1 fields `name`, `length`, `M5`, `sha256` and `sha512t24u`.
+The typed adapters reject missing or additional sequence fields.
+`identity_json()` checks JSON syntax and borrows the original manifest.
+Use `verify` for semantic checks or `verify_fasta` to check source bases.
+
+Create `ReferenceNames` from the same open database used by
+`map_sam_dictionary`. The check also applies in subset mode. Export each
+`FeatureRef` through an `AnnotationExport` bound to that database. A second
+open of the same path creates a separate reader identity.
+
+`ReferenceScope::Postings` supports exact ID, type and attribute lookups.
+It skips features, attributes and the contig dictionary. Open
+`ReferenceScope::Identifier` when the caller also needs the feature rows.

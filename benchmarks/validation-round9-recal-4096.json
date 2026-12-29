@@ -1,0 +1,93 @@
+{
+  "input": {
+    "alignment_records": 28548,
+    "core_sha256_ignoring_tlen_sign": "722e46987c24ed5e64eb1f3d17c553357b6de1861ea1bf9f6e0881625362c648",
+    "observed_closed_spans": {
+      "chr22": [
+        19999758,
+        20100240
+      ]
+    },
+    "sha256": {
+      "bam": "bb5fc58b29e79335afc0447ec0b0c7e1612cbc96eeea72431b5c619c8791534e",
+      "cram": "4ed4b0635797d655fa0956872151f13467a14c5d5cf4684d7e7a5e8933b52c9b",
+      "fasta": "ce3ee1ca39356238f7aee438a40a88b4f1b9d80b316b263e16fb12402212d10f"
+    },
+    "unmapped_records": 568
+  },
+  "pairs": [
+    {
+      "bam": {
+        "after": {
+          "block_output_operations": 0,
+          "body_sha256": "1b665a5cdbbf9b1755dcd4ce3bd11da0e30535448e3ff274bf61a29582f9c595",
+          "calibrated_cells": 4693,
+          "logical_spill_bytes_read": 86889344,
+          "logical_spill_bytes_written": 86889344,
+          "peak_entries": 4097,
+          "peak_sites": 259,
+          "records": 100483,
+          "rss_bytes": 73564160,
+          "seconds": 5.7,
+          "spill_runs": 701,
+          "system_seconds": 0.65,
+          "user_seconds": 3.22
+        },
+        "before": {
+          "block_output_operations": 0,
+          "body_sha256": "1b665a5cdbbf9b1755dcd4ce3bd11da0e30535448e3ff274bf61a29582f9c595",
+          "calibrated_cells": 4693,
+          "logical_spill_bytes_read": 163079104,
+          "logical_spill_bytes_written": 163079104,
+          "peak_entries": 4097,
+          "peak_sites": 259,
+          "records": 100483,
+          "rss_bytes": 74285056,
+          "seconds": 5.38,
+          "spill_runs": 701,
+          "system_seconds": 1.31,
+          "user_seconds": 3.99
+        }
+      },
+      "cram": {
+        "after": {
+          "block_output_operations": 0,
+          "body_sha256": "1b665a5cdbbf9b1755dcd4ce3bd11da0e30535448e3ff274bf61a29582f9c595",
+          "calibrated_cells": 4693,
+          "logical_spill_bytes_read": 86889344,
+          "logical_spill_bytes_written": 86889344,
+          "peak_entries": 4097,
+          "peak_sites": 259,
+          "records": 100483,
+          "rss_bytes": 86704128,
+          "seconds": 8.2,
+          "spill_runs": 701,
+          "system_seconds": 0.88,
+          "user_seconds": 4.49
+        },
+        "before": {
+          "block_output_operations": 0,
+          "body_sha256": "1b665a5cdbbf9b1755dcd4ce3bd11da0e30535448e3ff274bf61a29582f9c595",
+          "calibrated_cells": 4693,
+          "logical_spill_bytes_read": 163079104,
+          "logical_spill_bytes_written": 163079104,
+          "peak_entries": 4097,
+          "peak_sites": 259,
+          "records": 100483,
+          "rss_bytes": 88096768,
+          "seconds": 6.77,
+          "spill_runs": 701,
+          "system_seconds": 0.95,
+          "user_seconds": 2.68
+        }
+      }
+    }
+  ],
+  "pending": 4096,
+  "samtools": "samtools 1.25",
+  "tools": {
+    "after": "26ca95dcfe3080f67e9089c72ba88790b760d1f080ff04bfac6478073efb296e",
+    "bcftools": "eb5ba454f68750bf6fc251bae9ca66773bfd6f7aaa8d2e13c8202146462702c0",
+    "before": "80d2fdab28ce7d96614b7f1b6bc581e3cbbb8bb5614552860438adbecbf35144"
+  }
+}

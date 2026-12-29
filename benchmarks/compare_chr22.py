@@ -22,6 +22,7 @@ def measure(command):
         out.seek(0)
         err.seek(0)
         row = {"ms": round(1000 * elapsed, 3), "returncode": child.returncode,
+               "cpu_ms": round(1000 * (usage.ru_utime + usage.ru_stime), 3),
                "peak_mib": round(usage.ru_maxrss / (1048576 if sys.platform == "darwin" else 1024), 2),
                "bytes": os.fstat(out.fileno()).st_size,
                "sha256": hashlib.file_digest(out, "sha256").hexdigest()}

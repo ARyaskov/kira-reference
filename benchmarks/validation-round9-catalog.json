@@ -1,0 +1,46 @@
+{
+  "tools": {
+    "before": "262165026d272e0acf3609b7c9c67a48540ebe6c7b91a38cfc70177d6f3909c7",
+    "after": "e6a7e5f4c9b0d8058e94519995a6e54d382cce2afdf40426a8ef172531b0c98f"
+  },
+  "pairs": [
+    {
+      "before": {
+        "ms": 374.066,
+        "returncode": 0,
+        "cpu_ms": 256.874,
+        "peak_mib": 40.27,
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "after": {
+        "ms": 509.403,
+        "returncode": 0,
+        "cpu_ms": 259.825,
+        "peak_mib": 29.81,
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "after": {
+        "ms": 310.509,
+        "returncode": 0,
+        "cpu_ms": 204.383,
+        "peak_mib": 29.83,
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "before": {
+        "ms": 359.341,
+        "returncode": 0,
+        "cpu_ms": 261.865,
+        "peak_mib": 40.25,
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  ],
+  "fasta": "3d1c662dca6382990eb83199969a696ac75d751bcf51a1dd0c8912eea6628c3f",
+  "database": "48fd689281b8ce1ae66ab608194ba8504a986c7cd61b028a23ee889fcbf839d9"
+}

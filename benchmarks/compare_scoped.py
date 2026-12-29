@@ -10,7 +10,7 @@ from compare_chr22 import measure
 from compare_panel import digest
 
 
-def compare(before, after, data):
+def compare(before, after, data, pairs=5):
     tools = {"before": before, "after": after}
     result = {"tools": {key: digest(binary) for key, binary in tools.items()}, "pairs": []}
     with tempfile.TemporaryDirectory() as temp:
@@ -27,6 +27,8 @@ def compare(before, after, data):
         many = root / "many.kref"
         subprocess.run([before, "build", "--fasta", fasta, "--out", many], check=True)
         workloads = {
+            "identity": ["identity", many],
+            "nearest_absent": ["nearest", db, "--type", "absent", "--region", "chr22:22000000-22000100"],
             "stats": ["stats", db],
             "query": ["query", db, "--type", "exon", "--region", "chr22:50769513-50783636"],
             "many_verify": ["verify", many, "--fasta", fasta],
@@ -38,7 +40,7 @@ def compare(before, after, data):
             "many_contigs": ["build", "--fasta", fasta],
         }
         hashes = {}
-        for i in range(5):
+        for i in range(pairs):
             pair = {}
             for operation, flags in workloads.items():
                 row = pair[operation] = {}
@@ -47,8 +49,10 @@ def compare(before, after, data):
                     build = operation == "many_contigs"
                     cmd = [tools[side], *flags, *(["--out", target] if build else [])]
                     item = row[side] = measure(cmd)
-                    if item["returncode"] or (not build and not item["bytes"]):
+                    if item["returncode"] or (not build and operation != "nearest_absent" and not item["bytes"]):
                         raise ValueError((operation, side, item))
+                    if operation == "nearest_absent" and item["bytes"]:
+                        raise ValueError("absent type returned matches")
                     if build:
                         item["file_sha256"] = digest(target)
                         target.unlink()
@@ -63,5 +67,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("before", "after", "data", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--pairs", type=int, choices=range(1, 8), default=5)
     args = parser.parse_args()
-    args.output.write_text(json.dumps(compare(args.before, args.after, args.data), indent=2) + "\n")
+    args.output.write_text(json.dumps(compare(args.before, args.after, args.data, args.pairs), indent=2) + "\n")

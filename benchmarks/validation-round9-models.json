@@ -1,0 +1,274 @@
+{
+  "after": {
+    "binary_sha256": "e6a7e5f4c9b0d8058e94519995a6e54d382cce2afdf40426a8ef172531b0c98f",
+    "rejections": {
+      "NM_001282661.3": "unsupported_start",
+      "NM_001282662.3": "unsupported_start",
+      "NM_001352300.2": "internal_stop",
+      "NM_001352301.2": "internal_stop",
+      "NM_001352302.2": "internal_stop",
+      "NM_006440.5": "internal_stop",
+      "NM_020831.6": "unsupported_start",
+      "NM_031454.2": "internal_stop",
+      "NM_080430.4": "internal_stop"
+    },
+    "selected": {
+      "NP_003088.1": {
+        "cds_bases": 723,
+        "cds_sha256": "6c4520a67fcb7f870a19d1afe6d7752e4847599b7df8eea30a49209167c18549",
+        "protein_residues": 240,
+        "protein_sha256": "bdd5b99f24a51951339f4ccea7698f06ed6e1f2971b2b8df9f4447be8c1e0d22"
+      },
+      "NP_005669.2": {
+        "cds_bases": 216,
+        "cds_sha256": "6b7da9c14a65e451cfc1f126d3b4fc7b0f31e75aad5f2e2b90e53a97f55e5ace",
+        "protein_residues": 71,
+        "protein_sha256": "217812b1677f8930ad88e2ed24b09101d2719d799012417b34dfa9585b7a2734"
+      }
+    },
+    "unselected": "ambiguous_coding_models"
+  },
+  "before": {
+    "binary_sha256": "262165026d272e0acf3609b7c9c67a48540ebe6c7b91a38cfc70177d6f3909c7",
+    "rejections": {
+      "NM_001282661.3": "unsupported_start",
+      "NM_001282662.3": "unsupported_start",
+      "NM_001352300.2": "internal_stop",
+      "NM_001352301.2": "internal_stop",
+      "NM_001352302.2": "internal_stop",
+      "NM_006440.5": "internal_stop",
+      "NM_020831.6": "unsupported_start",
+      "NM_031454.2": "internal_stop",
+      "NM_080430.4": "internal_stop"
+    },
+    "selected": {
+      "NP_003088.1": {
+        "cds_bases": 723,
+        "cds_sha256": "6c4520a67fcb7f870a19d1afe6d7752e4847599b7df8eea30a49209167c18549",
+        "protein_residues": 240,
+        "protein_sha256": "bdd5b99f24a51951339f4ccea7698f06ed6e1f2971b2b8df9f4447be8c1e0d22"
+      },
+      "NP_005669.2": {
+        "cds_bases": 216,
+        "cds_sha256": "6b7da9c14a65e451cfc1f126d3b4fc7b0f31e75aad5f2e2b90e53a97f55e5ace",
+        "protein_residues": 71,
+        "protein_sha256": "217812b1677f8930ad88e2ed24b09101d2719d799012417b34dfa9585b7a2734"
+      }
+    },
+    "unselected": "ambiguous_coding_models"
+  },
+  "bicistronic_rna": {
+    "accessions": [
+      "NM_003097.6",
+      "NM_005678.5"
+    ],
+    "bases": 1468,
+    "coordinate_space": "RefSeq RNA"
+  },
+  "genomic_evidence": {
+    "NM_001282661.3": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          40552346,
+          40552345,
+          40552344
+        ],
+        "codon": "GTG",
+        "codon_position": 1,
+        "error": "unsupported_start",
+        "provider_residue": "M",
+        "rna_span": [
+          326,
+          328
+        ]
+      },
+      "protein": "NP_001269590.2",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    },
+    "NM_001282662.3": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          40552346,
+          40552345,
+          40552344
+        ],
+        "codon": "GTG",
+        "codon_position": 1,
+        "error": "unsupported_start",
+        "provider_residue": "M",
+        "rna_span": [
+          326,
+          328
+        ]
+      },
+      "protein": "NP_001269591.2",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    },
+    "NM_001352300.2": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          19877113,
+          19877112,
+          19877111
+        ],
+        "codon": "TGA",
+        "codon_position": 522,
+        "error": "internal_stop",
+        "provider_residue": "U",
+        "rna_span": [
+          1579,
+          1581
+        ]
+      },
+      "protein": "NP_001339229.1",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    },
+    "NM_001352301.2": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          19877113,
+          19877112,
+          19877111
+        ],
+        "codon": "TGA",
+        "codon_position": 493,
+        "error": "internal_stop",
+        "provider_residue": "U",
+        "rna_span": [
+          1661,
+          1663
+        ]
+      },
+      "protein": "NP_001339230.1",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    },
+    "NM_001352302.2": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          19877113,
+          19877112,
+          19877111
+        ],
+        "codon": "TGA",
+        "codon_position": 427,
+        "error": "internal_stop",
+        "provider_residue": "U",
+        "rna_span": [
+          1661,
+          1663
+        ]
+      },
+      "protein": "NP_001339231.1",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    },
+    "NM_006440.5": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          19877113,
+          19877112,
+          19877111
+        ],
+        "codon": "TGA",
+        "codon_position": 523,
+        "error": "internal_stop",
+        "provider_residue": "U",
+        "rna_span": [
+          1582,
+          1584
+        ]
+      },
+      "protein": "NP_006431.2",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    },
+    "NM_020831.6": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          40552346,
+          40552345,
+          40552344
+        ],
+        "codon": "GTG",
+        "codon_position": 1,
+        "error": "unsupported_start",
+        "provider_residue": "M",
+        "rna_span": [
+          326,
+          328
+        ]
+      },
+      "protein": "NP_065882.2",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    },
+    "NM_031454.2": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          50217358,
+          50217359,
+          50217360
+        ],
+        "codon": "TGA",
+        "codon_position": 667,
+        "error": "internal_stop",
+        "provider_residue": "U",
+        "rna_span": [
+          2025,
+          2027
+        ]
+      },
+      "protein": "NP_113642.1",
+      "protein_match_with_exception": true,
+      "strand": "+",
+      "transcript_match": true
+    },
+    "NM_080430.4": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          31105953,
+          31105952,
+          31105951
+        ],
+        "codon": "TGA",
+        "codon_position": 48,
+        "error": "internal_stop",
+        "provider_residue": "U",
+        "rna_span": [
+          205,
+          207
+        ]
+      },
+      "protein": "NP_536355.1",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    }
+  },
+  "inputs": {
+    "chr22.fa.gz": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+    "chr22.gtf": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5",
+    "full.faa.gz": "06a7a492f8d435466fbd50ddfc219ed55399a9c1651150e8cb1d8e48cdd0930b",
+    "genbank": "f5c581628f7181ffc9f263c5c8461c78ba66934a0e96a6bdd95addf7a72f5b6f"
+  }
+}

@@ -1,0 +1,3265 @@
+{
+  "after": {
+    "binary_sha256": "e6a7e5f4c9b0d8058e94519995a6e54d382cce2afdf40426a8ef172531b0c98f",
+    "counts": {
+      "cds_matched": 72,
+      "cds_noncoding": 10,
+      "protein_matched": 72,
+      "protein_noncoding": 10,
+      "refseq_rna_matched": 82,
+      "transcript_matched": 82
+    },
+    "db_sha256": "0019fb90a67b7805b886cb0f7a57fa9f724ddb141b5e7e78218429aba908e961",
+    "differences": [],
+    "observations": [
+      {
+        "cds": {
+          "length": 3015,
+          "outcome": "matched",
+          "sha256": "fae3ba90976e842337ceb77fe4eef791ba94f7f7e6428c2620f4e1e504cdc93d"
+        },
+        "gene": "ARVCF",
+        "id": "XM_006724243.4",
+        "protein": {
+          "length": 1005,
+          "outcome": "matched",
+          "sha256": "cc3e16b02701e1b621605ce2f594f36625a642e5ce6f887fe14aaf3388589629"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 5164,
+          "outcome": "matched",
+          "sha256": "984c68fab89e099e963f1a0aa80a998fc25a79f7c0e0ad032741c0a869a9e82a"
+        }
+      },
+      {
+        "cds": {
+          "length": 2997,
+          "outcome": "matched",
+          "sha256": "ef38288dbd1185cad214e756c96b5842fddb4a43671a0c619de349936132aaf6"
+        },
+        "gene": "ARVCF",
+        "id": "XM_005261242.4",
+        "protein": {
+          "length": 999,
+          "outcome": "matched",
+          "sha256": "1961032705aaf47f8c0b50a5e818e0e58d8e09b01bd911c1d8d2b0da26660aa4"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 5146,
+          "outcome": "matched",
+          "sha256": "5d22b1b343620c8299efa822e7936642228f9c49286e7d754d3987471e08323a"
+        }
+      },
+      {
+        "cds": {
+          "length": 2982,
+          "outcome": "matched",
+          "sha256": "601e93bef4aff88ed2046cd0be0aed7e8659068d88bc98da66fbe1330e551631"
+        },
+        "gene": "ARVCF",
+        "id": "XM_011530179.4",
+        "protein": {
+          "length": 994,
+          "outcome": "matched",
+          "sha256": "db1a563a47da862542dfb1f82f5f9dd2750138f600bdcb0cef8ac7f86778101d"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 5131,
+          "outcome": "matched",
+          "sha256": "19f1dac1be51218a220f3207b078b03eb0cdcbdd01f1acbc4dabb365f96b4ba8"
+        }
+      },
+      {
+        "cds": {
+          "length": 2889,
+          "outcome": "matched",
+          "sha256": "9d1a015ee71983185eeeae5679df3ecb735dd9e456ce45fb1a4580650d518332"
+        },
+        "gene": "ARVCF",
+        "id": "XM_047441367.1",
+        "protein": {
+          "length": 963,
+          "outcome": "matched",
+          "sha256": "bc1b2cbc85764b5229dffa8e96805ee5e7fc93ad281bc14e75c6404674775b33"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 4528,
+          "outcome": "matched",
+          "sha256": "32fb3db07c13887652bd4eb0e9949bb50b02f3e63cf264f916b5ddadb8c7f7e3"
+        }
+      },
+      {
+        "cds": {
+          "length": 2889,
+          "outcome": "matched",
+          "sha256": "9d1a015ee71983185eeeae5679df3ecb735dd9e456ce45fb1a4580650d518332"
+        },
+        "gene": "ARVCF",
+        "id": "XM_011530180.2",
+        "protein": {
+          "length": 963,
+          "outcome": "matched",
+          "sha256": "bc1b2cbc85764b5229dffa8e96805ee5e7fc93ad281bc14e75c6404674775b33"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 4418,
+          "outcome": "matched",
+          "sha256": "f4e936df9139c95c6589d9bae41e826cce9b46b12224a5adc71cfd421c39c6e1"
+        }
+      },
+      {
+        "cds": {
+          "length": 2889,
+          "outcome": "matched",
+          "sha256": "9d1a015ee71983185eeeae5679df3ecb735dd9e456ce45fb1a4580650d518332"
+        },
+        "gene": "ARVCF",
+        "id": "NM_001670.3",
+        "protein": {
+          "length": 963,
+          "outcome": "matched",
+          "sha256": "bc1b2cbc85764b5229dffa8e96805ee5e7fc93ad281bc14e75c6404674775b33"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 4056,
+          "outcome": "matched",
+          "sha256": "e840c72f6d4c33bb08cc8b7b128d4ff6cd32e3c040f921b3980fc3f9ab404877"
+        }
+      },
+      {
+        "cds": {
+          "length": 2808,
+          "outcome": "matched",
+          "sha256": "17109a7c420aed10f25c287017656da1fa2d76230e3b75af1a6cacfaf566d1ad"
+        },
+        "gene": "ARVCF",
+        "id": "NM_001438687.1",
+        "protein": {
+          "length": 936,
+          "outcome": "matched",
+          "sha256": "400ca4528d63fe160ccdd90a85e0fe8a79f92a0e90e951846a3fa337172d1d06"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 3936,
+          "outcome": "matched",
+          "sha256": "ea8497d6807171c90b38fcac53cbdebc640a1a261ada3112383469a4086bf89d"
+        }
+      },
+      {
+        "cds": {
+          "length": 2871,
+          "outcome": "matched",
+          "sha256": "110a7174aa4644d82efc8de399020186ee6ef796bb6b209b1d98dc0efba561f6"
+        },
+        "gene": "ARVCF",
+        "id": "NM_001438684.1",
+        "protein": {
+          "length": 957,
+          "outcome": "matched",
+          "sha256": "93e88e2590e40ce0e61a366da8b34f337ee7ae5d590019b3e584bceab7856050"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 4510,
+          "outcome": "matched",
+          "sha256": "4fdabcd601b5fef158dfa3285fbe4f53b958ea98f7bba6e54376866522e7b37a"
+        }
+      },
+      {
+        "cds": {
+          "length": 2871,
+          "outcome": "matched",
+          "sha256": "110a7174aa4644d82efc8de399020186ee6ef796bb6b209b1d98dc0efba561f6"
+        },
+        "gene": "ARVCF",
+        "id": "XM_047441369.1",
+        "protein": {
+          "length": 957,
+          "outcome": "matched",
+          "sha256": "93e88e2590e40ce0e61a366da8b34f337ee7ae5d590019b3e584bceab7856050"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 4400,
+          "outcome": "matched",
+          "sha256": "34b5556a08ce90ce214c1a882032b7e7ef13a1b9512d07ffb736543006c5756f"
+        }
+      },
+      {
+        "cds": {
+          "length": 2790,
+          "outcome": "matched",
+          "sha256": "d4fe8a9d5993451ec90da2d34993c0bc992d41e600ea2d9bd9180168cd56c115"
+        },
+        "gene": "ARVCF",
+        "id": "NM_001438690.1",
+        "protein": {
+          "length": 930,
+          "outcome": "matched",
+          "sha256": "b07fc069a053c42ec581ea8dd5268eabcd108d5c65e579cec93925b1f87e01b5"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 3918,
+          "outcome": "matched",
+          "sha256": "8cb35715314dcf5d8bcf0bf05163830da504b6285ad6ed34093532a1dbd38608"
+        }
+      },
+      {
+        "cds": {
+          "length": 2856,
+          "outcome": "matched",
+          "sha256": "3e1f2f98f4b6ac201033007a4dd82e12c40d40f55f6e1ad03d3f9b80c3153d0f"
+        },
+        "gene": "ARVCF",
+        "id": "NM_001438685.1",
+        "protein": {
+          "length": 952,
+          "outcome": "matched",
+          "sha256": "b2453d6a627367abcb44dc7d0a25b095cf4e8375141b6e3a2cf9ebec50b36045"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 4385,
+          "outcome": "matched",
+          "sha256": "d626e745aa0231eb0d449e5554ba64deb27fed68c35f5081c9956d74c187043d"
+        }
+      },
+      {
+        "cds": {
+          "length": 2775,
+          "outcome": "matched",
+          "sha256": "52b52407e8781741062144c4bff4366da415247715b60d6b9fcff28e9305973a"
+        },
+        "gene": "ARVCF",
+        "id": "NM_001438693.1",
+        "protein": {
+          "length": 925,
+          "outcome": "matched",
+          "sha256": "e3c6244eb3d4073f022ae2ff903d0ac6b62a977fa3bef4d501b012b9ed1acb33"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 3903,
+          "outcome": "matched",
+          "sha256": "0a6177bba0292afbda1502cb31210084ce133e6116f1fa6d5b85ad42b09a9c86"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "ARVCF",
+        "id": "XR_007067973.1",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 2803,
+          "outcome": "matched",
+          "sha256": "95e6721052bb4865e45b812764615adf8a3b1d104f217e6912c125806b666d94"
+        }
+      },
+      {
+        "cds": {
+          "length": 1971,
+          "outcome": "matched",
+          "sha256": "04078af0a1f7f120cfde476da539a59ffbd3a4c9718b5b830a7869b6caa8b2a7"
+        },
+        "gene": "ARVCF",
+        "id": "XM_011530181.2",
+        "protein": {
+          "length": 657,
+          "outcome": "matched",
+          "sha256": "80ba0c81f80e2eb771facb86e4d8e78b4124dc4dad72d490f95abd1b48ffb45a"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 2359,
+          "outcome": "matched",
+          "sha256": "92a72d17ccec5a8adf426a442fa0a072994a2279cf769522bdeff0721012e806"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "LOC124905082",
+        "id": "XR_007068007.1",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 290,
+          "outcome": "matched",
+          "sha256": "1209dc9b61d424aab12d32ca26385ac3251f80bdae3f46e5ec0205fe627bf83d"
+        }
+      },
+      {
+        "cds": {
+          "length": 645,
+          "outcome": "matched",
+          "sha256": "b6af57dcb403cae45721710b1a8a90a2446a1e76feed77d4afa9d5136f8b0107"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283179.3",
+        "protein": {
+          "length": 215,
+          "outcome": "matched",
+          "sha256": "ead92ebcaaf58a7c8c0292bdd400f8504b5ab34f68c9599b4d1164c2e9c9e803"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3356,
+          "outcome": "matched",
+          "sha256": "4a75b92e8aca3e6c1ba4e1719ad439bc79cece3393b12648d59a02e81ffa1b65"
+        }
+      },
+      {
+        "cds": {
+          "length": 537,
+          "outcome": "matched",
+          "sha256": "26f75629e79a5e590dc3023e99783ad7649e0a4852809305b1762861fa2ced20"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322174.2",
+        "protein": {
+          "length": 179,
+          "outcome": "matched",
+          "sha256": "416890645a746527fd016cd7bd69923a7cc736b32c638a6b34ec10f480ba9bc1"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3427,
+          "outcome": "matched",
+          "sha256": "c18c9a57e38c38e62ee3efb54fcbb722dcc0a045e3380717f0717a9526fa3a11"
+        }
+      },
+      {
+        "cds": {
+          "length": 831,
+          "outcome": "matched",
+          "sha256": "b2377e13028f1c6e536d71502fdc4f8e450cab3136e18dbe36eb34b884587ba9"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441124.1",
+        "protein": {
+          "length": 277,
+          "outcome": "matched",
+          "sha256": "60434001b80fa9e198b9745f4ab2e286fa57f477b5b5cfdf6868464e6ef7f376"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3542,
+          "outcome": "matched",
+          "sha256": "fb86705fb4e68fd409919f7a1ab0f5e341354116c9a9fd718e396522b881d5d3"
+        }
+      },
+      {
+        "cds": {
+          "length": 987,
+          "outcome": "matched",
+          "sha256": "a6bcdd87ce2178b4e22afd23e87fd819e41889ee3c1da243973d7e4ac4705553"
+        },
+        "gene": "TANGO2",
+        "id": "XM_017028579.2",
+        "protein": {
+          "length": 329,
+          "outcome": "matched",
+          "sha256": "d1dfa9c0f9b41e9087828e1e0d7b25b2716798bcb3ab91568089c178fd299a13"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3698,
+          "outcome": "matched",
+          "sha256": "2f33954f17d77cc9b64f8f49a5a823473c65bfa0d529bf14e12b9a1fe705f5cc"
+        }
+      },
+      {
+        "cds": {
+          "length": 924,
+          "outcome": "matched",
+          "sha256": "fc3ebdecfd0a9518ba8942e0f8d880483b33e9b225873d498d098d5b6c1de261"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441121.1",
+        "protein": {
+          "length": 308,
+          "outcome": "matched",
+          "sha256": "7f1fadb54955d827ecfa086ab773f9802bb6cd4f7e3e655821f721b10f2901f0"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3752,
+          "outcome": "matched",
+          "sha256": "703543977db6184ca975e275f35f09bdd4957e59e62fbee0cac287a185c5db1d"
+        }
+      },
+      {
+        "cds": {
+          "length": 645,
+          "outcome": "matched",
+          "sha256": "b6af57dcb403cae45721710b1a8a90a2446a1e76feed77d4afa9d5136f8b0107"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322163.2",
+        "protein": {
+          "length": 215,
+          "outcome": "matched",
+          "sha256": "ead92ebcaaf58a7c8c0292bdd400f8504b5ab34f68c9599b4d1164c2e9c9e803"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3475,
+          "outcome": "matched",
+          "sha256": "faf035b68ef6ae16fa8f2a449ab14f7eaccb5db49ceca5027c0fd9e2d8bcf44a"
+        }
+      },
+      {
+        "cds": {
+          "length": 831,
+          "outcome": "matched",
+          "sha256": "b2377e13028f1c6e536d71502fdc4f8e450cab3136e18dbe36eb34b884587ba9"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283106.3",
+        "protein": {
+          "length": 277,
+          "outcome": "matched",
+          "sha256": "60434001b80fa9e198b9745f4ab2e286fa57f477b5b5cfdf6868464e6ef7f376"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3661,
+          "outcome": "matched",
+          "sha256": "ad7f15a35facc8bfdd3a11ce48acd7c72a8d1ea2b621602a4fa506a43808c7b5"
+        }
+      },
+      {
+        "cds": {
+          "length": 987,
+          "outcome": "matched",
+          "sha256": "a6bcdd87ce2178b4e22afd23e87fd819e41889ee3c1da243973d7e4ac4705553"
+        },
+        "gene": "TANGO2",
+        "id": "XM_017028580.2",
+        "protein": {
+          "length": 329,
+          "outcome": "matched",
+          "sha256": "d1dfa9c0f9b41e9087828e1e0d7b25b2716798bcb3ab91568089c178fd299a13"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3817,
+          "outcome": "matched",
+          "sha256": "266e2277d5cc1b1d7445047765507f823a0e7c5f8a5318f4368371714a3dea28"
+        }
+      },
+      {
+        "cds": {
+          "length": 636,
+          "outcome": "matched",
+          "sha256": "26c36181ebfdc407595ba9a08ca3d03b8a0dd6e25d78a7aed46bae0a9e0036e8"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441129.1",
+        "protein": {
+          "length": 212,
+          "outcome": "matched",
+          "sha256": "414590f1b8b569629ec230eb05e48085c156cd483cdd876d30567f9e3d3a4fc4"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 1185,
+          "outcome": "matched",
+          "sha256": "f98016b874ec45416379011032bbdef5806de6f2f87305b5d44791435fd0f4cd"
+        }
+      },
+      {
+        "cds": {
+          "length": 756,
+          "outcome": "matched",
+          "sha256": "29fdf25efc594f6d3de8cf477df072f33e7e7ff7677fa5ab870ba6e7a3148e1c"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441127.1",
+        "protein": {
+          "length": 252,
+          "outcome": "matched",
+          "sha256": "d1e71a3e9126373d4f0156c2576a05e2c76dabdae7f6b6f69e3f155dd4f1cae6"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 1081,
+          "outcome": "matched",
+          "sha256": "0f0588991bc6ae0a09c44d0c1e590b1fae567d26fa3848bf9acf2233146a516b"
+        }
+      },
+      {
+        "cds": {
+          "length": 732,
+          "outcome": "matched",
+          "sha256": "0347f2c08a0c796f5153ff8e2510ccc68cc8ae6bab9b4161441dc0f362801593"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441128.1",
+        "protein": {
+          "length": 244,
+          "outcome": "matched",
+          "sha256": "afc0da6a7f1332c4334199998900a4cd7173e655bfdebcbd5da23776bb39073d"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 1126,
+          "outcome": "matched",
+          "sha256": "541d42d083819b90b3504275368c5dda766f0e10755d75160aa27701b123b4d5"
+        }
+      },
+      {
+        "cds": {
+          "length": 756,
+          "outcome": "matched",
+          "sha256": "29fdf25efc594f6d3de8cf477df072f33e7e7ff7677fa5ab870ba6e7a3148e1c"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441126.1",
+        "protein": {
+          "length": 252,
+          "outcome": "matched",
+          "sha256": "d1e71a3e9126373d4f0156c2576a05e2c76dabdae7f6b6f69e3f155dd4f1cae6"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 1169,
+          "outcome": "matched",
+          "sha256": "f88ecc082613c2da3439318dc02fe3570f34d0aa859b02159633054be24af358"
+        }
+      },
+      {
+        "cds": {
+          "length": 756,
+          "outcome": "matched",
+          "sha256": "29fdf25efc594f6d3de8cf477df072f33e7e7ff7677fa5ab870ba6e7a3148e1c"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441125.1",
+        "protein": {
+          "length": 252,
+          "outcome": "matched",
+          "sha256": "d1e71a3e9126373d4f0156c2576a05e2c76dabdae7f6b6f69e3f155dd4f1cae6"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 1147,
+          "outcome": "matched",
+          "sha256": "54b34492409075564252751f263fa428904c6c31cb1c2f93c68a3512949708f1"
+        }
+      },
+      {
+        "cds": {
+          "length": 633,
+          "outcome": "matched",
+          "sha256": "21301cc1da5bbebcb6b9fa155a0867f9cd0466c4718fc771711e4ac423576cba"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441130.1",
+        "protein": {
+          "length": 211,
+          "outcome": "matched",
+          "sha256": "d70b0d25df41aaaa4a2407171884e566a96ff288a57c32c1d0f5f0cf44888c05"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 974,
+          "outcome": "matched",
+          "sha256": "05eaf302e6ae969ea0461aed31bded6c220dddeabc05054d1eedd1984432df5c"
+        }
+      },
+      {
+        "cds": {
+          "length": 867,
+          "outcome": "matched",
+          "sha256": "5d613217dd7eaf74bd8e14443f1e9c52ae9ddb97fb0996de95ea789b443ed40b"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441123.1",
+        "protein": {
+          "length": 289,
+          "outcome": "matched",
+          "sha256": "609044bd138d5b9fb8189a15ddb30e2997b4887a127c6f22152c02dcd214e909"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 1208,
+          "outcome": "matched",
+          "sha256": "d6f28b361275addeafe333e2ff27dd616f171589c745d373f9c766c2989d295f"
+        }
+      },
+      {
+        "cds": {
+          "length": 801,
+          "outcome": "matched",
+          "sha256": "95e4273b234df2ff4b3a7c77bdaf847eeedd34056173b423fe60272eb7f451de"
+        },
+        "gene": "TANGO2",
+        "id": "XM_017028585.2",
+        "protein": {
+          "length": 267,
+          "outcome": "matched",
+          "sha256": "d7790eaba895bd60589148eb6dd0f33f12c4091014c7d7e77b1f2c854c00b289"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3481,
+          "outcome": "matched",
+          "sha256": "b1f5cc68f71167d2d3f5764fa6c3efd993003d3fdec3728cb322b720cec08422"
+        }
+      },
+      {
+        "cds": {
+          "length": 987,
+          "outcome": "matched",
+          "sha256": "a6bcdd87ce2178b4e22afd23e87fd819e41889ee3c1da243973d7e4ac4705553"
+        },
+        "gene": "TANGO2",
+        "id": "XM_017028577.2",
+        "protein": {
+          "length": 329,
+          "outcome": "matched",
+          "sha256": "d1dfa9c0f9b41e9087828e1e0d7b25b2716798bcb3ab91568089c178fd299a13"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3667,
+          "outcome": "matched",
+          "sha256": "8e43437e7d7c3568f8a6487e733f22dd35411e8489c979ab6c8f1d7054d9e8c9"
+        }
+      },
+      {
+        "cds": {
+          "length": 924,
+          "outcome": "matched",
+          "sha256": "fc3ebdecfd0a9518ba8942e0f8d880483b33e9b225873d498d098d5b6c1de261"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441119.1",
+        "protein": {
+          "length": 308,
+          "outcome": "matched",
+          "sha256": "7f1fadb54955d827ecfa086ab773f9802bb6cd4f7e3e655821f721b10f2901f0"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3721,
+          "outcome": "matched",
+          "sha256": "ba6ee5fc953602d8a482c739e74b73fdbce6618f544287e005cc742e2159bb32"
+        }
+      },
+      {
+        "cds": {
+          "length": 729,
+          "outcome": "matched",
+          "sha256": "3c84022c0a53015b597e3b5e4b9309509ced8111c74d1f7aeb23d3891a59069c"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441131.1",
+        "protein": {
+          "length": 243,
+          "outcome": "matched",
+          "sha256": "4cd569ea527df2a174d1f1e1ef36d6db81413ac577d950bd7ff76fa7839483a7"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3526,
+          "outcome": "matched",
+          "sha256": "31354c08ab7e26e319f7447f915cab2faeb71189f40a904d3a06ae42f7a6af01"
+        }
+      },
+      {
+        "cds": {
+          "length": 1110,
+          "outcome": "matched",
+          "sha256": "a675e76b892362da439b760fde60ac2ca8e3d4ded39b8d9078cf23ac40665c63"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441118.1",
+        "protein": {
+          "length": 370,
+          "outcome": "matched",
+          "sha256": "fc9e142e7948c6266e8624c82db5a5a1f17212c6b04d468d6bca8a05f1b69c5e"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3907,
+          "outcome": "matched",
+          "sha256": "c8b71d4dd312a56b997ab4def984f1cfc218a8a89c862c095ea68f515dedef49"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "TANGO2",
+        "id": "NR_136212.1",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3430,
+          "outcome": "matched",
+          "sha256": "3d0c63d88eea945b51c7ccdbec7f26336cfa9cfb81cd95409706aded4d21a540"
+        }
+      },
+      {
+        "cds": {
+          "length": 324,
+          "outcome": "matched",
+          "sha256": "2543ee7763e194ddd72fbced74a6057b139e17bfce81947cd1b9b965b9504667"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283248.3",
+        "protein": {
+          "length": 108,
+          "outcome": "matched",
+          "sha256": "317bb7f892d0443fcd526a961769466ebbb1fea9bf9d19911b1c5350936e49db"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3057,
+          "outcome": "matched",
+          "sha256": "c1ccb8f43ce141d2c941b093bb0708169665f46b70d58613255eedf6ecd5486b"
+        }
+      },
+      {
+        "cds": {
+          "length": 573,
+          "outcome": "matched",
+          "sha256": "2d8608f233a0cbefa164e379d91a6fc7f463b693301dc5fae3890cf2a1532ce7"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322169.2",
+        "protein": {
+          "length": 191,
+          "outcome": "matched",
+          "sha256": "77e0514cba118ae1acecd129addf25f7ea3df003848de9a080963b0a72fae04f"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3209,
+          "outcome": "matched",
+          "sha256": "b9d4e8dbee3b4932831904a915aad47b83d8b8a9c44dc9157a3e6c5fa8b7bacb"
+        }
+      },
+      {
+        "cds": {
+          "length": 645,
+          "outcome": "matched",
+          "sha256": "b6af57dcb403cae45721710b1a8a90a2446a1e76feed77d4afa9d5136f8b0107"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283186.3",
+        "protein": {
+          "length": 215,
+          "outcome": "matched",
+          "sha256": "ead92ebcaaf58a7c8c0292bdd400f8504b5ab34f68c9599b4d1164c2e9c9e803"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3211,
+          "outcome": "matched",
+          "sha256": "3a1be47fae83d57b1172fbec4a9e8a3e8552660ae2bf6ced663079d444733353"
+        }
+      },
+      {
+        "cds": {
+          "length": 801,
+          "outcome": "matched",
+          "sha256": "95e4273b234df2ff4b3a7c77bdaf847eeedd34056173b423fe60272eb7f451de"
+        },
+        "gene": "TANGO2",
+        "id": "XM_017028586.2",
+        "protein": {
+          "length": 267,
+          "outcome": "matched",
+          "sha256": "d7790eaba895bd60589148eb6dd0f33f12c4091014c7d7e77b1f2c854c00b289"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3367,
+          "outcome": "matched",
+          "sha256": "0353029e800337dc503067f9c4bfe62776d5ab234a0acbbed9535401fd5e5920"
+        }
+      },
+      {
+        "cds": {
+          "length": 537,
+          "outcome": "matched",
+          "sha256": "26f75629e79a5e590dc3023e99783ad7649e0a4852809305b1762861fa2ced20"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283235.3",
+        "protein": {
+          "length": 179,
+          "outcome": "matched",
+          "sha256": "416890645a746527fd016cd7bd69923a7cc736b32c638a6b34ec10f480ba9bc1"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3282,
+          "outcome": "matched",
+          "sha256": "2acd5cb7051aadc617e84906af1b4471bf28459a69db9ef25517704237b2b41a"
+        }
+      },
+      {
+        "cds": {
+          "length": 693,
+          "outcome": "matched",
+          "sha256": "3d0c250b4eef17e232d9516ce7c0599623709f66cbe5e38d9cc9314be8d7525e"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322153.2",
+        "protein": {
+          "length": 231,
+          "outcome": "matched",
+          "sha256": "98057178cb200ef0ef62bade07c463c4ebae2ea47b3ea059fec9e4af937db196"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3438,
+          "outcome": "matched",
+          "sha256": "e9169459e44a2d5ac716f3198ba89cd43f239dfa410e2119d92a8440345ab2f8"
+        }
+      },
+      {
+        "cds": {
+          "length": 606,
+          "outcome": "matched",
+          "sha256": "cc3a827290c1d6df5ef71d4290a4edff9fc7968ef9c840c2304feccfadd1255f"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441132.1",
+        "protein": {
+          "length": 202,
+          "outcome": "matched",
+          "sha256": "8e2a8765df5ecf1a7e4ceee09a79f2acedc5d41c88d7a5552d212992b9c07295"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3172,
+          "outcome": "matched",
+          "sha256": "772590aa51d9c5f776f644acfe12ee3a96dbff69c04ca33593101d87ccd24931"
+        }
+      },
+      {
+        "cds": {
+          "length": 759,
+          "outcome": "matched",
+          "sha256": "2246d1896c2ef9c35705e90c185b6d4793d1ded07ffb9fa967589d31cf1453fb"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283148.3",
+        "protein": {
+          "length": 253,
+          "outcome": "matched",
+          "sha256": "7cf48a9c4f20b1e7977de8f66072654e85edca68bfd06b5dd33a2e3920b2d405"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3395,
+          "outcome": "matched",
+          "sha256": "746fc306c337421e7c4d6b4e1aff4e05028949bd695cd553e4de6477f249b2a8"
+        }
+      },
+      {
+        "cds": {
+          "length": 831,
+          "outcome": "matched",
+          "sha256": "b2377e13028f1c6e536d71502fdc4f8e450cab3136e18dbe36eb34b884587ba9"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283116.3",
+        "protein": {
+          "length": 277,
+          "outcome": "matched",
+          "sha256": "60434001b80fa9e198b9745f4ab2e286fa57f477b5b5cfdf6868464e6ef7f376"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3397,
+          "outcome": "matched",
+          "sha256": "a7afd77b0274093166996d54ead567be8ce5ca09aead706fedeb025719e430e6"
+        }
+      },
+      {
+        "cds": {
+          "length": 987,
+          "outcome": "matched",
+          "sha256": "a6bcdd87ce2178b4e22afd23e87fd819e41889ee3c1da243973d7e4ac4705553"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322142.2",
+        "protein": {
+          "length": 329,
+          "outcome": "matched",
+          "sha256": "d1dfa9c0f9b41e9087828e1e0d7b25b2716798bcb3ab91568089c178fd299a13"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3553,
+          "outcome": "matched",
+          "sha256": "105eb0fa9d5204d0c189b9746bd06c78bf6ee1eaad7ec378388a79bf1c676a2e"
+        }
+      },
+      {
+        "cds": {
+          "length": 768,
+          "outcome": "matched",
+          "sha256": "f8abc628464405ebb949717aa9a5d81a9386384db0e2ddcff08c9b99da2ba2e6"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322147.2",
+        "protein": {
+          "length": 256,
+          "outcome": "matched",
+          "sha256": "96ea8027c7ce7d33db136fb522f235d285277df421783e210e28201efe62b5b4"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3451,
+          "outcome": "matched",
+          "sha256": "7727e02dcc64d42ef72618f8ead75b8eb6b2f0b28677504232afa47c709ef909"
+        }
+      },
+      {
+        "cds": {
+          "length": 924,
+          "outcome": "matched",
+          "sha256": "fc3ebdecfd0a9518ba8942e0f8d880483b33e9b225873d498d098d5b6c1de261"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441120.1",
+        "protein": {
+          "length": 308,
+          "outcome": "matched",
+          "sha256": "7f1fadb54955d827ecfa086ab773f9802bb6cd4f7e3e655821f721b10f2901f0"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3607,
+          "outcome": "matched",
+          "sha256": "91354a29fe58b4a8a90b985b3bbcc7def34a6cb511aba1bebf75a8348e375aa0"
+        }
+      },
+      {
+        "cds": {
+          "length": 537,
+          "outcome": "matched",
+          "sha256": "26f75629e79a5e590dc3023e99783ad7649e0a4852809305b1762861fa2ced20"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322173.2",
+        "protein": {
+          "length": 179,
+          "outcome": "matched",
+          "sha256": "416890645a746527fd016cd7bd69923a7cc736b32c638a6b34ec10f480ba9bc1"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3522,
+          "outcome": "matched",
+          "sha256": "88255cc10438cebcb437aad24522f40dbb932043ffc2efe4a9a891ba26a24273"
+        }
+      },
+      {
+        "cds": {
+          "length": 693,
+          "outcome": "matched",
+          "sha256": "3d0c250b4eef17e232d9516ce7c0599623709f66cbe5e38d9cc9314be8d7525e"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322150.2",
+        "protein": {
+          "length": 231,
+          "outcome": "matched",
+          "sha256": "98057178cb200ef0ef62bade07c463c4ebae2ea47b3ea059fec9e4af937db196"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3678,
+          "outcome": "matched",
+          "sha256": "3d74b94d2bcdc0983c2474491afa5c37ce252d22a6a63d7cf58f6ad267218c51"
+        }
+      },
+      {
+        "cds": {
+          "length": 729,
+          "outcome": "matched",
+          "sha256": "3c84022c0a53015b597e3b5e4b9309509ced8111c74d1f7aeb23d3891a59069c"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322149.2",
+        "protein": {
+          "length": 243,
+          "outcome": "matched",
+          "sha256": "4cd569ea527df2a174d1f1e1ef36d6db81413ac577d950bd7ff76fa7839483a7"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3412,
+          "outcome": "matched",
+          "sha256": "074cda730d1acf29476b9a060cf24aa894356341ebf16e65c45819f19920facf"
+        }
+      },
+      {
+        "cds": {
+          "length": 885,
+          "outcome": "matched",
+          "sha256": "74bd76375190c55ba1fb97b4ade24de28378b3d017254b0282f5305335d92975"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441122.1",
+        "protein": {
+          "length": 295,
+          "outcome": "matched",
+          "sha256": "33f213245adda490bde497f9c4c3569d2022d14d3219223b08a701e79ed206f2"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3568,
+          "outcome": "matched",
+          "sha256": "d66a2d61d67bc685ea1f8e9324a1ca3266ff9722ecb08c93d983fafb52155a10"
+        }
+      },
+      {
+        "cds": {
+          "length": 597,
+          "outcome": "matched",
+          "sha256": "fc7143a70a18d37c1b3cdafd4585279cb932cb51250c4416cc8f48e3e7252815"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283215.3",
+        "protein": {
+          "length": 199,
+          "outcome": "matched",
+          "sha256": "5600e1b8abf4903e7485b6c66991c274da61b9755f18e1bbd18c351bddc0d2ec"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3378,
+          "outcome": "matched",
+          "sha256": "e1b7f24a8e57e247cdcf23e8b86e2d24550b8abba47a3f1f412784a1c6cf0337"
+        }
+      },
+      {
+        "cds": {
+          "length": 882,
+          "outcome": "matched",
+          "sha256": "99d278d243999f46b2f0ca2e63fc657e0237d4a480fa82d2cca6787558c955d5"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322144.2",
+        "protein": {
+          "length": 294,
+          "outcome": "matched",
+          "sha256": "8d196627468e2269d85b19336c77f4582081a8792ef3f69126211dec334e7054"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3635,
+          "outcome": "matched",
+          "sha256": "4e5ac22dc163b985e238ffc330af330695422c6f9fbb5e10c029851da556d8ca"
+        }
+      },
+      {
+        "cds": {
+          "length": 954,
+          "outcome": "matched",
+          "sha256": "b716f3e089fd62f09254ffba8981dd5a34c4f483b2c65a506e27d4f2a01c34b1"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283129.3",
+        "protein": {
+          "length": 318,
+          "outcome": "matched",
+          "sha256": "40b8c09ba364c21c0d79252c6607de610c849fb5146ad6bf90970ce377d46738"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3637,
+          "outcome": "matched",
+          "sha256": "489e7c4ffe9d2b31a309774eec1f1ac0c1d14e306890663bc8161481c366bfb4"
+        }
+      },
+      {
+        "cds": {
+          "length": 1110,
+          "outcome": "matched",
+          "sha256": "a675e76b892362da439b760fde60ac2ca8e3d4ded39b8d9078cf23ac40665c63"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322141.2",
+        "protein": {
+          "length": 370,
+          "outcome": "matched",
+          "sha256": "fc9e142e7948c6266e8624c82db5a5a1f17212c6b04d468d6bca8a05f1b69c5e"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3793,
+          "outcome": "matched",
+          "sha256": "a3c9bccd282b26f389d0b5edd37b5d8f51617acec335eaea868fbc363b92224e"
+        }
+      },
+      {
+        "cds": {
+          "length": 729,
+          "outcome": "matched",
+          "sha256": "8c9e865be5724ca5a961db9c74f0f381a36f0d8c968d37d2806c5713f8c1edb8"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322148.2",
+        "protein": {
+          "length": 243,
+          "outcome": "matched",
+          "sha256": "76eb31446d7509dc029e26d14ca2dfdc46e9b34c720ebc7ad9fb10bc2b926423"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3714,
+          "outcome": "matched",
+          "sha256": "6efce76bf3dbb45544e6658301d3f8bacf8f38114b138e2390880aa3686da94b"
+        }
+      },
+      {
+        "cds": {
+          "length": 645,
+          "outcome": "matched",
+          "sha256": "b6af57dcb403cae45721710b1a8a90a2446a1e76feed77d4afa9d5136f8b0107"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322166.2",
+        "protein": {
+          "length": 215,
+          "outcome": "matched",
+          "sha256": "ead92ebcaaf58a7c8c0292bdd400f8504b5ab34f68c9599b4d1164c2e9c9e803"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3323,
+          "outcome": "matched",
+          "sha256": "234530318709cf8da0898005300840485bf31be1e8ef60da1baf8a0a4cc3d8c7"
+        }
+      },
+      {
+        "cds": {
+          "length": 537,
+          "outcome": "matched",
+          "sha256": "26f75629e79a5e590dc3023e99783ad7649e0a4852809305b1762861fa2ced20"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322171.2",
+        "protein": {
+          "length": 179,
+          "outcome": "matched",
+          "sha256": "416890645a746527fd016cd7bd69923a7cc736b32c638a6b34ec10f480ba9bc1"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3394,
+          "outcome": "matched",
+          "sha256": "e980b7be1a51276650877ee450b61260c74b686e48a73b8bcee6f55838e23da1"
+        }
+      },
+      {
+        "cds": {
+          "length": 693,
+          "outcome": "matched",
+          "sha256": "3d0c250b4eef17e232d9516ce7c0599623709f66cbe5e38d9cc9314be8d7525e"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322155.2",
+        "protein": {
+          "length": 231,
+          "outcome": "matched",
+          "sha256": "98057178cb200ef0ef62bade07c463c4ebae2ea47b3ea059fec9e4af937db196"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3550,
+          "outcome": "matched",
+          "sha256": "d2a7d012917cbcdf06c0b18da32b77e924481a643148e770d5c408b50e33ff6c"
+        }
+      },
+      {
+        "cds": {
+          "length": 606,
+          "outcome": "matched",
+          "sha256": "cc3a827290c1d6df5ef71d4290a4edff9fc7968ef9c840c2304feccfadd1255f"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283199.3",
+        "protein": {
+          "length": 202,
+          "outcome": "matched",
+          "sha256": "8e2a8765df5ecf1a7e4ceee09a79f2acedc5d41c88d7a5552d212992b9c07295"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3284,
+          "outcome": "matched",
+          "sha256": "51171851c44f8525f6fd88e3d49ecb448d0bf67f002bd4d6c97b320d9a378004"
+        }
+      },
+      {
+        "cds": {
+          "length": 759,
+          "outcome": "matched",
+          "sha256": "2246d1896c2ef9c35705e90c185b6d4793d1ded07ffb9fa967589d31cf1453fb"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283154.3",
+        "protein": {
+          "length": 253,
+          "outcome": "matched",
+          "sha256": "7cf48a9c4f20b1e7977de8f66072654e85edca68bfd06b5dd33a2e3920b2d405"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3507,
+          "outcome": "matched",
+          "sha256": "6c71a60b0ce05077744b4ae7acc7399ffa09ece2eb03e89492613fc757b02d92"
+        }
+      },
+      {
+        "cds": {
+          "length": 831,
+          "outcome": "matched",
+          "sha256": "b2377e13028f1c6e536d71502fdc4f8e450cab3136e18dbe36eb34b884587ba9"
+        },
+        "gene": "TANGO2",
+        "id": "NM_152906.7",
+        "protein": {
+          "length": 277,
+          "outcome": "matched",
+          "sha256": "60434001b80fa9e198b9745f4ab2e286fa57f477b5b5cfdf6868464e6ef7f376"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3509,
+          "outcome": "matched",
+          "sha256": "6baa94e4ada814f8f8126880e3479bcee12c64f37004cd3fffa0a2b3a241525c"
+        }
+      },
+      {
+        "cds": {
+          "length": 885,
+          "outcome": "matched",
+          "sha256": "ac2c9c748edfcd8a35b051c527ad779282b224f077c7268ba7a20f4927cbf441"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322146.2",
+        "protein": {
+          "length": 295,
+          "outcome": "matched",
+          "sha256": "854a111156c9ad117bfcf5e80d427d1239fb507c34430f4b45ddc649badd9289"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3742,
+          "outcome": "matched",
+          "sha256": "8a572a1bfba594f0c03d3476cf321c9fd9857b71549ad2a70c5e70aa65136a79"
+        }
+      },
+      {
+        "cds": {
+          "length": 768,
+          "outcome": "matched",
+          "sha256": "f8abc628464405ebb949717aa9a5d81a9386384db0e2ddcff08c9b99da2ba2e6"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322145.2",
+        "protein": {
+          "length": 256,
+          "outcome": "matched",
+          "sha256": "96ea8027c7ce7d33db136fb522f235d285277df421783e210e28201efe62b5b4"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3563,
+          "outcome": "matched",
+          "sha256": "9ffcdd63954511dcb97293474fd0a4e24e87b05709d972689d04964f0eee32c3"
+        }
+      },
+      {
+        "cds": {
+          "length": 954,
+          "outcome": "matched",
+          "sha256": "b716f3e089fd62f09254ffba8981dd5a34c4f483b2c65a506e27d4f2a01c34b1"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322143.2",
+        "protein": {
+          "length": 318,
+          "outcome": "matched",
+          "sha256": "40b8c09ba364c21c0d79252c6607de610c849fb5146ad6bf90970ce377d46738"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3749,
+          "outcome": "matched",
+          "sha256": "6673f8e9e2e897006e427fa5c1998794cd14fb940f437478221244c7539fdc7d"
+        }
+      },
+      {
+        "cds": {
+          "length": 645,
+          "outcome": "matched",
+          "sha256": "b6af57dcb403cae45721710b1a8a90a2446a1e76feed77d4afa9d5136f8b0107"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322167.2",
+        "protein": {
+          "length": 215,
+          "outcome": "matched",
+          "sha256": "ead92ebcaaf58a7c8c0292bdd400f8504b5ab34f68c9599b4d1164c2e9c9e803"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3375,
+          "outcome": "matched",
+          "sha256": "01f8e8d1146648de382927893672f28b3c56120f2282d1f1f7c05cde31230154"
+        }
+      },
+      {
+        "cds": {
+          "length": 537,
+          "outcome": "matched",
+          "sha256": "26f75629e79a5e590dc3023e99783ad7649e0a4852809305b1762861fa2ced20"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322175.2",
+        "protein": {
+          "length": 179,
+          "outcome": "matched",
+          "sha256": "416890645a746527fd016cd7bd69923a7cc736b32c638a6b34ec10f480ba9bc1"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3446,
+          "outcome": "matched",
+          "sha256": "c37da475d3323a9afbbad7245a32ffea8b2d4ba2cead957fc94c05ca08eb7e0e"
+        }
+      },
+      {
+        "cds": {
+          "length": 657,
+          "outcome": "matched",
+          "sha256": "55ef981311b60a43a0a181fccea789f2d29d79fdb944f09657c9b2554385dc3a"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322160.2",
+        "protein": {
+          "length": 219,
+          "outcome": "matched",
+          "sha256": "1b36ecaa17134d01aa1b3b04b2ce13753bc4b1e2b75c768f837ba03a7eb12f72"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3636,
+          "outcome": "matched",
+          "sha256": "b73043b7ba313895af5de3d0039088225d8b253dcbbfe4395dd3f9e1d5bb5276"
+        }
+      },
+      {
+        "cds": {
+          "length": 537,
+          "outcome": "matched",
+          "sha256": "26f75629e79a5e590dc3023e99783ad7649e0a4852809305b1762861fa2ced20"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322172.2",
+        "protein": {
+          "length": 179,
+          "outcome": "matched",
+          "sha256": "416890645a746527fd016cd7bd69923a7cc736b32c638a6b34ec10f480ba9bc1"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3686,
+          "outcome": "matched",
+          "sha256": "e334b978a65c5fe858fc1568fa4062f89fff7036cbfa9ad27bd684f0f2928d47"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "TANGO2",
+        "id": "NR_104274.3",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3128,
+          "outcome": "matched",
+          "sha256": "be1fcee42cea7609a8644eb29ed4ddc3f26211f11485c1db178025d46f0cef39"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "TANGO2",
+        "id": "NR_104275.3",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3368,
+          "outcome": "matched",
+          "sha256": "d296aaa1bac6a55d82716a6b58551b3865184d395fcc19a69e9ea023ed5aceea"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "TANGO2",
+        "id": "NR_136206.2",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3346,
+          "outcome": "matched",
+          "sha256": "54ebd675a321864a843c8f95851735e648da396d71239f4a6b83a9e4fed31e15"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "TANGO2",
+        "id": "NR_136211.2",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3532,
+          "outcome": "matched",
+          "sha256": "87c7d74e31dbfb2b6c4122f775a1577822a6d550b6233ea6402df1fb3d9919a0"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "MIR185",
+        "id": "NR_029706.1",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 82,
+          "outcome": "matched",
+          "sha256": "69f9ff7104cb1ca6d7e64bb81ec9e165cd1ce2388625e8909f317648ec927dc7"
+        }
+      },
+      {
+        "cds": {
+          "length": 2322,
+          "outcome": "matched",
+          "sha256": "85c105c7c66bbc87b628b1b317bf923f2d25a6ae34a75c80ea542ba66916900d"
+        },
+        "gene": "DGCR8",
+        "id": "XM_047441419.1",
+        "protein": {
+          "length": 774,
+          "outcome": "matched",
+          "sha256": "17b46d493ed509499630a39e7e9012a076562aa007fd0c3a47bf5975aa6dfdeb"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 4445,
+          "outcome": "matched",
+          "sha256": "38329ddfd743e82de10bb063d57b93d335f3c025e650256eafecea99ee945a34"
+        }
+      },
+      {
+        "cds": {
+          "length": 2223,
+          "outcome": "matched",
+          "sha256": "631a705dbc2f3dd891fabb93a031a17ca7e2f6676a3b76c061cbeb8404149db1"
+        },
+        "gene": "DGCR8",
+        "id": "NM_001190326.2",
+        "protein": {
+          "length": 741,
+          "outcome": "matched",
+          "sha256": "cf08cf10e93dabbee323446a85207af21c07109160464ed8fa349dfdc33548ad"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 4407,
+          "outcome": "matched",
+          "sha256": "edd29f35e7d7b5732e4abf2cb3f3c5b5bdbff9cb877aaf341885c0fafd200d73"
+        }
+      },
+      {
+        "cds": {
+          "length": 2322,
+          "outcome": "matched",
+          "sha256": "85c105c7c66bbc87b628b1b317bf923f2d25a6ae34a75c80ea542ba66916900d"
+        },
+        "gene": "DGCR8",
+        "id": "NM_022720.7",
+        "protein": {
+          "length": 774,
+          "outcome": "matched",
+          "sha256": "17b46d493ed509499630a39e7e9012a076562aa007fd0c3a47bf5975aa6dfdeb"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 4506,
+          "outcome": "matched",
+          "sha256": "18cc126573010385818ced90ef262ae86a1b7563ea897491d8ce15e0d0573494"
+        }
+      },
+      {
+        "cds": {
+          "length": 2322,
+          "outcome": "matched",
+          "sha256": "85c105c7c66bbc87b628b1b317bf923f2d25a6ae34a75c80ea542ba66916900d"
+        },
+        "gene": "DGCR8",
+        "id": "XM_047441418.1",
+        "protein": {
+          "length": 774,
+          "outcome": "matched",
+          "sha256": "17b46d493ed509499630a39e7e9012a076562aa007fd0c3a47bf5975aa6dfdeb"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 7961,
+          "outcome": "matched",
+          "sha256": "3970655893941f51b0247561fa16658e5e05610c6c42e2d2068dfd154115ea4f"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "MIR3618",
+        "id": "NR_037412.1",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 88,
+          "outcome": "matched",
+          "sha256": "1ef5ea5f53d0bc7b2f3702a548a2cf28530b02742abb8c1d87bfed3ebea3f8b6"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "MIR1306",
+        "id": "NR_031706.1",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 85,
+          "outcome": "matched",
+          "sha256": "20077e61ce7c7668011536173ba54888cf47b3ac86470d6abb3b7a3b9ef38e8f"
+        }
+      },
+      {
+        "cds": {
+          "length": 1251,
+          "outcome": "matched",
+          "sha256": "69afb5a87e83608454671126c2139a6cc68f9b553fee00bb65590253c69e812c"
+        },
+        "gene": "DGCR8",
+        "id": "XM_006724268.4",
+        "protein": {
+          "length": 417,
+          "outcome": "matched",
+          "sha256": "77fc202f7113148e602b0aa8018ec9cf35e99b1d71de9c0d53d222c9fd2f5bae"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3150,
+          "outcome": "matched",
+          "sha256": "c7e9ea5227017bbc419a6034ba23f7de71a4376b878b3c89a5fed8a9a504c637"
+        }
+      }
+    ],
+    "refseq": {
+      "coding_loci": 72,
+      "counts": {
+        "matched": 72
+      },
+      "differences": [],
+      "linked_outcomes_sha256": "89c9c94c841934881311c70dc1033056ed9b84b255e9bd61d8afc0fad0da59a5",
+      "unresolved": []
+    },
+    "semantic_verify": "passed"
+  },
+  "before": {
+    "binary_sha256": "262165026d272e0acf3609b7c9c67a48540ebe6c7b91a38cfc70177d6f3909c7",
+    "counts": {
+      "cds_matched": 72,
+      "cds_noncoding": 10,
+      "protein_matched": 72,
+      "protein_noncoding": 10,
+      "refseq_rna_matched": 82,
+      "transcript_matched": 82
+    },
+    "db_sha256": "0019fb90a67b7805b886cb0f7a57fa9f724ddb141b5e7e78218429aba908e961",
+    "differences": [],
+    "observations": [
+      {
+        "cds": {
+          "length": 3015,
+          "outcome": "matched",
+          "sha256": "fae3ba90976e842337ceb77fe4eef791ba94f7f7e6428c2620f4e1e504cdc93d"
+        },
+        "gene": "ARVCF",
+        "id": "XM_006724243.4",
+        "protein": {
+          "length": 1005,
+          "outcome": "matched",
+          "sha256": "cc3e16b02701e1b621605ce2f594f36625a642e5ce6f887fe14aaf3388589629"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 5164,
+          "outcome": "matched",
+          "sha256": "984c68fab89e099e963f1a0aa80a998fc25a79f7c0e0ad032741c0a869a9e82a"
+        }
+      },
+      {
+        "cds": {
+          "length": 2997,
+          "outcome": "matched",
+          "sha256": "ef38288dbd1185cad214e756c96b5842fddb4a43671a0c619de349936132aaf6"
+        },
+        "gene": "ARVCF",
+        "id": "XM_005261242.4",
+        "protein": {
+          "length": 999,
+          "outcome": "matched",
+          "sha256": "1961032705aaf47f8c0b50a5e818e0e58d8e09b01bd911c1d8d2b0da26660aa4"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 5146,
+          "outcome": "matched",
+          "sha256": "5d22b1b343620c8299efa822e7936642228f9c49286e7d754d3987471e08323a"
+        }
+      },
+      {
+        "cds": {
+          "length": 2982,
+          "outcome": "matched",
+          "sha256": "601e93bef4aff88ed2046cd0be0aed7e8659068d88bc98da66fbe1330e551631"
+        },
+        "gene": "ARVCF",
+        "id": "XM_011530179.4",
+        "protein": {
+          "length": 994,
+          "outcome": "matched",
+          "sha256": "db1a563a47da862542dfb1f82f5f9dd2750138f600bdcb0cef8ac7f86778101d"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 5131,
+          "outcome": "matched",
+          "sha256": "19f1dac1be51218a220f3207b078b03eb0cdcbdd01f1acbc4dabb365f96b4ba8"
+        }
+      },
+      {
+        "cds": {
+          "length": 2889,
+          "outcome": "matched",
+          "sha256": "9d1a015ee71983185eeeae5679df3ecb735dd9e456ce45fb1a4580650d518332"
+        },
+        "gene": "ARVCF",
+        "id": "XM_047441367.1",
+        "protein": {
+          "length": 963,
+          "outcome": "matched",
+          "sha256": "bc1b2cbc85764b5229dffa8e96805ee5e7fc93ad281bc14e75c6404674775b33"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 4528,
+          "outcome": "matched",
+          "sha256": "32fb3db07c13887652bd4eb0e9949bb50b02f3e63cf264f916b5ddadb8c7f7e3"
+        }
+      },
+      {
+        "cds": {
+          "length": 2889,
+          "outcome": "matched",
+          "sha256": "9d1a015ee71983185eeeae5679df3ecb735dd9e456ce45fb1a4580650d518332"
+        },
+        "gene": "ARVCF",
+        "id": "XM_011530180.2",
+        "protein": {
+          "length": 963,
+          "outcome": "matched",
+          "sha256": "bc1b2cbc85764b5229dffa8e96805ee5e7fc93ad281bc14e75c6404674775b33"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 4418,
+          "outcome": "matched",
+          "sha256": "f4e936df9139c95c6589d9bae41e826cce9b46b12224a5adc71cfd421c39c6e1"
+        }
+      },
+      {
+        "cds": {
+          "length": 2889,
+          "outcome": "matched",
+          "sha256": "9d1a015ee71983185eeeae5679df3ecb735dd9e456ce45fb1a4580650d518332"
+        },
+        "gene": "ARVCF",
+        "id": "NM_001670.3",
+        "protein": {
+          "length": 963,
+          "outcome": "matched",
+          "sha256": "bc1b2cbc85764b5229dffa8e96805ee5e7fc93ad281bc14e75c6404674775b33"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 4056,
+          "outcome": "matched",
+          "sha256": "e840c72f6d4c33bb08cc8b7b128d4ff6cd32e3c040f921b3980fc3f9ab404877"
+        }
+      },
+      {
+        "cds": {
+          "length": 2808,
+          "outcome": "matched",
+          "sha256": "17109a7c420aed10f25c287017656da1fa2d76230e3b75af1a6cacfaf566d1ad"
+        },
+        "gene": "ARVCF",
+        "id": "NM_001438687.1",
+        "protein": {
+          "length": 936,
+          "outcome": "matched",
+          "sha256": "400ca4528d63fe160ccdd90a85e0fe8a79f92a0e90e951846a3fa337172d1d06"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 3936,
+          "outcome": "matched",
+          "sha256": "ea8497d6807171c90b38fcac53cbdebc640a1a261ada3112383469a4086bf89d"
+        }
+      },
+      {
+        "cds": {
+          "length": 2871,
+          "outcome": "matched",
+          "sha256": "110a7174aa4644d82efc8de399020186ee6ef796bb6b209b1d98dc0efba561f6"
+        },
+        "gene": "ARVCF",
+        "id": "NM_001438684.1",
+        "protein": {
+          "length": 957,
+          "outcome": "matched",
+          "sha256": "93e88e2590e40ce0e61a366da8b34f337ee7ae5d590019b3e584bceab7856050"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 4510,
+          "outcome": "matched",
+          "sha256": "4fdabcd601b5fef158dfa3285fbe4f53b958ea98f7bba6e54376866522e7b37a"
+        }
+      },
+      {
+        "cds": {
+          "length": 2871,
+          "outcome": "matched",
+          "sha256": "110a7174aa4644d82efc8de399020186ee6ef796bb6b209b1d98dc0efba561f6"
+        },
+        "gene": "ARVCF",
+        "id": "XM_047441369.1",
+        "protein": {
+          "length": 957,
+          "outcome": "matched",
+          "sha256": "93e88e2590e40ce0e61a366da8b34f337ee7ae5d590019b3e584bceab7856050"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 4400,
+          "outcome": "matched",
+          "sha256": "34b5556a08ce90ce214c1a882032b7e7ef13a1b9512d07ffb736543006c5756f"
+        }
+      },
+      {
+        "cds": {
+          "length": 2790,
+          "outcome": "matched",
+          "sha256": "d4fe8a9d5993451ec90da2d34993c0bc992d41e600ea2d9bd9180168cd56c115"
+        },
+        "gene": "ARVCF",
+        "id": "NM_001438690.1",
+        "protein": {
+          "length": 930,
+          "outcome": "matched",
+          "sha256": "b07fc069a053c42ec581ea8dd5268eabcd108d5c65e579cec93925b1f87e01b5"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 3918,
+          "outcome": "matched",
+          "sha256": "8cb35715314dcf5d8bcf0bf05163830da504b6285ad6ed34093532a1dbd38608"
+        }
+      },
+      {
+        "cds": {
+          "length": 2856,
+          "outcome": "matched",
+          "sha256": "3e1f2f98f4b6ac201033007a4dd82e12c40d40f55f6e1ad03d3f9b80c3153d0f"
+        },
+        "gene": "ARVCF",
+        "id": "NM_001438685.1",
+        "protein": {
+          "length": 952,
+          "outcome": "matched",
+          "sha256": "b2453d6a627367abcb44dc7d0a25b095cf4e8375141b6e3a2cf9ebec50b36045"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 4385,
+          "outcome": "matched",
+          "sha256": "d626e745aa0231eb0d449e5554ba64deb27fed68c35f5081c9956d74c187043d"
+        }
+      },
+      {
+        "cds": {
+          "length": 2775,
+          "outcome": "matched",
+          "sha256": "52b52407e8781741062144c4bff4366da415247715b60d6b9fcff28e9305973a"
+        },
+        "gene": "ARVCF",
+        "id": "NM_001438693.1",
+        "protein": {
+          "length": 925,
+          "outcome": "matched",
+          "sha256": "e3c6244eb3d4073f022ae2ff903d0ac6b62a977fa3bef4d501b012b9ed1acb33"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 3903,
+          "outcome": "matched",
+          "sha256": "0a6177bba0292afbda1502cb31210084ce133e6116f1fa6d5b85ad42b09a9c86"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "ARVCF",
+        "id": "XR_007067973.1",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 2803,
+          "outcome": "matched",
+          "sha256": "95e6721052bb4865e45b812764615adf8a3b1d104f217e6912c125806b666d94"
+        }
+      },
+      {
+        "cds": {
+          "length": 1971,
+          "outcome": "matched",
+          "sha256": "04078af0a1f7f120cfde476da539a59ffbd3a4c9718b5b830a7869b6caa8b2a7"
+        },
+        "gene": "ARVCF",
+        "id": "XM_011530181.2",
+        "protein": {
+          "length": 657,
+          "outcome": "matched",
+          "sha256": "80ba0c81f80e2eb771facb86e4d8e78b4124dc4dad72d490f95abd1b48ffb45a"
+        },
+        "strand": "-",
+        "transcript": {
+          "length": 2359,
+          "outcome": "matched",
+          "sha256": "92a72d17ccec5a8adf426a442fa0a072994a2279cf769522bdeff0721012e806"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "LOC124905082",
+        "id": "XR_007068007.1",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 290,
+          "outcome": "matched",
+          "sha256": "1209dc9b61d424aab12d32ca26385ac3251f80bdae3f46e5ec0205fe627bf83d"
+        }
+      },
+      {
+        "cds": {
+          "length": 645,
+          "outcome": "matched",
+          "sha256": "b6af57dcb403cae45721710b1a8a90a2446a1e76feed77d4afa9d5136f8b0107"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283179.3",
+        "protein": {
+          "length": 215,
+          "outcome": "matched",
+          "sha256": "ead92ebcaaf58a7c8c0292bdd400f8504b5ab34f68c9599b4d1164c2e9c9e803"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3356,
+          "outcome": "matched",
+          "sha256": "4a75b92e8aca3e6c1ba4e1719ad439bc79cece3393b12648d59a02e81ffa1b65"
+        }
+      },
+      {
+        "cds": {
+          "length": 537,
+          "outcome": "matched",
+          "sha256": "26f75629e79a5e590dc3023e99783ad7649e0a4852809305b1762861fa2ced20"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322174.2",
+        "protein": {
+          "length": 179,
+          "outcome": "matched",
+          "sha256": "416890645a746527fd016cd7bd69923a7cc736b32c638a6b34ec10f480ba9bc1"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3427,
+          "outcome": "matched",
+          "sha256": "c18c9a57e38c38e62ee3efb54fcbb722dcc0a045e3380717f0717a9526fa3a11"
+        }
+      },
+      {
+        "cds": {
+          "length": 831,
+          "outcome": "matched",
+          "sha256": "b2377e13028f1c6e536d71502fdc4f8e450cab3136e18dbe36eb34b884587ba9"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441124.1",
+        "protein": {
+          "length": 277,
+          "outcome": "matched",
+          "sha256": "60434001b80fa9e198b9745f4ab2e286fa57f477b5b5cfdf6868464e6ef7f376"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3542,
+          "outcome": "matched",
+          "sha256": "fb86705fb4e68fd409919f7a1ab0f5e341354116c9a9fd718e396522b881d5d3"
+        }
+      },
+      {
+        "cds": {
+          "length": 987,
+          "outcome": "matched",
+          "sha256": "a6bcdd87ce2178b4e22afd23e87fd819e41889ee3c1da243973d7e4ac4705553"
+        },
+        "gene": "TANGO2",
+        "id": "XM_017028579.2",
+        "protein": {
+          "length": 329,
+          "outcome": "matched",
+          "sha256": "d1dfa9c0f9b41e9087828e1e0d7b25b2716798bcb3ab91568089c178fd299a13"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3698,
+          "outcome": "matched",
+          "sha256": "2f33954f17d77cc9b64f8f49a5a823473c65bfa0d529bf14e12b9a1fe705f5cc"
+        }
+      },
+      {
+        "cds": {
+          "length": 924,
+          "outcome": "matched",
+          "sha256": "fc3ebdecfd0a9518ba8942e0f8d880483b33e9b225873d498d098d5b6c1de261"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441121.1",
+        "protein": {
+          "length": 308,
+          "outcome": "matched",
+          "sha256": "7f1fadb54955d827ecfa086ab773f9802bb6cd4f7e3e655821f721b10f2901f0"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3752,
+          "outcome": "matched",
+          "sha256": "703543977db6184ca975e275f35f09bdd4957e59e62fbee0cac287a185c5db1d"
+        }
+      },
+      {
+        "cds": {
+          "length": 645,
+          "outcome": "matched",
+          "sha256": "b6af57dcb403cae45721710b1a8a90a2446a1e76feed77d4afa9d5136f8b0107"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322163.2",
+        "protein": {
+          "length": 215,
+          "outcome": "matched",
+          "sha256": "ead92ebcaaf58a7c8c0292bdd400f8504b5ab34f68c9599b4d1164c2e9c9e803"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3475,
+          "outcome": "matched",
+          "sha256": "faf035b68ef6ae16fa8f2a449ab14f7eaccb5db49ceca5027c0fd9e2d8bcf44a"
+        }
+      },
+      {
+        "cds": {
+          "length": 831,
+          "outcome": "matched",
+          "sha256": "b2377e13028f1c6e536d71502fdc4f8e450cab3136e18dbe36eb34b884587ba9"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283106.3",
+        "protein": {
+          "length": 277,
+          "outcome": "matched",
+          "sha256": "60434001b80fa9e198b9745f4ab2e286fa57f477b5b5cfdf6868464e6ef7f376"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3661,
+          "outcome": "matched",
+          "sha256": "ad7f15a35facc8bfdd3a11ce48acd7c72a8d1ea2b621602a4fa506a43808c7b5"
+        }
+      },
+      {
+        "cds": {
+          "length": 987,
+          "outcome": "matched",
+          "sha256": "a6bcdd87ce2178b4e22afd23e87fd819e41889ee3c1da243973d7e4ac4705553"
+        },
+        "gene": "TANGO2",
+        "id": "XM_017028580.2",
+        "protein": {
+          "length": 329,
+          "outcome": "matched",
+          "sha256": "d1dfa9c0f9b41e9087828e1e0d7b25b2716798bcb3ab91568089c178fd299a13"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3817,
+          "outcome": "matched",
+          "sha256": "266e2277d5cc1b1d7445047765507f823a0e7c5f8a5318f4368371714a3dea28"
+        }
+      },
+      {
+        "cds": {
+          "length": 636,
+          "outcome": "matched",
+          "sha256": "26c36181ebfdc407595ba9a08ca3d03b8a0dd6e25d78a7aed46bae0a9e0036e8"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441129.1",
+        "protein": {
+          "length": 212,
+          "outcome": "matched",
+          "sha256": "414590f1b8b569629ec230eb05e48085c156cd483cdd876d30567f9e3d3a4fc4"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 1185,
+          "outcome": "matched",
+          "sha256": "f98016b874ec45416379011032bbdef5806de6f2f87305b5d44791435fd0f4cd"
+        }
+      },
+      {
+        "cds": {
+          "length": 756,
+          "outcome": "matched",
+          "sha256": "29fdf25efc594f6d3de8cf477df072f33e7e7ff7677fa5ab870ba6e7a3148e1c"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441127.1",
+        "protein": {
+          "length": 252,
+          "outcome": "matched",
+          "sha256": "d1e71a3e9126373d4f0156c2576a05e2c76dabdae7f6b6f69e3f155dd4f1cae6"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 1081,
+          "outcome": "matched",
+          "sha256": "0f0588991bc6ae0a09c44d0c1e590b1fae567d26fa3848bf9acf2233146a516b"
+        }
+      },
+      {
+        "cds": {
+          "length": 732,
+          "outcome": "matched",
+          "sha256": "0347f2c08a0c796f5153ff8e2510ccc68cc8ae6bab9b4161441dc0f362801593"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441128.1",
+        "protein": {
+          "length": 244,
+          "outcome": "matched",
+          "sha256": "afc0da6a7f1332c4334199998900a4cd7173e655bfdebcbd5da23776bb39073d"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 1126,
+          "outcome": "matched",
+          "sha256": "541d42d083819b90b3504275368c5dda766f0e10755d75160aa27701b123b4d5"
+        }
+      },
+      {
+        "cds": {
+          "length": 756,
+          "outcome": "matched",
+          "sha256": "29fdf25efc594f6d3de8cf477df072f33e7e7ff7677fa5ab870ba6e7a3148e1c"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441126.1",
+        "protein": {
+          "length": 252,
+          "outcome": "matched",
+          "sha256": "d1e71a3e9126373d4f0156c2576a05e2c76dabdae7f6b6f69e3f155dd4f1cae6"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 1169,
+          "outcome": "matched",
+          "sha256": "f88ecc082613c2da3439318dc02fe3570f34d0aa859b02159633054be24af358"
+        }
+      },
+      {
+        "cds": {
+          "length": 756,
+          "outcome": "matched",
+          "sha256": "29fdf25efc594f6d3de8cf477df072f33e7e7ff7677fa5ab870ba6e7a3148e1c"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441125.1",
+        "protein": {
+          "length": 252,
+          "outcome": "matched",
+          "sha256": "d1e71a3e9126373d4f0156c2576a05e2c76dabdae7f6b6f69e3f155dd4f1cae6"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 1147,
+          "outcome": "matched",
+          "sha256": "54b34492409075564252751f263fa428904c6c31cb1c2f93c68a3512949708f1"
+        }
+      },
+      {
+        "cds": {
+          "length": 633,
+          "outcome": "matched",
+          "sha256": "21301cc1da5bbebcb6b9fa155a0867f9cd0466c4718fc771711e4ac423576cba"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441130.1",
+        "protein": {
+          "length": 211,
+          "outcome": "matched",
+          "sha256": "d70b0d25df41aaaa4a2407171884e566a96ff288a57c32c1d0f5f0cf44888c05"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 974,
+          "outcome": "matched",
+          "sha256": "05eaf302e6ae969ea0461aed31bded6c220dddeabc05054d1eedd1984432df5c"
+        }
+      },
+      {
+        "cds": {
+          "length": 867,
+          "outcome": "matched",
+          "sha256": "5d613217dd7eaf74bd8e14443f1e9c52ae9ddb97fb0996de95ea789b443ed40b"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441123.1",
+        "protein": {
+          "length": 289,
+          "outcome": "matched",
+          "sha256": "609044bd138d5b9fb8189a15ddb30e2997b4887a127c6f22152c02dcd214e909"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 1208,
+          "outcome": "matched",
+          "sha256": "d6f28b361275addeafe333e2ff27dd616f171589c745d373f9c766c2989d295f"
+        }
+      },
+      {
+        "cds": {
+          "length": 801,
+          "outcome": "matched",
+          "sha256": "95e4273b234df2ff4b3a7c77bdaf847eeedd34056173b423fe60272eb7f451de"
+        },
+        "gene": "TANGO2",
+        "id": "XM_017028585.2",
+        "protein": {
+          "length": 267,
+          "outcome": "matched",
+          "sha256": "d7790eaba895bd60589148eb6dd0f33f12c4091014c7d7e77b1f2c854c00b289"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3481,
+          "outcome": "matched",
+          "sha256": "b1f5cc68f71167d2d3f5764fa6c3efd993003d3fdec3728cb322b720cec08422"
+        }
+      },
+      {
+        "cds": {
+          "length": 987,
+          "outcome": "matched",
+          "sha256": "a6bcdd87ce2178b4e22afd23e87fd819e41889ee3c1da243973d7e4ac4705553"
+        },
+        "gene": "TANGO2",
+        "id": "XM_017028577.2",
+        "protein": {
+          "length": 329,
+          "outcome": "matched",
+          "sha256": "d1dfa9c0f9b41e9087828e1e0d7b25b2716798bcb3ab91568089c178fd299a13"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3667,
+          "outcome": "matched",
+          "sha256": "8e43437e7d7c3568f8a6487e733f22dd35411e8489c979ab6c8f1d7054d9e8c9"
+        }
+      },
+      {
+        "cds": {
+          "length": 924,
+          "outcome": "matched",
+          "sha256": "fc3ebdecfd0a9518ba8942e0f8d880483b33e9b225873d498d098d5b6c1de261"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441119.1",
+        "protein": {
+          "length": 308,
+          "outcome": "matched",
+          "sha256": "7f1fadb54955d827ecfa086ab773f9802bb6cd4f7e3e655821f721b10f2901f0"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3721,
+          "outcome": "matched",
+          "sha256": "ba6ee5fc953602d8a482c739e74b73fdbce6618f544287e005cc742e2159bb32"
+        }
+      },
+      {
+        "cds": {
+          "length": 729,
+          "outcome": "matched",
+          "sha256": "3c84022c0a53015b597e3b5e4b9309509ced8111c74d1f7aeb23d3891a59069c"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441131.1",
+        "protein": {
+          "length": 243,
+          "outcome": "matched",
+          "sha256": "4cd569ea527df2a174d1f1e1ef36d6db81413ac577d950bd7ff76fa7839483a7"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3526,
+          "outcome": "matched",
+          "sha256": "31354c08ab7e26e319f7447f915cab2faeb71189f40a904d3a06ae42f7a6af01"
+        }
+      },
+      {
+        "cds": {
+          "length": 1110,
+          "outcome": "matched",
+          "sha256": "a675e76b892362da439b760fde60ac2ca8e3d4ded39b8d9078cf23ac40665c63"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441118.1",
+        "protein": {
+          "length": 370,
+          "outcome": "matched",
+          "sha256": "fc9e142e7948c6266e8624c82db5a5a1f17212c6b04d468d6bca8a05f1b69c5e"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3907,
+          "outcome": "matched",
+          "sha256": "c8b71d4dd312a56b997ab4def984f1cfc218a8a89c862c095ea68f515dedef49"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "TANGO2",
+        "id": "NR_136212.1",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3430,
+          "outcome": "matched",
+          "sha256": "3d0c63d88eea945b51c7ccdbec7f26336cfa9cfb81cd95409706aded4d21a540"
+        }
+      },
+      {
+        "cds": {
+          "length": 324,
+          "outcome": "matched",
+          "sha256": "2543ee7763e194ddd72fbced74a6057b139e17bfce81947cd1b9b965b9504667"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283248.3",
+        "protein": {
+          "length": 108,
+          "outcome": "matched",
+          "sha256": "317bb7f892d0443fcd526a961769466ebbb1fea9bf9d19911b1c5350936e49db"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3057,
+          "outcome": "matched",
+          "sha256": "c1ccb8f43ce141d2c941b093bb0708169665f46b70d58613255eedf6ecd5486b"
+        }
+      },
+      {
+        "cds": {
+          "length": 573,
+          "outcome": "matched",
+          "sha256": "2d8608f233a0cbefa164e379d91a6fc7f463b693301dc5fae3890cf2a1532ce7"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322169.2",
+        "protein": {
+          "length": 191,
+          "outcome": "matched",
+          "sha256": "77e0514cba118ae1acecd129addf25f7ea3df003848de9a080963b0a72fae04f"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3209,
+          "outcome": "matched",
+          "sha256": "b9d4e8dbee3b4932831904a915aad47b83d8b8a9c44dc9157a3e6c5fa8b7bacb"
+        }
+      },
+      {
+        "cds": {
+          "length": 645,
+          "outcome": "matched",
+          "sha256": "b6af57dcb403cae45721710b1a8a90a2446a1e76feed77d4afa9d5136f8b0107"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283186.3",
+        "protein": {
+          "length": 215,
+          "outcome": "matched",
+          "sha256": "ead92ebcaaf58a7c8c0292bdd400f8504b5ab34f68c9599b4d1164c2e9c9e803"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3211,
+          "outcome": "matched",
+          "sha256": "3a1be47fae83d57b1172fbec4a9e8a3e8552660ae2bf6ced663079d444733353"
+        }
+      },
+      {
+        "cds": {
+          "length": 801,
+          "outcome": "matched",
+          "sha256": "95e4273b234df2ff4b3a7c77bdaf847eeedd34056173b423fe60272eb7f451de"
+        },
+        "gene": "TANGO2",
+        "id": "XM_017028586.2",
+        "protein": {
+          "length": 267,
+          "outcome": "matched",
+          "sha256": "d7790eaba895bd60589148eb6dd0f33f12c4091014c7d7e77b1f2c854c00b289"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3367,
+          "outcome": "matched",
+          "sha256": "0353029e800337dc503067f9c4bfe62776d5ab234a0acbbed9535401fd5e5920"
+        }
+      },
+      {
+        "cds": {
+          "length": 537,
+          "outcome": "matched",
+          "sha256": "26f75629e79a5e590dc3023e99783ad7649e0a4852809305b1762861fa2ced20"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283235.3",
+        "protein": {
+          "length": 179,
+          "outcome": "matched",
+          "sha256": "416890645a746527fd016cd7bd69923a7cc736b32c638a6b34ec10f480ba9bc1"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3282,
+          "outcome": "matched",
+          "sha256": "2acd5cb7051aadc617e84906af1b4471bf28459a69db9ef25517704237b2b41a"
+        }
+      },
+      {
+        "cds": {
+          "length": 693,
+          "outcome": "matched",
+          "sha256": "3d0c250b4eef17e232d9516ce7c0599623709f66cbe5e38d9cc9314be8d7525e"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322153.2",
+        "protein": {
+          "length": 231,
+          "outcome": "matched",
+          "sha256": "98057178cb200ef0ef62bade07c463c4ebae2ea47b3ea059fec9e4af937db196"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3438,
+          "outcome": "matched",
+          "sha256": "e9169459e44a2d5ac716f3198ba89cd43f239dfa410e2119d92a8440345ab2f8"
+        }
+      },
+      {
+        "cds": {
+          "length": 606,
+          "outcome": "matched",
+          "sha256": "cc3a827290c1d6df5ef71d4290a4edff9fc7968ef9c840c2304feccfadd1255f"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441132.1",
+        "protein": {
+          "length": 202,
+          "outcome": "matched",
+          "sha256": "8e2a8765df5ecf1a7e4ceee09a79f2acedc5d41c88d7a5552d212992b9c07295"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3172,
+          "outcome": "matched",
+          "sha256": "772590aa51d9c5f776f644acfe12ee3a96dbff69c04ca33593101d87ccd24931"
+        }
+      },
+      {
+        "cds": {
+          "length": 759,
+          "outcome": "matched",
+          "sha256": "2246d1896c2ef9c35705e90c185b6d4793d1ded07ffb9fa967589d31cf1453fb"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283148.3",
+        "protein": {
+          "length": 253,
+          "outcome": "matched",
+          "sha256": "7cf48a9c4f20b1e7977de8f66072654e85edca68bfd06b5dd33a2e3920b2d405"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3395,
+          "outcome": "matched",
+          "sha256": "746fc306c337421e7c4d6b4e1aff4e05028949bd695cd553e4de6477f249b2a8"
+        }
+      },
+      {
+        "cds": {
+          "length": 831,
+          "outcome": "matched",
+          "sha256": "b2377e13028f1c6e536d71502fdc4f8e450cab3136e18dbe36eb34b884587ba9"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283116.3",
+        "protein": {
+          "length": 277,
+          "outcome": "matched",
+          "sha256": "60434001b80fa9e198b9745f4ab2e286fa57f477b5b5cfdf6868464e6ef7f376"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3397,
+          "outcome": "matched",
+          "sha256": "a7afd77b0274093166996d54ead567be8ce5ca09aead706fedeb025719e430e6"
+        }
+      },
+      {
+        "cds": {
+          "length": 987,
+          "outcome": "matched",
+          "sha256": "a6bcdd87ce2178b4e22afd23e87fd819e41889ee3c1da243973d7e4ac4705553"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322142.2",
+        "protein": {
+          "length": 329,
+          "outcome": "matched",
+          "sha256": "d1dfa9c0f9b41e9087828e1e0d7b25b2716798bcb3ab91568089c178fd299a13"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3553,
+          "outcome": "matched",
+          "sha256": "105eb0fa9d5204d0c189b9746bd06c78bf6ee1eaad7ec378388a79bf1c676a2e"
+        }
+      },
+      {
+        "cds": {
+          "length": 768,
+          "outcome": "matched",
+          "sha256": "f8abc628464405ebb949717aa9a5d81a9386384db0e2ddcff08c9b99da2ba2e6"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322147.2",
+        "protein": {
+          "length": 256,
+          "outcome": "matched",
+          "sha256": "96ea8027c7ce7d33db136fb522f235d285277df421783e210e28201efe62b5b4"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3451,
+          "outcome": "matched",
+          "sha256": "7727e02dcc64d42ef72618f8ead75b8eb6b2f0b28677504232afa47c709ef909"
+        }
+      },
+      {
+        "cds": {
+          "length": 924,
+          "outcome": "matched",
+          "sha256": "fc3ebdecfd0a9518ba8942e0f8d880483b33e9b225873d498d098d5b6c1de261"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441120.1",
+        "protein": {
+          "length": 308,
+          "outcome": "matched",
+          "sha256": "7f1fadb54955d827ecfa086ab773f9802bb6cd4f7e3e655821f721b10f2901f0"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3607,
+          "outcome": "matched",
+          "sha256": "91354a29fe58b4a8a90b985b3bbcc7def34a6cb511aba1bebf75a8348e375aa0"
+        }
+      },
+      {
+        "cds": {
+          "length": 537,
+          "outcome": "matched",
+          "sha256": "26f75629e79a5e590dc3023e99783ad7649e0a4852809305b1762861fa2ced20"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322173.2",
+        "protein": {
+          "length": 179,
+          "outcome": "matched",
+          "sha256": "416890645a746527fd016cd7bd69923a7cc736b32c638a6b34ec10f480ba9bc1"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3522,
+          "outcome": "matched",
+          "sha256": "88255cc10438cebcb437aad24522f40dbb932043ffc2efe4a9a891ba26a24273"
+        }
+      },
+      {
+        "cds": {
+          "length": 693,
+          "outcome": "matched",
+          "sha256": "3d0c250b4eef17e232d9516ce7c0599623709f66cbe5e38d9cc9314be8d7525e"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322150.2",
+        "protein": {
+          "length": 231,
+          "outcome": "matched",
+          "sha256": "98057178cb200ef0ef62bade07c463c4ebae2ea47b3ea059fec9e4af937db196"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3678,
+          "outcome": "matched",
+          "sha256": "3d74b94d2bcdc0983c2474491afa5c37ce252d22a6a63d7cf58f6ad267218c51"
+        }
+      },
+      {
+        "cds": {
+          "length": 729,
+          "outcome": "matched",
+          "sha256": "3c84022c0a53015b597e3b5e4b9309509ced8111c74d1f7aeb23d3891a59069c"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322149.2",
+        "protein": {
+          "length": 243,
+          "outcome": "matched",
+          "sha256": "4cd569ea527df2a174d1f1e1ef36d6db81413ac577d950bd7ff76fa7839483a7"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3412,
+          "outcome": "matched",
+          "sha256": "074cda730d1acf29476b9a060cf24aa894356341ebf16e65c45819f19920facf"
+        }
+      },
+      {
+        "cds": {
+          "length": 885,
+          "outcome": "matched",
+          "sha256": "74bd76375190c55ba1fb97b4ade24de28378b3d017254b0282f5305335d92975"
+        },
+        "gene": "TANGO2",
+        "id": "XM_047441122.1",
+        "protein": {
+          "length": 295,
+          "outcome": "matched",
+          "sha256": "33f213245adda490bde497f9c4c3569d2022d14d3219223b08a701e79ed206f2"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3568,
+          "outcome": "matched",
+          "sha256": "d66a2d61d67bc685ea1f8e9324a1ca3266ff9722ecb08c93d983fafb52155a10"
+        }
+      },
+      {
+        "cds": {
+          "length": 597,
+          "outcome": "matched",
+          "sha256": "fc7143a70a18d37c1b3cdafd4585279cb932cb51250c4416cc8f48e3e7252815"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283215.3",
+        "protein": {
+          "length": 199,
+          "outcome": "matched",
+          "sha256": "5600e1b8abf4903e7485b6c66991c274da61b9755f18e1bbd18c351bddc0d2ec"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3378,
+          "outcome": "matched",
+          "sha256": "e1b7f24a8e57e247cdcf23e8b86e2d24550b8abba47a3f1f412784a1c6cf0337"
+        }
+      },
+      {
+        "cds": {
+          "length": 882,
+          "outcome": "matched",
+          "sha256": "99d278d243999f46b2f0ca2e63fc657e0237d4a480fa82d2cca6787558c955d5"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322144.2",
+        "protein": {
+          "length": 294,
+          "outcome": "matched",
+          "sha256": "8d196627468e2269d85b19336c77f4582081a8792ef3f69126211dec334e7054"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3635,
+          "outcome": "matched",
+          "sha256": "4e5ac22dc163b985e238ffc330af330695422c6f9fbb5e10c029851da556d8ca"
+        }
+      },
+      {
+        "cds": {
+          "length": 954,
+          "outcome": "matched",
+          "sha256": "b716f3e089fd62f09254ffba8981dd5a34c4f483b2c65a506e27d4f2a01c34b1"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283129.3",
+        "protein": {
+          "length": 318,
+          "outcome": "matched",
+          "sha256": "40b8c09ba364c21c0d79252c6607de610c849fb5146ad6bf90970ce377d46738"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3637,
+          "outcome": "matched",
+          "sha256": "489e7c4ffe9d2b31a309774eec1f1ac0c1d14e306890663bc8161481c366bfb4"
+        }
+      },
+      {
+        "cds": {
+          "length": 1110,
+          "outcome": "matched",
+          "sha256": "a675e76b892362da439b760fde60ac2ca8e3d4ded39b8d9078cf23ac40665c63"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322141.2",
+        "protein": {
+          "length": 370,
+          "outcome": "matched",
+          "sha256": "fc9e142e7948c6266e8624c82db5a5a1f17212c6b04d468d6bca8a05f1b69c5e"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3793,
+          "outcome": "matched",
+          "sha256": "a3c9bccd282b26f389d0b5edd37b5d8f51617acec335eaea868fbc363b92224e"
+        }
+      },
+      {
+        "cds": {
+          "length": 729,
+          "outcome": "matched",
+          "sha256": "8c9e865be5724ca5a961db9c74f0f381a36f0d8c968d37d2806c5713f8c1edb8"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322148.2",
+        "protein": {
+          "length": 243,
+          "outcome": "matched",
+          "sha256": "76eb31446d7509dc029e26d14ca2dfdc46e9b34c720ebc7ad9fb10bc2b926423"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3714,
+          "outcome": "matched",
+          "sha256": "6efce76bf3dbb45544e6658301d3f8bacf8f38114b138e2390880aa3686da94b"
+        }
+      },
+      {
+        "cds": {
+          "length": 645,
+          "outcome": "matched",
+          "sha256": "b6af57dcb403cae45721710b1a8a90a2446a1e76feed77d4afa9d5136f8b0107"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322166.2",
+        "protein": {
+          "length": 215,
+          "outcome": "matched",
+          "sha256": "ead92ebcaaf58a7c8c0292bdd400f8504b5ab34f68c9599b4d1164c2e9c9e803"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3323,
+          "outcome": "matched",
+          "sha256": "234530318709cf8da0898005300840485bf31be1e8ef60da1baf8a0a4cc3d8c7"
+        }
+      },
+      {
+        "cds": {
+          "length": 537,
+          "outcome": "matched",
+          "sha256": "26f75629e79a5e590dc3023e99783ad7649e0a4852809305b1762861fa2ced20"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322171.2",
+        "protein": {
+          "length": 179,
+          "outcome": "matched",
+          "sha256": "416890645a746527fd016cd7bd69923a7cc736b32c638a6b34ec10f480ba9bc1"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3394,
+          "outcome": "matched",
+          "sha256": "e980b7be1a51276650877ee450b61260c74b686e48a73b8bcee6f55838e23da1"
+        }
+      },
+      {
+        "cds": {
+          "length": 693,
+          "outcome": "matched",
+          "sha256": "3d0c250b4eef17e232d9516ce7c0599623709f66cbe5e38d9cc9314be8d7525e"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322155.2",
+        "protein": {
+          "length": 231,
+          "outcome": "matched",
+          "sha256": "98057178cb200ef0ef62bade07c463c4ebae2ea47b3ea059fec9e4af937db196"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3550,
+          "outcome": "matched",
+          "sha256": "d2a7d012917cbcdf06c0b18da32b77e924481a643148e770d5c408b50e33ff6c"
+        }
+      },
+      {
+        "cds": {
+          "length": 606,
+          "outcome": "matched",
+          "sha256": "cc3a827290c1d6df5ef71d4290a4edff9fc7968ef9c840c2304feccfadd1255f"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283199.3",
+        "protein": {
+          "length": 202,
+          "outcome": "matched",
+          "sha256": "8e2a8765df5ecf1a7e4ceee09a79f2acedc5d41c88d7a5552d212992b9c07295"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3284,
+          "outcome": "matched",
+          "sha256": "51171851c44f8525f6fd88e3d49ecb448d0bf67f002bd4d6c97b320d9a378004"
+        }
+      },
+      {
+        "cds": {
+          "length": 759,
+          "outcome": "matched",
+          "sha256": "2246d1896c2ef9c35705e90c185b6d4793d1ded07ffb9fa967589d31cf1453fb"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001283154.3",
+        "protein": {
+          "length": 253,
+          "outcome": "matched",
+          "sha256": "7cf48a9c4f20b1e7977de8f66072654e85edca68bfd06b5dd33a2e3920b2d405"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3507,
+          "outcome": "matched",
+          "sha256": "6c71a60b0ce05077744b4ae7acc7399ffa09ece2eb03e89492613fc757b02d92"
+        }
+      },
+      {
+        "cds": {
+          "length": 831,
+          "outcome": "matched",
+          "sha256": "b2377e13028f1c6e536d71502fdc4f8e450cab3136e18dbe36eb34b884587ba9"
+        },
+        "gene": "TANGO2",
+        "id": "NM_152906.7",
+        "protein": {
+          "length": 277,
+          "outcome": "matched",
+          "sha256": "60434001b80fa9e198b9745f4ab2e286fa57f477b5b5cfdf6868464e6ef7f376"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3509,
+          "outcome": "matched",
+          "sha256": "6baa94e4ada814f8f8126880e3479bcee12c64f37004cd3fffa0a2b3a241525c"
+        }
+      },
+      {
+        "cds": {
+          "length": 885,
+          "outcome": "matched",
+          "sha256": "ac2c9c748edfcd8a35b051c527ad779282b224f077c7268ba7a20f4927cbf441"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322146.2",
+        "protein": {
+          "length": 295,
+          "outcome": "matched",
+          "sha256": "854a111156c9ad117bfcf5e80d427d1239fb507c34430f4b45ddc649badd9289"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3742,
+          "outcome": "matched",
+          "sha256": "8a572a1bfba594f0c03d3476cf321c9fd9857b71549ad2a70c5e70aa65136a79"
+        }
+      },
+      {
+        "cds": {
+          "length": 768,
+          "outcome": "matched",
+          "sha256": "f8abc628464405ebb949717aa9a5d81a9386384db0e2ddcff08c9b99da2ba2e6"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322145.2",
+        "protein": {
+          "length": 256,
+          "outcome": "matched",
+          "sha256": "96ea8027c7ce7d33db136fb522f235d285277df421783e210e28201efe62b5b4"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3563,
+          "outcome": "matched",
+          "sha256": "9ffcdd63954511dcb97293474fd0a4e24e87b05709d972689d04964f0eee32c3"
+        }
+      },
+      {
+        "cds": {
+          "length": 954,
+          "outcome": "matched",
+          "sha256": "b716f3e089fd62f09254ffba8981dd5a34c4f483b2c65a506e27d4f2a01c34b1"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322143.2",
+        "protein": {
+          "length": 318,
+          "outcome": "matched",
+          "sha256": "40b8c09ba364c21c0d79252c6607de610c849fb5146ad6bf90970ce377d46738"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3749,
+          "outcome": "matched",
+          "sha256": "6673f8e9e2e897006e427fa5c1998794cd14fb940f437478221244c7539fdc7d"
+        }
+      },
+      {
+        "cds": {
+          "length": 645,
+          "outcome": "matched",
+          "sha256": "b6af57dcb403cae45721710b1a8a90a2446a1e76feed77d4afa9d5136f8b0107"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322167.2",
+        "protein": {
+          "length": 215,
+          "outcome": "matched",
+          "sha256": "ead92ebcaaf58a7c8c0292bdd400f8504b5ab34f68c9599b4d1164c2e9c9e803"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3375,
+          "outcome": "matched",
+          "sha256": "01f8e8d1146648de382927893672f28b3c56120f2282d1f1f7c05cde31230154"
+        }
+      },
+      {
+        "cds": {
+          "length": 537,
+          "outcome": "matched",
+          "sha256": "26f75629e79a5e590dc3023e99783ad7649e0a4852809305b1762861fa2ced20"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322175.2",
+        "protein": {
+          "length": 179,
+          "outcome": "matched",
+          "sha256": "416890645a746527fd016cd7bd69923a7cc736b32c638a6b34ec10f480ba9bc1"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3446,
+          "outcome": "matched",
+          "sha256": "c37da475d3323a9afbbad7245a32ffea8b2d4ba2cead957fc94c05ca08eb7e0e"
+        }
+      },
+      {
+        "cds": {
+          "length": 657,
+          "outcome": "matched",
+          "sha256": "55ef981311b60a43a0a181fccea789f2d29d79fdb944f09657c9b2554385dc3a"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322160.2",
+        "protein": {
+          "length": 219,
+          "outcome": "matched",
+          "sha256": "1b36ecaa17134d01aa1b3b04b2ce13753bc4b1e2b75c768f837ba03a7eb12f72"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3636,
+          "outcome": "matched",
+          "sha256": "b73043b7ba313895af5de3d0039088225d8b253dcbbfe4395dd3f9e1d5bb5276"
+        }
+      },
+      {
+        "cds": {
+          "length": 537,
+          "outcome": "matched",
+          "sha256": "26f75629e79a5e590dc3023e99783ad7649e0a4852809305b1762861fa2ced20"
+        },
+        "gene": "TANGO2",
+        "id": "NM_001322172.2",
+        "protein": {
+          "length": 179,
+          "outcome": "matched",
+          "sha256": "416890645a746527fd016cd7bd69923a7cc736b32c638a6b34ec10f480ba9bc1"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3686,
+          "outcome": "matched",
+          "sha256": "e334b978a65c5fe858fc1568fa4062f89fff7036cbfa9ad27bd684f0f2928d47"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "TANGO2",
+        "id": "NR_104274.3",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3128,
+          "outcome": "matched",
+          "sha256": "be1fcee42cea7609a8644eb29ed4ddc3f26211f11485c1db178025d46f0cef39"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "TANGO2",
+        "id": "NR_104275.3",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3368,
+          "outcome": "matched",
+          "sha256": "d296aaa1bac6a55d82716a6b58551b3865184d395fcc19a69e9ea023ed5aceea"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "TANGO2",
+        "id": "NR_136206.2",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3346,
+          "outcome": "matched",
+          "sha256": "54ebd675a321864a843c8f95851735e648da396d71239f4a6b83a9e4fed31e15"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "TANGO2",
+        "id": "NR_136211.2",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3532,
+          "outcome": "matched",
+          "sha256": "87c7d74e31dbfb2b6c4122f775a1577822a6d550b6233ea6402df1fb3d9919a0"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "MIR185",
+        "id": "NR_029706.1",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 82,
+          "outcome": "matched",
+          "sha256": "69f9ff7104cb1ca6d7e64bb81ec9e165cd1ce2388625e8909f317648ec927dc7"
+        }
+      },
+      {
+        "cds": {
+          "length": 2322,
+          "outcome": "matched",
+          "sha256": "85c105c7c66bbc87b628b1b317bf923f2d25a6ae34a75c80ea542ba66916900d"
+        },
+        "gene": "DGCR8",
+        "id": "XM_047441419.1",
+        "protein": {
+          "length": 774,
+          "outcome": "matched",
+          "sha256": "17b46d493ed509499630a39e7e9012a076562aa007fd0c3a47bf5975aa6dfdeb"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 4445,
+          "outcome": "matched",
+          "sha256": "38329ddfd743e82de10bb063d57b93d335f3c025e650256eafecea99ee945a34"
+        }
+      },
+      {
+        "cds": {
+          "length": 2223,
+          "outcome": "matched",
+          "sha256": "631a705dbc2f3dd891fabb93a031a17ca7e2f6676a3b76c061cbeb8404149db1"
+        },
+        "gene": "DGCR8",
+        "id": "NM_001190326.2",
+        "protein": {
+          "length": 741,
+          "outcome": "matched",
+          "sha256": "cf08cf10e93dabbee323446a85207af21c07109160464ed8fa349dfdc33548ad"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 4407,
+          "outcome": "matched",
+          "sha256": "edd29f35e7d7b5732e4abf2cb3f3c5b5bdbff9cb877aaf341885c0fafd200d73"
+        }
+      },
+      {
+        "cds": {
+          "length": 2322,
+          "outcome": "matched",
+          "sha256": "85c105c7c66bbc87b628b1b317bf923f2d25a6ae34a75c80ea542ba66916900d"
+        },
+        "gene": "DGCR8",
+        "id": "NM_022720.7",
+        "protein": {
+          "length": 774,
+          "outcome": "matched",
+          "sha256": "17b46d493ed509499630a39e7e9012a076562aa007fd0c3a47bf5975aa6dfdeb"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 4506,
+          "outcome": "matched",
+          "sha256": "18cc126573010385818ced90ef262ae86a1b7563ea897491d8ce15e0d0573494"
+        }
+      },
+      {
+        "cds": {
+          "length": 2322,
+          "outcome": "matched",
+          "sha256": "85c105c7c66bbc87b628b1b317bf923f2d25a6ae34a75c80ea542ba66916900d"
+        },
+        "gene": "DGCR8",
+        "id": "XM_047441418.1",
+        "protein": {
+          "length": 774,
+          "outcome": "matched",
+          "sha256": "17b46d493ed509499630a39e7e9012a076562aa007fd0c3a47bf5975aa6dfdeb"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 7961,
+          "outcome": "matched",
+          "sha256": "3970655893941f51b0247561fa16658e5e05610c6c42e2d2068dfd154115ea4f"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "MIR3618",
+        "id": "NR_037412.1",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 88,
+          "outcome": "matched",
+          "sha256": "1ef5ea5f53d0bc7b2f3702a548a2cf28530b02742abb8c1d87bfed3ebea3f8b6"
+        }
+      },
+      {
+        "cds": {
+          "outcome": "noncoding"
+        },
+        "gene": "MIR1306",
+        "id": "NR_031706.1",
+        "protein": {
+          "outcome": "noncoding"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 85,
+          "outcome": "matched",
+          "sha256": "20077e61ce7c7668011536173ba54888cf47b3ac86470d6abb3b7a3b9ef38e8f"
+        }
+      },
+      {
+        "cds": {
+          "length": 1251,
+          "outcome": "matched",
+          "sha256": "69afb5a87e83608454671126c2139a6cc68f9b553fee00bb65590253c69e812c"
+        },
+        "gene": "DGCR8",
+        "id": "XM_006724268.4",
+        "protein": {
+          "length": 417,
+          "outcome": "matched",
+          "sha256": "77fc202f7113148e602b0aa8018ec9cf35e99b1d71de9c0d53d222c9fd2f5bae"
+        },
+        "strand": "+",
+        "transcript": {
+          "length": 3150,
+          "outcome": "matched",
+          "sha256": "c7e9ea5227017bbc419a6034ba23f7de71a4376b878b3c89a5fed8a9a504c637"
+        }
+      }
+    ],
+    "refseq": {
+      "coding_loci": 72,
+      "counts": {
+        "matched": 72
+      },
+      "differences": [],
+      "linked_outcomes_sha256": "89c9c94c841934881311c70dc1033056ed9b84b255e9bd61d8afc0fad0da59a5",
+      "unresolved": []
+    },
+    "semantic_verify": "passed"
+  },
+  "coverage": {
+    "coding:+": 59,
+    "coding:-": 13,
+    "noncoding:+": 9,
+    "noncoding:-": 1
+  },
+  "inputs": {
+    "annotation": "344b80dd48b1a3da11db1391b8900534adb1ee31dbe38480716cab6824ae9239",
+    "fasta": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+    "refseq_links": "668e02d0c438d1012688cae73018e781135ec895fc58cd86e5e06517a25389f4",
+    "refseq_proteins": "06a7a492f8d435466fbd50ddfc219ed55399a9c1651150e8cb1d8e48cdd0930b",
+    "refseq_transcripts": "791dee10ff7c04926145ed03c2c230ca88f7e5150398d63f5873d5148822f76a"
+  }
+}

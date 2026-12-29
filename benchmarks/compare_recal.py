@@ -61,20 +61,60 @@ def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
+def summarize(records):
+    """Report observed 1-based closed alignment bounds, not the slice request."""
+    spans = {}
+    core = hashlib.sha256()
+    count = unmapped = 0
+    for record in records:
+        fields = record.rstrip(b"\n").split(b"\t")
+        if len(fields) < 11:
+            raise ValueError("incomplete SAM record")
+        # Template length sign is not used by this recalibration comparison.
+        fields[8] = str(abs(int(fields[8]))).encode("ascii")
+        core.update(b"\t".join(fields[:11]) + b"\n")
+        count += 1
+        if int(fields[1]) & 4:
+            unmapped += 1
+            continue
+        contig = fields[2].decode("ascii")
+        pos = int(fields[3])
+        size = sum(int(n) for n in re.findall(rb"(\d+)[MDN=X]", fields[5]))
+        if pos <= 0 or not size:
+            raise ValueError("invalid aligned span")
+        last = pos + size - 1
+        lo, hi = spans.get(contig, (pos, last))
+        spans[contig] = [min(pos, lo), max(hi, last)]
+    if not spans:
+        raise ValueError("empty alignment panel")
+    return dict(alignment_records=count, unmapped_records=unmapped, observed_closed_spans=spans,
+                core_sha256_ignoring_tlen_sign=core.hexdigest())
+
+
+def describe(samtools, fasta, path):
+    with subprocess.Popen([samtools, "view", "-T", fasta, path], stdout=subprocess.PIPE) as reader:
+        result = summarize(reader.stdout)
+        if reader.wait():
+            raise ValueError(f"cannot decode {path}")
+        return result
+
+
 def main():
     parser = argparse.ArgumentParser()
     for name in ["before", "after", "fasta", "bam", "cram", "bcftools", "output"]:
         parser.add_argument(name, type=Path)
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--pending", type=int, default=1024)
+    parser.add_argument("--samtools", default=os.environ.get("SAMTOOLS", "samtools"))
     args = parser.parse_args()
+    if args.pairs < 1 or args.pending < 1:
+        parser.error("positive --pairs and --pending are required")
+    summary = describe(args.samtools, args.fasta, args.bam)
+    if summary != describe(args.samtools, args.fasta, args.cram):
+        raise ValueError("BAM and CRAM alignment content differs")
     results = {
-        "input": {"region": "chr22:20000001-20100000",
-                  "hg002_bam_range": "115077746347-115083788019",
-                  "hg002_source": ("https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/data/"
-                                   "AshkenazimTrio/HG002_NA24385_son/NIST_Illumina_2x250bps/"
-                                   "novoalign_bams/HG002.GRCh38.2x250.bam"),
-                  "alignment_records": 28548,
+        "samtools": subprocess.check_output([args.samtools, "--version"], text=True, errors="replace").splitlines()[0],
+        "input": {**summary,
                   "sha256": {key: digest(getattr(args, key)) for key in ("fasta", "bam", "cram")}},
         "tools": {key: digest(getattr(args, key)) for key in ("before", "after", "bcftools")},
         "pending": args.pending,

@@ -1,0 +1,121 @@
+{
+  "binaries": {
+    "before": "70588e9b26a10b73c5872900878e06937000dfb230d5aa8dbf118e3d2e73cca5",
+    "after": "8c4430ce1c8a6840c047cef9ef834392b80e54b7f545d15036f7c92ae757619a"
+  },
+  "inputs": {
+    "bam": "bb5fc58b29e79335afc0447ec0b0c7e1612cbc96eeea72431b5c619c8791534e",
+    "cram": "910b89e743325df810d619d1aea604b36b386a5dd5e79959ff948f2234f22ac3"
+  },
+  "annotation_sha256": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5",
+  "samtools": "samtools 1.25",
+  "records": {
+    "records": 28548,
+    "core_sha256_ignoring_tlen_sign": "722e46987c24ed5e64eb1f3d17c553357b6de1861ea1bf9f6e0881625362c648"
+  },
+  "workloads": {
+    "bam": {
+      "pairs": [
+        {
+          "before": {
+            "ms": 49.25087499941583,
+            "peak_mib": 10.46875,
+            "counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9"
+          },
+          "after": {
+            "ms": 57.548083997971844,
+            "peak_mib": 10.328125,
+            "counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9",
+            "phases_ms": {
+              "KCI reading, decoding and checksums": 1.301708,
+              "structural validation": 0.03825,
+              "feature unions": 0.5407500000000001,
+              "alignment counting": 33.913625
+            }
+          }
+        },
+        {
+          "after": {
+            "ms": 44.50554199866019,
+            "peak_mib": 10.3125,
+            "counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9",
+            "phases_ms": {
+              "KCI reading, decoding and checksums": 0.995125,
+              "structural validation": 0.036375,
+              "feature unions": 0.52075,
+              "alignment counting": 29.077916
+            }
+          },
+          "before": {
+            "ms": 64.11516699881759,
+            "peak_mib": 10.546875,
+            "counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9"
+          }
+        }
+      ],
+      "median": {
+        "before": {
+          "ms": 56.68302099911671,
+          "peak_mib": 10.5078125
+        },
+        "after": {
+          "ms": 51.02681299831602,
+          "peak_mib": 10.3203125
+        }
+      }
+    },
+    "cram": {
+      "pairs": [
+        {
+          "before": {
+            "ms": 93.43487500154879,
+            "peak_mib": 41.625,
+            "counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9"
+          },
+          "after": {
+            "ms": 86.49658400099725,
+            "peak_mib": 43.296875,
+            "counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9",
+            "phases_ms": {
+              "KCI reading, decoding and checksums": 0.93375,
+              "structural validation": 0.03375,
+              "feature unions": 0.481916,
+              "alignment counting": 69.734375
+            }
+          }
+        },
+        {
+          "after": {
+            "ms": 94.86629199818708,
+            "peak_mib": 41.265625,
+            "counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9",
+            "phases_ms": {
+              "KCI reading, decoding and checksums": 1.008541,
+              "structural validation": 0.036459000000000005,
+              "feature unions": 0.5265420000000001,
+              "alignment counting": 66.591291
+            }
+          },
+          "before": {
+            "ms": 80.330207998486,
+            "peak_mib": 41.4375,
+            "counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9"
+          }
+        }
+      ],
+      "median": {
+        "before": {
+          "ms": 86.8825415000174,
+          "peak_mib": 41.53125
+        },
+        "after": {
+          "ms": 90.68143799959216,
+          "peak_mib": 42.28125
+        }
+      }
+    }
+  },
+  "index_sha256": "8353b2eac4a1eed1235984cacce693d806f081d18f3780931e57cd69f4eb7180",
+  "count_rows": 1274,
+  "assigned_alignments": 4776
+}

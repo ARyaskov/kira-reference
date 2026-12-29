@@ -70,3 +70,18 @@ For genePredExt, model validation checks annotated CDS ends against the spliced
 coding length and initial exon frame. Coding interpretation rejects conflicting
 end statuses even with partial translation enabled. A noncoding record can carry
 unknown or non-applicable end evidence.
+
+### Unresolved stop conversions and text export
+
+When a target format requires a change in stop convention that cannot
+be established, ordinary export keeps the original CDS coordinates.
+The `kref_cds_stop_unresolved` attribute records the source convention
+and reason alongside the v1 stop marker. Strict export with
+`--require-resolved-stop-conversion` rejects unresolved changes, including
+unsupported owners. A streaming failure can follow successfully written
+records. Check the exit status before using a redirected output file.
+
+BED3 and BED12 reject contig tokens containing ASCII whitespace or
+control bytes after decoding. GFF3 normalization emits one version header,
+keeps other double-hash directives and hash-bang pragmas in encounter
+order, and rejects embedded FASTA. Ordinary comments are omitted.

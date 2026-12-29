@@ -1,0 +1,136 @@
+{
+  "binary": "1abec89b7362a0b6c7ff21abf4c1fe3c7ab15b8423ecd519842a57b708aedae8",
+  "annotation": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5",
+  "keys": 4936,
+  "requests": 157952,
+  "pairs": [
+    {
+      "native": {
+        "ms": 378.571,
+        "returncode": 0,
+        "peak_mib": 20.97,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "kv": {
+        "ms": 240.739,
+        "returncode": 0,
+        "peak_mib": 21.62,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "before_native": {
+        "ms": 1030.278,
+        "returncode": 0,
+        "peak_mib": 42.77,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "before_kv": {
+        "ms": 97.908,
+        "returncode": 0,
+        "peak_mib": 43.3,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      }
+    },
+    {
+      "before_kv": {
+        "ms": 91.873,
+        "returncode": 0,
+        "peak_mib": 43.31,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "before_native": {
+        "ms": 462.373,
+        "returncode": 0,
+        "peak_mib": 42.78,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "kv": {
+        "ms": 146.646,
+        "returncode": 0,
+        "peak_mib": 21.61,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "native": {
+        "ms": 414.615,
+        "returncode": 0,
+        "peak_mib": 21.03,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      }
+    }
+  ],
+  "before": "a308c1c4cd0607cbb1855df3a89286fb3bedc3586977612f3e9d92ea3e3dc345",
+  "output_sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+  "attribute": {
+    "output_sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+    "fixture": "d552d33945c41b7347408500ac4a557a2e75f9b7646b621429d03e72657b641b",
+    "pairs": [
+      {
+        "native": {
+          "ms": 71.794,
+          "returncode": 0,
+          "peak_mib": 11.0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "kv": {
+          "ms": 34.27,
+          "returncode": 0,
+          "peak_mib": 11.11,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "before_native": {
+          "ms": 73.02,
+          "returncode": 0,
+          "peak_mib": 17.44,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "before_kv": {
+          "ms": 56.203,
+          "returncode": 0,
+          "peak_mib": 18.23,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        }
+      },
+      {
+        "before_kv": {
+          "ms": 44.267,
+          "returncode": 0,
+          "peak_mib": 17.23,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "before_native": {
+          "ms": 33.596,
+          "returncode": 0,
+          "peak_mib": 17.41,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "kv": {
+          "ms": 50.558,
+          "returncode": 0,
+          "peak_mib": 11.09,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "native": {
+          "ms": 83.472,
+          "returncode": 0,
+          "peak_mib": 11.0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        }
+      }
+    ]
+  }
+}
