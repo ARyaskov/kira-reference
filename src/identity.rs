@@ -213,10 +213,11 @@ impl ReferenceDb {
     }
 }
 fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write;
+    const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut result = String::with_capacity(bytes.len() * 2);
-    for b in bytes {
-        write!(&mut result, "{b:02x}").unwrap();
+    for &byte in bytes {
+        result.push(HEX[usize::from(byte >> 4)] as char);
+        result.push(HEX[usize::from(byte & 15)] as char);
     }
     result
 }

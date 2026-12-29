@@ -156,9 +156,14 @@ impl Pool {
         if let Some(offsets) = self.offsets.get(text) {
             return *offsets;
         }
+        let location = self.append(text);
+        self.offsets.insert(text.into(), location);
+        location
+    }
+
+    fn append(&mut self, text: &str) -> [u64; 2] {
         let location = [self.bytes.len() as u64, text.len() as u64];
         self.bytes.extend_from_slice(text.as_bytes());
-        self.offsets.insert(text.into(), location);
         location
     }
 
@@ -339,7 +344,6 @@ impl ReferenceBuilder {
             .saturating_add(self.metadata_pool.bytes.len())
             .saturating_mul(2)
             .saturating_add(self.pool.offsets.len().saturating_mul(64))
-            .saturating_add(self.metadata_pool.offsets.len().saturating_mul(64))
             .saturating_add(self.inferred.len().saturating_mul(224))
             .saturating_add(self.names.len().saturating_mul(96))
             .saturating_add(self.previous_ids.len().saturating_mul(48))
@@ -986,8 +990,13 @@ impl ReferenceBuilder {
     }
 
     fn contig(&mut self, name: &str) -> &mut Contig {
+        // The sorted dictionary already owns the unique contig keys.
+        // Reuse it for metadata instead of keeping a second hash table.
+        if self.contigs.contains_key(name) {
+            return self.contigs.get_mut(name).expect("present contig");
+        }
         self.contigs.entry(name.into()).or_insert_with(|| Contig {
-            name: self.metadata_pool.intern(name),
+            name: self.metadata_pool.append(name),
             ..Contig::default()
         })
     }
@@ -1199,7 +1208,11 @@ impl ReferenceBuilder {
         self.finish_gtf_inference()?;
         let circular = self.normalize_circular_rows()?;
         let mut contigs = Vec::with_capacity(self.contigs.len());
-        let metadata = self.metadata_pool.intern(&self.options.assembly);
+        let metadata = self
+            .contigs
+            .get(&self.options.assembly)
+            .map(|row| row.name)
+            .unwrap_or_else(|| self.metadata_pool.append(&self.options.assembly));
         for name in self.contig_genetic_codes.keys() {
             if !self.contigs.contains_key(name) {
                 return Err(invalid(format!(
@@ -1282,8 +1295,7 @@ impl ReferenceBuilder {
             bytes: self.pool.bytes,
             offsets: HashMap::new(),
         };
-        let mut metadata_pool = self.metadata_pool;
-        drop(std::mem::take(&mut metadata_pool.offsets));
+        let metadata_pool = self.metadata_pool;
         let coordinate = |row: &[u64; 5]| metadata_pool.coordinate(row);
         let posting = |row: &[u64; 3]| pool.posting(row);
         if self.threads > 1 {

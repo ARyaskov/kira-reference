@@ -237,3 +237,28 @@ fn ordered_identity_streams_preserve_escaped_names_and_source_order() {
     assert_eq!(sources.len(), 2);
     assert_eq!(serde_json::to_value(sources).unwrap(), value["sources"]);
 }
+
+#[test]
+fn assembly_can_reuse_the_name_of_an_existing_contig() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("shared-name");
+    let mut b = ReferenceBuilder::new(BuildOptions {
+        assembly: "c1".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    b.add_annotation(
+        b"c1\ts\tgene\t1\t1\t.\t+\t.\tID=g\n".as_slice(),
+        kira_reference::annotation::Format::Gff3,
+    )
+    .unwrap();
+    b.add_fasta(b">c2\nT\n>c1\nA\n".as_slice()).unwrap();
+    b.finish(&path).unwrap();
+    let db = ReferenceDb::open(path).unwrap();
+    db.verify().unwrap();
+    assert_eq!(db.assembly().unwrap(), "c1");
+    assert_eq!(
+        db.identity().unwrap()["sequences"][1]["M5"],
+        "7fc56270e7a70fa81a5935b72eacbe29"
+    );
+}
