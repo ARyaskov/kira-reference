@@ -928,27 +928,32 @@ fn validate_coding_model(
             return Ok(());
         }
     };
-    if !has_sequence {
-        skip_coding_bases(report, codons);
-        return Ok(());
-    }
-    let reconstruction = ResolvedCodingModel::from_segments(
+    // Boundary attributes are annotation evidence even without reference bases.
+    let mut resolved = match ResolvedCodingModel::from_segments(
         model,
         &coding,
         phase,
         stop_convention,
         exceptions,
         genetic_code,
-    )
-    .and_then(|mut resolved| {
-        if let Some(codons) = codons {
-            resolved
-                .boundaries
-                .observe_stop(model, &coding, projection, &codons[1]);
+    ) {
+        Ok(resolved) => resolved,
+        Err(error) => {
+            report.feature(db, "cds_boundary", error.to_string(), id, false);
+            skip_coding_bases(report, codons);
+            return Ok(());
         }
-        sequence_for_model(db, model, &coding, resolved)
-    });
-    match reconstruction {
+    };
+    if !has_sequence {
+        skip_coding_bases(report, codons);
+        return Ok(());
+    }
+    if let Some(codons) = codons {
+        resolved
+            .boundaries
+            .observe_stop(model, &coding, projection, &codons[1]);
+    }
+    match sequence_for_model(db, model, &coding, resolved) {
         Ok(coding) => {
             if let Some(codons) = codons {
                 validate_codon_bases(db, model, &coding, codons, report)?;

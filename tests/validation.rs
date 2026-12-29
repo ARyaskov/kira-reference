@@ -447,3 +447,40 @@ fn complete_diagnostics_stream_outlives_a_failed_validation() {
     assert!(!run(dir.path(), &args).status.success());
     assert_eq!(content, fs::read_to_string(file).unwrap());
 }
+
+#[test]
+fn cds_ranges_are_checked_with_and_without_sequence() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    fs::write(path.join("seq.fa"), ">x\nATGTAA\n").unwrap();
+    for (range, valid) in [
+        ("end_range=5,.", false),
+        ("start_range=.,2", false),
+        ("end_range=6,.", true),
+    ] {
+        fs::write(path.join("input.gff3"), format!(
+            "##gff-version 3\nx\ts\tmRNA\t1\t6\t.\t+\t.\tID=t\nx\ts\tCDS\t1\t6\t.\t+\t0\tParent=t;partial=true;{range}\n"
+        )).unwrap();
+        for with_sequence in [false, true] {
+            let mut args = vec!["input.gff3", "--profile", "biological", "--report", "-"];
+            if with_sequence {
+                args.extend(["--fasta", "seq.fa"]);
+            }
+            let output = run(path, &args);
+            let report = json(&output);
+            assert_eq!(output.status.success(), valid, "{range}: {report}");
+            if !valid {
+                assert_eq!(
+                    report["diagnostic_counts"]["cds_boundary"]["errors"], 1,
+                    "{report}"
+                );
+            }
+            if !with_sequence {
+                assert_eq!(
+                    report["rule_coverage"]["coding_models_with_sequence"]["skipped"],
+                    1
+                );
+            }
+        }
+    }
+}
