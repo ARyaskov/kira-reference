@@ -197,3 +197,52 @@ fn selenocysteine_override_requires_its_reference_triplet() {
     assert_eq!(diagnostics(&report, "invalid_codon_override"), 1);
     assert_eq!(diagnostics(&report, "internal_stop"), 1);
 }
+
+#[test]
+fn only_explicit_mitochondrial_terminal_fragments_complete_a_stop() {
+    for (bases, location, code, ok) in [
+        ("ATGT", "4", 2, true),
+        ("ATGTA", "4..5", 2, true),
+        ("ATGTC", "4..5", 2, false),
+        ("ATGT", "4", 1, false),
+        ("ATGTA", "4", 2, false),
+        ("ATGTAA", "4..5", 2, false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let n = bases.len();
+        fs::write(path.join("models.gff3"),format!("##gff-version 3\nc\ts\tmRNA\t1\t{n}\t.\t+\t.\tID=t\nc\ts\tCDS\t1\t{n}\t.\t+\t0\tParent=t;transl_table={code};transl_except=(pos:{location}%2Caa:TERM)\n##FASTA\n>c\n{bases}\n")).unwrap();
+        build(path);
+        let result = translate(path, "t", ok);
+        let report = validate(path, ok);
+        if ok {
+            assert_eq!(result["protein"], "M*");
+            assert_eq!(
+                result["codon_overrides"][0]["genomic_positions"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                n - 3
+            );
+            assert_eq!(diagnostics(&report, "trailing_partial_codon"), 0);
+        } else {
+            assert_eq!(result["error"], "invalid_codon_override");
+        }
+    }
+}
+
+#[test]
+fn redundant_sec_feature_must_match_the_explicit_override() {
+    for start in [4, 7] {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        fs::write(p.join("models.gff3"),format!("##gff-version 3\nc\ts\tmRNA\t1\t12\t.\t+\t.\tID=t\nc\ts\tCDS\t1\t12\t.\t+\t0\tParent=t;transl_except=(pos:4..6%2Caa:Sec)\nc\ts\tSelenocysteine\t{start}\t{}\t.\t+\t.\tParent=t\n##FASTA\n>c\nATGTGAAAATAA\n",start+2)).unwrap();
+        build(p);
+        let result = translate(p, "t", start == 4);
+        if start == 4 {
+            assert_eq!(result["protein"], "MUK*");
+        } else {
+            assert_eq!(result["error"], "annotated_exception");
+        }
+    }
+}

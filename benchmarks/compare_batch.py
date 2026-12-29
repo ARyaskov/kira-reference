@@ -11,7 +11,7 @@ from compare_chr22 import measure
 from compare_panel import digest
 
 
-def compare(binary, gtf, pairs=5, before=None):
+def compare(binary, gtf, pairs=5, before=None, stage_probe=None):
     def flags(mode):
         # Old releases support budgets but cannot assert the backend.
         return {"native": ["--report-index"], "kv": ["--require-index", "--report-index"]}.get(mode, [])
@@ -47,6 +47,15 @@ def compare(binary, gtf, pairs=5, before=None):
                     raise ValueError("batch result disagreement")
                 row[mode] = value
             result["pairs"].append(row)
+        if stage_probe:
+            output = root / "stage-results"
+            with output.open("wb") as stream:
+                profile = subprocess.run([stage_probe, db, ids], stdout=stream, stderr=subprocess.PIPE, check=True)
+            result["stages"] = json.loads(profile.stderr)
+            result["stage_probe"] = digest(stage_probe)
+            if (digest(output) != result["output_sha256"] or
+                    result["stages"]["requests"] != result["requests"] or not result["stages"]["hits"]):
+                raise ValueError("instrumented results differ from CLI output")
         if before:
             # One high-multiplicity attribute, large payloads and repeated
             # queries expose the cost of opening full feature tables.
@@ -81,5 +90,6 @@ if __name__ == "__main__":
         parser.add_argument(key, type=Path)
     parser.add_argument("--pairs", type=int, choices=range(1, 8), default=5)
     parser.add_argument("--before", type=Path)
+    parser.add_argument("--stage-probe", type=Path)
     args = parser.parse_args()
-    args.output.write_text(json.dumps(compare(args.binary, args.gtf, args.pairs, args.before), indent=2) + "\n")
+    args.output.write_text(json.dumps(compare(args.binary, args.gtf, args.pairs, args.before, args.stage_probe), indent=2) + "\n")

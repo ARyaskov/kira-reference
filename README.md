@@ -95,7 +95,7 @@ immutability requirement. [Library examples](docs/LIBRARY_API.md)
 
 ## Performance and interoperability
 
-See the [chr22, chrM, GENCODE and Ensembl comparison](docs/VALIDATION_ROUND9.md)
+See the [chr22, chrM, GENCODE and Ensembl comparison](docs/VALIDATION_ROUND10.md)
 for paired release measurements and independent source checks. The historical
 [synthetic benchmark](docs/BENCHMARKS.md) used a different file layout. The
 [KIRA integration review](docs/KIRA_INTEGRATION.md) identifies verified
@@ -122,7 +122,12 @@ It streams posting IDs without loading feature or attribute tables. Use
 It emits JSON lines with the input ID and an array of zero-based physical
 row numbers. Missing keys produce an empty array. Repeated keys preserve
 input order. The additional index budget is an estimate in bytes. The
-default is 64 MiB. A zero budget forces native KREF lookups.
+default is 64 MiB. A zero budget forces native KREF lookups. The KV plan keeps
+posting IDs in memory when they fit, then falls back to posting ranges or
+native lookup. Use `--report-index` to see the selected plan and construction
+time, `--require-index` to reject native fallback and `--max-key-bytes` to set
+the input limit (default 1 MiB). `--parent-budget` limits the resident bitmap for
+GFF3 ancestor deduplication. Larger bitmaps use the selected scratch directory.
 
 ```sh
 kira-reference get-batch reference.kref --ids identifiers.txt
@@ -143,5 +148,7 @@ Argument parsing errors and failures writing stdout remain CLI errors.
 
 GTF and GFF3 export preserve unresolved included-stop requirements.
 Use `--require-resolved-stop-conversion` to reject unresolved conversions.
+Use `translate --require-resolved-stop` to require unambiguous stop placement.
+JSON reports expose applied `transl_except` coordinates and replacements.
 See [coding boundaries](docs/CDS_BOUNDARIES.md) and
 [translation policies](docs/CDS_TRANSLATION.md).

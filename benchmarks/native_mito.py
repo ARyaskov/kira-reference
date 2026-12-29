@@ -67,4 +67,6 @@ def audit(binary, annotation, genome, products):
             observed[name] = dict(strand=strand, completed_stop=bool(exception), residues=len(peptide) - 1)
         if set(observed) != set(expected):
             raise ValueError("missing native product")
-        return dict(products=observed, warnings=report["warnings"], sha256=SHA256)
+        return dict(products=observed, warnings=report["warnings"], sha256=SHA256,
+                    checked_models=report["checks"].get("coding_models_with_sequence", 0),
+                    checked_overrides=report["checks"].get("codon_override_sequence", 0))

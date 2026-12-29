@@ -1,0 +1,698 @@
+{
+  "binary": "0e199f3d1c4dd40625150319ec1dc711a1200e70fdc1824f9b07e4a6ae181f71",
+  "annotation": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5",
+  "keys": 4936,
+  "requests": 157952,
+  "pairs": [
+    {
+      "native": {
+        "ms": 197.862,
+        "returncode": 0,
+        "cpu_ms": 191.737,
+        "peak_mib": 21.09,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+        "backend": "native",
+        "build_us": 34,
+        "estimate_bytes": 65792
+      },
+      "kv": {
+        "ms": 34.194,
+        "returncode": 0,
+        "cpu_ms": 27.536,
+        "peak_mib": 21.61,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+        "backend": "kv-resident",
+        "build_us": 924,
+        "estimate_bytes": 1463944
+      },
+      "before_native": {
+        "ms": 228.495,
+        "returncode": 0,
+        "cpu_ms": 211.427,
+        "peak_mib": 21.0,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "before_kv": {
+        "ms": 49.823,
+        "returncode": 0,
+        "cpu_ms": 47.441,
+        "peak_mib": 21.59,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      }
+    },
+    {
+      "before_kv": {
+        "ms": 46.325,
+        "returncode": 0,
+        "cpu_ms": 43.993,
+        "peak_mib": 21.59,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "before_native": {
+        "ms": 209.065,
+        "returncode": 0,
+        "cpu_ms": 206.646,
+        "peak_mib": 21.0,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "kv": {
+        "ms": 71.422,
+        "returncode": 0,
+        "cpu_ms": 26.113,
+        "peak_mib": 21.62,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+        "backend": "kv-resident",
+        "build_us": 896,
+        "estimate_bytes": 1463944
+      },
+      "native": {
+        "ms": 221.986,
+        "returncode": 0,
+        "cpu_ms": 190.777,
+        "peak_mib": 21.09,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+        "backend": "native",
+        "build_us": 9,
+        "estimate_bytes": 65792
+      }
+    },
+    {
+      "native": {
+        "ms": 224.655,
+        "returncode": 0,
+        "cpu_ms": 189.897,
+        "peak_mib": 21.09,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+        "backend": "native",
+        "build_us": 10,
+        "estimate_bytes": 65792
+      },
+      "kv": {
+        "ms": 61.234,
+        "returncode": 0,
+        "cpu_ms": 29.757,
+        "peak_mib": 21.64,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+        "backend": "kv-resident",
+        "build_us": 887,
+        "estimate_bytes": 1463944
+      },
+      "before_native": {
+        "ms": 220.695,
+        "returncode": 0,
+        "cpu_ms": 205.016,
+        "peak_mib": 21.0,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "before_kv": {
+        "ms": 48.29,
+        "returncode": 0,
+        "cpu_ms": 39.521,
+        "peak_mib": 21.59,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      }
+    },
+    {
+      "before_kv": {
+        "ms": 47.415,
+        "returncode": 0,
+        "cpu_ms": 39.721,
+        "peak_mib": 21.61,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "before_native": {
+        "ms": 220.562,
+        "returncode": 0,
+        "cpu_ms": 206.204,
+        "peak_mib": 21.03,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "kv": {
+        "ms": 29.921,
+        "returncode": 0,
+        "cpu_ms": 24.769,
+        "peak_mib": 21.58,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+        "backend": "kv-resident",
+        "build_us": 900,
+        "estimate_bytes": 1463944
+      },
+      "native": {
+        "ms": 206.985,
+        "returncode": 0,
+        "cpu_ms": 191.839,
+        "peak_mib": 21.08,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+        "backend": "native",
+        "build_us": 10,
+        "estimate_bytes": 65792
+      }
+    },
+    {
+      "native": {
+        "ms": 234.103,
+        "returncode": 0,
+        "cpu_ms": 199.313,
+        "peak_mib": 21.08,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+        "backend": "native",
+        "build_us": 10,
+        "estimate_bytes": 65792
+      },
+      "kv": {
+        "ms": 88.638,
+        "returncode": 0,
+        "cpu_ms": 42.551,
+        "peak_mib": 21.62,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+        "backend": "kv-resident",
+        "build_us": 1334,
+        "estimate_bytes": 1463944
+      },
+      "before_native": {
+        "ms": 248.265,
+        "returncode": 0,
+        "cpu_ms": 220.154,
+        "peak_mib": 21.03,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "before_kv": {
+        "ms": 59.992,
+        "returncode": 0,
+        "cpu_ms": 41.526,
+        "peak_mib": 21.59,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      }
+    },
+    {
+      "before_kv": {
+        "ms": 58.489,
+        "returncode": 0,
+        "cpu_ms": 40.897,
+        "peak_mib": 21.56,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "before_native": {
+        "ms": 226.586,
+        "returncode": 0,
+        "cpu_ms": 212.134,
+        "peak_mib": 21.03,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "kv": {
+        "ms": 46.998,
+        "returncode": 0,
+        "cpu_ms": 26.11,
+        "peak_mib": 21.61,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+        "backend": "kv-resident",
+        "build_us": 872,
+        "estimate_bytes": 1463944
+      },
+      "native": {
+        "ms": 199.615,
+        "returncode": 0,
+        "cpu_ms": 195.559,
+        "peak_mib": 21.09,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+        "backend": "native",
+        "build_us": 11,
+        "estimate_bytes": 65792
+      }
+    },
+    {
+      "native": {
+        "ms": 198.199,
+        "returncode": 0,
+        "cpu_ms": 190.581,
+        "peak_mib": 21.09,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+        "backend": "native",
+        "build_us": 9,
+        "estimate_bytes": 65792
+      },
+      "kv": {
+        "ms": 27.926,
+        "returncode": 0,
+        "cpu_ms": 25.098,
+        "peak_mib": 21.59,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+        "backend": "kv-resident",
+        "build_us": 926,
+        "estimate_bytes": 1463944
+      },
+      "before_native": {
+        "ms": 215.187,
+        "returncode": 0,
+        "cpu_ms": 206.79,
+        "peak_mib": 21.02,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      },
+      "before_kv": {
+        "ms": 41.031,
+        "returncode": 0,
+        "cpu_ms": 39.03,
+        "peak_mib": 21.58,
+        "block_inputs": 0,
+        "block_outputs": 0,
+        "bytes": 6205872,
+        "sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438"
+      }
+    }
+  ],
+  "before": "1abec89b7362a0b6c7ff21abf4c1fe3c7ab15b8423ecd519842a57b708aedae8",
+  "output_sha256": "4d67dc83f9ed70c4a77612e281a6bf9fc6e1ac16d1428d4420b28de509b22438",
+  "stages": {
+    "build_us": 1942,
+    "encoding_us": 5692,
+    "hits": 78976,
+    "lookup_us": 9764,
+    "postings_us": 4022,
+    "requests": 157952,
+    "storage": "Resident"
+  },
+  "stage_probe": "9d8ba03acbf3dc1df90ed5f3204bcd1c5ae532d696d1efc2210e21d3780b6a59",
+  "attribute": {
+    "output_sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+    "fixture": "d552d33945c41b7347408500ac4a557a2e75f9b7646b621429d03e72657b641b",
+    "pairs": [
+      {
+        "native": {
+          "ms": 13.537,
+          "returncode": 0,
+          "cpu_ms": 11.71,
+          "peak_mib": 11.08,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+          "backend": "native",
+          "build_us": 7,
+          "estimate_bytes": 65792
+        },
+        "kv": {
+          "ms": 14.338,
+          "returncode": 0,
+          "cpu_ms": 12.592,
+          "peak_mib": 11.44,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+          "backend": "kv-resident",
+          "build_us": 1728,
+          "estimate_bytes": 327936
+        },
+        "before_native": {
+          "ms": 14.562,
+          "returncode": 0,
+          "cpu_ms": 12.733,
+          "peak_mib": 11.0,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "before_kv": {
+          "ms": 17.366,
+          "returncode": 0,
+          "cpu_ms": 14.363,
+          "peak_mib": 11.05,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        }
+      },
+      {
+        "before_kv": {
+          "ms": 20.813,
+          "returncode": 0,
+          "cpu_ms": 14.514,
+          "peak_mib": 11.08,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "before_native": {
+          "ms": 13.805,
+          "returncode": 0,
+          "cpu_ms": 12.285,
+          "peak_mib": 11.0,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "kv": {
+          "ms": 13.589,
+          "returncode": 0,
+          "cpu_ms": 12.006,
+          "peak_mib": 11.44,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+          "backend": "kv-resident",
+          "build_us": 1627,
+          "estimate_bytes": 327936
+        },
+        "native": {
+          "ms": 12.257,
+          "returncode": 0,
+          "cpu_ms": 10.588,
+          "peak_mib": 11.11,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+          "backend": "native",
+          "build_us": 6,
+          "estimate_bytes": 65792
+        }
+      },
+      {
+        "native": {
+          "ms": 12.431,
+          "returncode": 0,
+          "cpu_ms": 10.841,
+          "peak_mib": 11.11,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+          "backend": "native",
+          "build_us": 6,
+          "estimate_bytes": 65792
+        },
+        "kv": {
+          "ms": 15.106,
+          "returncode": 0,
+          "cpu_ms": 12.486,
+          "peak_mib": 11.41,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+          "backend": "kv-resident",
+          "build_us": 1669,
+          "estimate_bytes": 327936
+        },
+        "before_native": {
+          "ms": 15.666,
+          "returncode": 0,
+          "cpu_ms": 13.177,
+          "peak_mib": 11.02,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "before_kv": {
+          "ms": 16.686,
+          "returncode": 0,
+          "cpu_ms": 14.178,
+          "peak_mib": 11.09,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        }
+      },
+      {
+        "before_kv": {
+          "ms": 18.706,
+          "returncode": 0,
+          "cpu_ms": 14.54,
+          "peak_mib": 11.09,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "before_native": {
+          "ms": 16.349,
+          "returncode": 0,
+          "cpu_ms": 12.708,
+          "peak_mib": 10.98,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "kv": {
+          "ms": 14.279,
+          "returncode": 0,
+          "cpu_ms": 12.675,
+          "peak_mib": 11.42,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+          "backend": "kv-resident",
+          "build_us": 1624,
+          "estimate_bytes": 327936
+        },
+        "native": {
+          "ms": 13.263,
+          "returncode": 0,
+          "cpu_ms": 11.205,
+          "peak_mib": 11.09,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+          "backend": "native",
+          "build_us": 7,
+          "estimate_bytes": 65792
+        }
+      },
+      {
+        "native": {
+          "ms": 14.155,
+          "returncode": 0,
+          "cpu_ms": 11.129,
+          "peak_mib": 11.08,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+          "backend": "native",
+          "build_us": 6,
+          "estimate_bytes": 65792
+        },
+        "kv": {
+          "ms": 14.276,
+          "returncode": 0,
+          "cpu_ms": 12.48,
+          "peak_mib": 11.44,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+          "backend": "kv-resident",
+          "build_us": 1624,
+          "estimate_bytes": 327936
+        },
+        "before_native": {
+          "ms": 15.458,
+          "returncode": 0,
+          "cpu_ms": 12.815,
+          "peak_mib": 10.98,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "before_kv": {
+          "ms": 16.911,
+          "returncode": 0,
+          "cpu_ms": 14.183,
+          "peak_mib": 11.06,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        }
+      },
+      {
+        "before_kv": {
+          "ms": 16.968,
+          "returncode": 0,
+          "cpu_ms": 13.922,
+          "peak_mib": 11.08,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "before_native": {
+          "ms": 14.744,
+          "returncode": 0,
+          "cpu_ms": 12.388,
+          "peak_mib": 11.0,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "kv": {
+          "ms": 14.619,
+          "returncode": 0,
+          "cpu_ms": 13.03,
+          "peak_mib": 11.41,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+          "backend": "kv-resident",
+          "build_us": 1617,
+          "estimate_bytes": 327936
+        },
+        "native": {
+          "ms": 12.47,
+          "returncode": 0,
+          "cpu_ms": 10.962,
+          "peak_mib": 11.11,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+          "backend": "native",
+          "build_us": 6,
+          "estimate_bytes": 65792
+        }
+      },
+      {
+        "native": {
+          "ms": 13.143,
+          "returncode": 0,
+          "cpu_ms": 11.105,
+          "peak_mib": 11.09,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+          "backend": "native",
+          "build_us": 7,
+          "estimate_bytes": 65792
+        },
+        "kv": {
+          "ms": 16.088,
+          "returncode": 0,
+          "cpu_ms": 12.701,
+          "peak_mib": 11.44,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312",
+          "backend": "kv-resident",
+          "build_us": 1632,
+          "estimate_bytes": 327936
+        },
+        "before_native": {
+          "ms": 16.522,
+          "returncode": 0,
+          "cpu_ms": 12.888,
+          "peak_mib": 10.97,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        },
+        "before_kv": {
+          "ms": 16.955,
+          "returncode": 0,
+          "cpu_ms": 14.24,
+          "peak_mib": 11.06,
+          "block_inputs": 0,
+          "block_outputs": 0,
+          "bytes": 1484160,
+          "sha256": "ad299f52b4ec2c9bffdd2944b348d02cfa7d3587c82e24c95e47a1ac19fc8312"
+        }
+      }
+    ]
+  }
+}

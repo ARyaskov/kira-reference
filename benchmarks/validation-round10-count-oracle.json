@@ -1,0 +1,166 @@
+{
+  "examples": {
+    "ARVCF": 236,
+    "DGCR8": 2028,
+    "LOC124905082": 225,
+    "MIR185": 85,
+    "TANGO2": 2202
+  },
+  "groups": 1274,
+  "inputs": {
+    "annotation": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5",
+    "bam": "bb5fc58b29e79335afc0447ec0b0c7e1612cbc96eeea72431b5c619c8791534e",
+    "cram": "910b89e743325df810d619d1aea604b36b386a5dd5e79959ff948f2234f22ac3",
+    "fasta": "ce3ee1ca39356238f7aee438a40a88b4f1b9d80b316b263e16fb12402212d10f"
+  },
+  "oracle_status": {
+    "ambiguous": 221,
+    "assigned": 4776,
+    "missing_nh": 27980,
+    "no_feature": 22983,
+    "total_records": 28548,
+    "total_units": 28548,
+    "unassigned": 23772,
+    "unmapped": 568
+  },
+  "positive_groups": 5,
+  "profile": {
+    "alignment": [
+      "--unit",
+      "alignment",
+      "--stranded",
+      "unstranded",
+      "--mode",
+      "union",
+      "--nonunique",
+      "none",
+      "--min-mapq",
+      "0",
+      "--missing-nh",
+      "include",
+      "--secondary",
+      "score",
+      "--supplementary",
+      "score"
+    ],
+    "annotation": [
+      "--feature-type",
+      "exon",
+      "--group-by",
+      "gene_id",
+      "--group-values",
+      "strict"
+    ]
+  },
+  "runs": {
+    "after-bam-annotation": {
+      "named_counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9",
+      "summary": {
+        "ambiguous": 221,
+        "assigned": 4776,
+        "filtered": 0,
+        "missing_nh": 27980,
+        "multimapping": 0,
+        "total_records": 28548,
+        "total_units": 28548,
+        "unassigned": 23772
+      }
+    },
+    "after-bam-index": {
+      "named_counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9",
+      "summary": {
+        "ambiguous": 221,
+        "assigned": 4776,
+        "filtered": 0,
+        "missing_nh": 27980,
+        "multimapping": 0,
+        "total_records": 28548,
+        "total_units": 28548,
+        "unassigned": 23772
+      }
+    },
+    "after-cram-annotation": {
+      "named_counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9",
+      "summary": {
+        "ambiguous": 221,
+        "assigned": 4776,
+        "filtered": 0,
+        "missing_nh": 27980,
+        "multimapping": 0,
+        "total_records": 28548,
+        "total_units": 28548,
+        "unassigned": 23772
+      }
+    },
+    "after-cram-index": {
+      "named_counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9",
+      "summary": {
+        "ambiguous": 221,
+        "assigned": 4776,
+        "filtered": 0,
+        "missing_nh": 27980,
+        "multimapping": 0,
+        "total_records": 28548,
+        "total_units": 28548,
+        "unassigned": 23772
+      }
+    },
+    "before-bam-annotation": {
+      "named_counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9",
+      "summary": {
+        "ambiguous": 221,
+        "assigned": 4776,
+        "filtered": 0,
+        "missing_nh": 27980,
+        "multimapping": 0,
+        "total_records": 28548,
+        "total_units": 28548,
+        "unassigned": 23772
+      }
+    },
+    "before-bam-index": {
+      "named_counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9",
+      "summary": {
+        "ambiguous": 221,
+        "assigned": 4776,
+        "filtered": 0,
+        "missing_nh": 27980,
+        "multimapping": 0,
+        "total_records": 28548,
+        "total_units": 28548,
+        "unassigned": 23772
+      }
+    },
+    "before-cram-annotation": {
+      "named_counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9",
+      "summary": {
+        "ambiguous": 221,
+        "assigned": 4776,
+        "filtered": 0,
+        "missing_nh": 27980,
+        "multimapping": 0,
+        "total_records": 28548,
+        "total_units": 28548,
+        "unassigned": 23772
+      }
+    },
+    "before-cram-index": {
+      "named_counts_sha256": "75e71618fd7f71dbd99d85b6691ef73d56aae30fff0ceaf119a5fcbd346258a9",
+      "summary": {
+        "ambiguous": 221,
+        "assigned": 4776,
+        "filtered": 0,
+        "missing_nh": 27980,
+        "multimapping": 0,
+        "total_records": 28548,
+        "total_units": 28548,
+        "unassigned": 23772
+      }
+    }
+  },
+  "samtools": "samtools 1.25",
+  "tools": {
+    "after": "3d47d28716ff9a0faeff7d9a2b21155144e0ae473aeea415796f4e6095f1fbdc",
+    "before": "8c4430ce1c8a6840c047cef9ef834392b80e54b7f545d15036f7c92ae757619a"
+  }
+}

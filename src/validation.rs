@@ -1150,12 +1150,13 @@ fn validate_coding_bases(
     let (codons, internal, remainder) = triplets.map_or((&[][..], &[][..], &[][..]), |triplets| {
         (triplets.all, triplets.internal, triplets.remainder)
     });
-    for (&index, evidence) in coding.codon_overrides() {
+    let code = coding.genetic_code.unwrap_or_default();
+    let mut completed_stop = false;
+    for evidence in coding.codon_overrides().values() {
         report.checked("codon_override_sequence");
-        if !codons
-            .get(index)
-            .is_some_and(|&codon| evidence.accepts(codon))
-        {
+        if coding.matches_override(evidence, codons, remainder, code) {
+            completed_stop |= evidence.genomic_positions.len() < 3;
+        } else {
             report.feature(
                 db,
                 "invalid_codon_override",
@@ -1169,8 +1170,7 @@ fn validate_coding_bases(
         }
     }
     report.checked("coding_models_with_sequence");
-    let code = coding.genetic_code.unwrap_or_default();
-    if !remainder.is_empty() {
+    if !remainder.is_empty() && !completed_stop {
         report.feature(
             db,
             "trailing_partial_codon",

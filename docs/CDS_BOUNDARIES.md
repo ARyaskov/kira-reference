@@ -85,7 +85,14 @@ a complete codon with a stop and OTHER represents an unresolved amino acid
 positions and physical source rows. Validation continues to check the other
 codons for independent problems.
 
-Remote locations, incomplete codons completed by polyadenylation, and
+For table 2 with an included stop, a one- or two-base TERM must be the
+entire final in-frame remainder and match T or TA. The translated product
+then ends in a stop. Evidence lists only genomic positions. The genomic
+end remains incomplete while the translation can be complete. The genomic
+CDS and stored sequence are unchanged. A redundant three-base Sec feature
+must match an explicit Sec replacement on the same strand.
+
+Remote locations and
 standalone exception features without a valid `transl_except` are outside
 this translation policy. Format conversion remains conservative about
 exception-marked CDS boundaries. A stop-like triplet alone provides no

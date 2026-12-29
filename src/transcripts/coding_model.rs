@@ -188,6 +188,7 @@ impl<'a> TranscriptModel<'a> {
         }
         collect_cds_selenocysteine(db, segments, &mut selenocysteine)?;
         coding_exceptions(
+            db,
             parent_genes(db, &self.parts)?
                 .into_iter()
                 .chain(self.parts.iter().copied())
@@ -292,6 +293,7 @@ impl<'a> CodingContext<'a, '_> {
                 let mut selenocysteine = Vec::new();
                 collect_cds_selenocysteine(db, &coding.segments, &mut selenocysteine)?;
                 coding_exceptions(
+                    db,
                     gene_parts
                         .iter()
                         .copied()

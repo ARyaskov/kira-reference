@@ -1,5 +1,7 @@
 """Measure streaming recalibration on a fixed human BAM and CRAM slice."""
 import argparse
+from collections import Counter
+from dataclasses import dataclass
 import hashlib
 import json
 import os
@@ -17,7 +19,107 @@ COUNTERS = (
     "logical_spill_bytes_read", "logical_spill_bytes_written",
 )
 
-def measure(binary, alignment, fasta, bcftools, pending, directory):
+
+@dataclass(frozen=True)
+class Depths:
+    reference: str
+    alternatives: tuple[str, ...]
+    site_depth: int
+    sample_depth: int
+    allele_depths: tuple[int, ...]
+
+
+def vcf_depths(line):
+    chrom, pos, _, ref, alt, _, _, info, fmt, sample = line.decode().split("\t")
+    tags = dict(value.split("=", 1) for value in info.split(";") if "=" in value)
+    fields = dict(zip(fmt.split(":"), sample.split(":"), strict=True))
+    return (chrom, int(pos)), Depths(
+        ref, () if alt == "." else tuple(alt.split(",")),
+        int(tags["DP"]), int(fields["DP"]), tuple(map(int, fields["AD"].split(","))),
+    )
+
+
+def query_depths(line):
+    chrom, pos, ref, alt, dp, sample_dp, ad = line.decode().split("\t")
+    return (chrom, int(pos)), Depths(
+        ref, () if alt == "." else tuple(alt.split(",")),
+        int(dp), int(sample_dp), tuple(map(int, ad.split(","))),
+    )
+
+
+def samtools_depths(lines):
+    """Keep sites containing only ACGT observations, with no gaps or indel events."""
+    for line in lines:
+        chrom, pos, ref, dp, bases, _ = line.rstrip(b"\n").decode().split("\t")
+        if ref not in "ACGT" or not re.fullmatch(r"[.,ACGTacgt]+", bases):
+            continue
+        if len(bases) != int(dp):
+            raise ValueError(f"invalid SAMtools pileup depth at {chrom}:{pos}")
+        counts = Counter(bases.upper().replace(".", ref).replace(",", ref))
+        yield (chrom, int(pos)), (ref, int(dp), counts)
+
+
+def pileup_oracle(samtools, alignment, fasta):
+    # An explicit mask matches the native layout. At Q=0, an overlapping
+    # mate whose quality was zeroed still contributes a base observation.
+    # Disable overlap adjustment and BAQ in the depth-only oracle, as
+    # neither calculation changes observed bases or site membership at Q=0.
+    command = [
+        samtools, "mpileup", "-A", "-B", "-d", "10000", "-Q", "0", "-x",
+        "--ff", "0xf04", "--no-output-ends", "-f", fasta, alignment,
+    ]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+        expected = dict(samtools_depths(process.stdout))
+        if process.wait():
+            raise ValueError(f"SAMtools mpileup failed for {alignment}")
+    if not expected:
+        raise ValueError(f"SAMtools mpileup found no clean ACGT sites for {alignment}")
+    return expected
+
+
+def check_depths(output, body, bcftools, expected):
+    if not body:
+        raise ValueError("empty VCF body")
+    raw = [vcf_depths(line) for line in body]
+    observed = subprocess.run(
+        [bcftools, "query", "-f", r"%CHROM\t%POS\t%REF\t%ALT\t%INFO/DP[\t%DP\t%AD]\n", output],
+        capture_output=True, check=True,
+    )
+    if raw != [query_depths(line) for line in observed.stdout.splitlines()]:
+        raise ValueError("BCFtools did not preserve the VCF site or sample fields")
+    return compare_to_pileup(raw, expected)
+
+
+def compare_to_pileup(vcf, expected):
+    seen = set()
+    snv_sites = 0
+    examples = []
+    for site, values in vcf:
+        if site not in expected:
+            continue
+        ref, depth, counts = expected[site]
+        alleles = (values.reference, *values.alternatives)
+        if site in seen or any(allele not in "ACGT" or len(allele) != 1 for allele in alleles):
+            raise ValueError(f"duplicate or non-SNV output at clean site {site}")
+        if (values.reference != ref or values.site_depth != depth or values.sample_depth != depth
+                or values.allele_depths != tuple(counts[allele] for allele in alleles)
+                or any(counts[allele] == 0 for allele in values.alternatives)):
+            raise ValueError(f"VCF REF/DP/AD disagrees with SAMtools at {site}: {values} != {expected[site]}")
+        seen.add(site)
+        if values.alternatives:
+            snv_sites += 1
+            if len(examples) < 5:
+                examples.append(dict(contig=site[0], position=site[1], reference=ref,
+                                     alternatives=values.alternatives, depth=depth,
+                                     allele_depths=values.allele_depths))
+    if missing := expected.keys() - seen:
+        raise ValueError(f"VCF omitted {len(missing)} clean sites, including {min(missing)}")
+    if not snv_sites:
+        raise ValueError("no clean sites with positive alternate allele depths")
+    return {"clean_sites": len(seen), "snv_sites": snv_sites, "examples": examples}
+
+
+def measure(binary, alignment, fasta, bcftools, pending, directory, expected):
     command = [
         "/usr/bin/time", "-l", str(binary), "mpileup", str(alignment), "--",
         "--native-layout", "--stream", "--recal", "--recal-pending-entries",
@@ -31,15 +133,10 @@ def measure(binary, alignment, fasta, bcftools, pending, directory):
     if process.returncode:
         raise ValueError(process.stderr)
     body = [row for row in output.read_bytes().splitlines() if not row.startswith(b"#")]
-    observed = subprocess.run([bcftools, "view", "-H", str(output)], capture_output=True, check=True)
-    expected_positions = [(row.split(b"\t", 2)[0], row.split(b"\t", 2)[1]) for row in body]
-    oracle_positions = [(row.split(b"\t", 2)[0], row.split(b"\t", 2)[1])
-                        for row in observed.stdout.splitlines()]
-    if expected_positions != oracle_positions:
-        raise ValueError("BCFtools did not preserve the VCF coordinate stream")
+    depths = check_depths(output, body, bcftools, expected)
     stats = SPILL_LINE.search(process.stderr)
-    if not stats:
-        raise ValueError(f"missing spill counters\n{process.stderr}")
+    if not stats or not int(stats[1]):
+        raise ValueError(f"missing spill counters or empty calibration\n{process.stderr}")
     output.unlink()
     if list(directory.iterdir()):
         raise ValueError("temporary recalibration runs were not cleaned up")
@@ -48,6 +145,7 @@ def measure(binary, alignment, fasta, bcftools, pending, directory):
     return {
         "body_sha256": hashlib.sha256(b"\n".join(body) + b"\n").hexdigest(),
         "records": len(body),
+        "depth_check": depths,
         "seconds": float(re.search(r"(\d+\.\d+) real", process.stderr)[1]),
         "user_seconds": float(re.search(r"(\d+\.\d+) user", process.stderr)[1]),
         "system_seconds": float(re.search(r"(\d+\.\d+) sys", process.stderr)[1]),
@@ -103,6 +201,8 @@ def main():
     parser = argparse.ArgumentParser()
     for name in ["before", "after", "fasta", "bam", "cram", "bcftools", "output"]:
         parser.add_argument(name, type=Path)
+    parser.add_argument("--candidate-reference", type=Path,
+                        help="Equivalent KREF for the candidate. External tools use FASTA.")
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--pending", type=int, default=1024)
     parser.add_argument("--samtools", default=os.environ.get("SAMTOOLS", "samtools"))
@@ -112,14 +212,20 @@ def main():
     summary = describe(args.samtools, args.fasta, args.bam)
     if summary != describe(args.samtools, args.fasta, args.cram):
         raise ValueError("BAM and CRAM alignment content differs")
+    expected = pileup_oracle(args.samtools, args.bam, args.fasta)
+    if expected != pileup_oracle(args.samtools, args.cram, args.fasta):
+        raise ValueError("BAM and CRAM SAMtools depth oracles disagree")
     results = {
         "samtools": subprocess.check_output([args.samtools, "--version"], text=True, errors="replace").splitlines()[0],
+        "bcftools": subprocess.check_output([args.bcftools, "--version"], text=True).splitlines()[0],
         "input": {**summary,
                   "sha256": {key: digest(getattr(args, key)) for key in ("fasta", "bam", "cram")}},
         "tools": {key: digest(getattr(args, key)) for key in ("before", "after", "bcftools")},
         "pending": args.pending,
         "pairs": [],
     }
+    if args.candidate_reference:
+        results["input"]["candidate_reference_sha256"] = digest(args.candidate_reference)
     for pair in range(args.pairs):
         current = {}
         for source in ("bam", "cram"):
@@ -127,8 +233,9 @@ def main():
             for side in (("before", "after") if pair % 2 == 0 else ("after", "before")):
                 with tempfile.TemporaryDirectory(prefix="recal-") as directory:
                     row = measure(
-                        getattr(args, side), getattr(args, source), args.fasta,
-                        args.bcftools, args.pending, Path(directory),
+                        getattr(args, side), getattr(args, source),
+                        args.candidate_reference if side == "after" and args.candidate_reference else args.fasta,
+                        args.bcftools, args.pending, Path(directory), expected,
                     )
                 rows[side] = row
                 print(f"{pair + 1} {source} {side} {row}", flush=True)

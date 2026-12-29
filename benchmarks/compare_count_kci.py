@@ -71,6 +71,8 @@ def execute(command):
         output = out.read()
         mib = usage.ru_maxrss / (1048576 if sys.platform == "darwin" else 1024)
         return output, dict(ms=round(elapsed * 1000, 3), peak_mib=round(mib, 3),
+                            cpu_ms=round(1000 * (usage.ru_utime + usage.ru_stime), 3),
+                            block_inputs=usage.ru_inblock, block_outputs=usage.ru_oublock,
                             stdout_sha256=sha256(output).hexdigest())
 
 

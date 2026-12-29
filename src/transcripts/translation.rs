@@ -223,7 +223,9 @@ impl CodingSequence {
         let triplets = self.triplets().ok_or_else(|| {
             crate::BiologicalError::CdsPhase.error("CDS is shorter than its initial phase")
         })?;
-        self.check_codon_overrides(triplets.all)?;
+        self.check_codon_overrides(triplets.all, triplets.remainder, code)?;
+        let completed_stop = self.codon_overrides().contains_key(&triplets.all.len());
+        let partial = self.partial || (!triplets.remainder.is_empty() && !completed_stop);
         if triplets.all.is_empty() {
             return Err(crate::BiologicalError::PartialCds.error("CDS contains no complete codon"));
         }
@@ -232,7 +234,7 @@ impl CodingSequence {
                 .error("internal CDS gap prevents reliable translation"));
         }
         let complete_start = self.has_complete_start();
-        if !options.allow_partial && (self.partial || !triplets.remainder.is_empty()) {
+        if !options.allow_partial && partial {
             return Err(crate::BiologicalError::PartialCds
                 .error("partial CDS requires explicit allow_partial"));
         }
@@ -286,6 +288,9 @@ impl CodingSequence {
             return Err(crate::BiologicalError::InternalStop
                 .error("CDS translation contains an internal stop codon"));
         }
+        if completed_stop {
+            protein.push(b'*');
+        }
         if self.requires_terminal_stop()
             && triplets.remainder.is_empty()
             && protein.last() != Some(&b'*')
@@ -311,7 +316,7 @@ impl CodingSequence {
             genetic_code_evidence: self.code_evidence.clone(),
             cds_ends: cds_end_evidence.map(|end| end.status),
             cds_end_evidence,
-            partial: self.partial || !triplets.remainder.is_empty(),
+            partial,
             possible_internal_stops,
             unresolved_codons,
             codon_overrides: self.codon_overrides().values().cloned().collect(),

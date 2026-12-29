@@ -1,0 +1,379 @@
+{
+  "bcftools": "bcftools 1.25",
+  "input": {
+    "alignment_records": 28548,
+    "candidate_reference_sha256": "d0b58cf8d9eab926a2c39b27829f192aa992bb3b9c7b36e41acbf31dc4231e09",
+    "core_sha256_ignoring_tlen_sign": "722e46987c24ed5e64eb1f3d17c553357b6de1861ea1bf9f6e0881625362c648",
+    "observed_closed_spans": {
+      "chr22": [
+        19999758,
+        20100240
+      ]
+    },
+    "sha256": {
+      "bam": "bb5fc58b29e79335afc0447ec0b0c7e1612cbc96eeea72431b5c619c8791534e",
+      "cram": "4ed4b0635797d655fa0956872151f13467a14c5d5cf4684d7e7a5e8933b52c9b",
+      "fasta": "ce3ee1ca39356238f7aee438a40a88b4f1b9d80b316b263e16fb12402212d10f"
+    },
+    "unmapped_records": 568
+  },
+  "pairs": [
+    {
+      "bam": {
+        "after": {
+          "block_output_operations": 0,
+          "body_sha256": "1b665a5cdbbf9b1755dcd4ce3bd11da0e30535448e3ff274bf61a29582f9c595",
+          "calibrated_cells": 4693,
+          "depth_check": {
+            "clean_sites": 55120,
+            "examples": [
+              {
+                "allele_depths": [
+                  0,
+                  43
+                ],
+                "alternatives": [
+                  "G"
+                ],
+                "contig": "chr22",
+                "depth": 43,
+                "position": 19999883,
+                "reference": "C"
+              },
+              {
+                "allele_depths": [
+                  0,
+                  71
+                ],
+                "alternatives": [
+                  "C"
+                ],
+                "contig": "chr22",
+                "depth": 71,
+                "position": 20000241,
+                "reference": "A"
+              },
+              {
+                "allele_depths": [
+                  0,
+                  85
+                ],
+                "alternatives": [
+                  "C"
+                ],
+                "contig": "chr22",
+                "depth": 86,
+                "position": 20001153,
+                "reference": "T"
+              },
+              {
+                "allele_depths": [
+                  31,
+                  36
+                ],
+                "alternatives": [
+                  "G"
+                ],
+                "contig": "chr22",
+                "depth": 67,
+                "position": 20002119,
+                "reference": "A"
+              },
+              {
+                "allele_depths": [
+                  36,
+                  38
+                ],
+                "alternatives": [
+                  "T"
+                ],
+                "contig": "chr22",
+                "depth": 74,
+                "position": 20002367,
+                "reference": "C"
+              }
+            ],
+            "snv_sites": 85
+          },
+          "logical_spill_bytes_read": 86889344,
+          "logical_spill_bytes_written": 86889344,
+          "peak_entries": 4097,
+          "peak_sites": 259,
+          "records": 100483,
+          "rss_bytes": 73728000,
+          "seconds": 27.01,
+          "spill_runs": 701,
+          "system_seconds": 0.96,
+          "user_seconds": 28.18
+        },
+        "before": {
+          "block_output_operations": 0,
+          "body_sha256": "1b665a5cdbbf9b1755dcd4ce3bd11da0e30535448e3ff274bf61a29582f9c595",
+          "calibrated_cells": 4693,
+          "depth_check": {
+            "clean_sites": 55120,
+            "examples": [
+              {
+                "allele_depths": [
+                  0,
+                  43
+                ],
+                "alternatives": [
+                  "G"
+                ],
+                "contig": "chr22",
+                "depth": 43,
+                "position": 19999883,
+                "reference": "C"
+              },
+              {
+                "allele_depths": [
+                  0,
+                  71
+                ],
+                "alternatives": [
+                  "C"
+                ],
+                "contig": "chr22",
+                "depth": 71,
+                "position": 20000241,
+                "reference": "A"
+              },
+              {
+                "allele_depths": [
+                  0,
+                  85
+                ],
+                "alternatives": [
+                  "C"
+                ],
+                "contig": "chr22",
+                "depth": 86,
+                "position": 20001153,
+                "reference": "T"
+              },
+              {
+                "allele_depths": [
+                  31,
+                  36
+                ],
+                "alternatives": [
+                  "G"
+                ],
+                "contig": "chr22",
+                "depth": 67,
+                "position": 20002119,
+                "reference": "A"
+              },
+              {
+                "allele_depths": [
+                  36,
+                  38
+                ],
+                "alternatives": [
+                  "T"
+                ],
+                "contig": "chr22",
+                "depth": 74,
+                "position": 20002367,
+                "reference": "C"
+              }
+            ],
+            "snv_sites": 85
+          },
+          "logical_spill_bytes_read": 86889344,
+          "logical_spill_bytes_written": 86889344,
+          "peak_entries": 4097,
+          "peak_sites": 259,
+          "records": 100483,
+          "rss_bytes": 82165760,
+          "seconds": 4.65,
+          "spill_runs": 701,
+          "system_seconds": 0.49,
+          "user_seconds": 3.62
+        }
+      },
+      "cram": {
+        "after": {
+          "block_output_operations": 0,
+          "body_sha256": "1b665a5cdbbf9b1755dcd4ce3bd11da0e30535448e3ff274bf61a29582f9c595",
+          "calibrated_cells": 4693,
+          "depth_check": {
+            "clean_sites": 55120,
+            "examples": [
+              {
+                "allele_depths": [
+                  0,
+                  43
+                ],
+                "alternatives": [
+                  "G"
+                ],
+                "contig": "chr22",
+                "depth": 43,
+                "position": 19999883,
+                "reference": "C"
+              },
+              {
+                "allele_depths": [
+                  0,
+                  71
+                ],
+                "alternatives": [
+                  "C"
+                ],
+                "contig": "chr22",
+                "depth": 71,
+                "position": 20000241,
+                "reference": "A"
+              },
+              {
+                "allele_depths": [
+                  0,
+                  85
+                ],
+                "alternatives": [
+                  "C"
+                ],
+                "contig": "chr22",
+                "depth": 86,
+                "position": 20001153,
+                "reference": "T"
+              },
+              {
+                "allele_depths": [
+                  31,
+                  36
+                ],
+                "alternatives": [
+                  "G"
+                ],
+                "contig": "chr22",
+                "depth": 67,
+                "position": 20002119,
+                "reference": "A"
+              },
+              {
+                "allele_depths": [
+                  36,
+                  38
+                ],
+                "alternatives": [
+                  "T"
+                ],
+                "contig": "chr22",
+                "depth": 74,
+                "position": 20002367,
+                "reference": "C"
+              }
+            ],
+            "snv_sites": 85
+          },
+          "logical_spill_bytes_read": 86889344,
+          "logical_spill_bytes_written": 86889344,
+          "peak_entries": 4097,
+          "peak_sites": 259,
+          "records": 100483,
+          "rss_bytes": 87523328,
+          "seconds": 28.16,
+          "spill_runs": 701,
+          "system_seconds": 1.02,
+          "user_seconds": 31.39
+        },
+        "before": {
+          "block_output_operations": 0,
+          "body_sha256": "1b665a5cdbbf9b1755dcd4ce3bd11da0e30535448e3ff274bf61a29582f9c595",
+          "calibrated_cells": 4693,
+          "depth_check": {
+            "clean_sites": 55120,
+            "examples": [
+              {
+                "allele_depths": [
+                  0,
+                  43
+                ],
+                "alternatives": [
+                  "G"
+                ],
+                "contig": "chr22",
+                "depth": 43,
+                "position": 19999883,
+                "reference": "C"
+              },
+              {
+                "allele_depths": [
+                  0,
+                  71
+                ],
+                "alternatives": [
+                  "C"
+                ],
+                "contig": "chr22",
+                "depth": 71,
+                "position": 20000241,
+                "reference": "A"
+              },
+              {
+                "allele_depths": [
+                  0,
+                  85
+                ],
+                "alternatives": [
+                  "C"
+                ],
+                "contig": "chr22",
+                "depth": 86,
+                "position": 20001153,
+                "reference": "T"
+              },
+              {
+                "allele_depths": [
+                  31,
+                  36
+                ],
+                "alternatives": [
+                  "G"
+                ],
+                "contig": "chr22",
+                "depth": 67,
+                "position": 20002119,
+                "reference": "A"
+              },
+              {
+                "allele_depths": [
+                  36,
+                  38
+                ],
+                "alternatives": [
+                  "T"
+                ],
+                "contig": "chr22",
+                "depth": 74,
+                "position": 20002367,
+                "reference": "C"
+              }
+            ],
+            "snv_sites": 85
+          },
+          "logical_spill_bytes_read": 86889344,
+          "logical_spill_bytes_written": 86889344,
+          "peak_entries": 4097,
+          "peak_sites": 259,
+          "records": 100483,
+          "rss_bytes": 90226688,
+          "seconds": 3.48,
+          "spill_runs": 701,
+          "system_seconds": 0.51,
+          "user_seconds": 3.27
+        }
+      }
+    }
+  ],
+  "pending": 4096,
+  "samtools": "samtools 1.25",
+  "tools": {
+    "after": "ae335d45357e2beac98d3165438b431a174b3e428b4937b426142460447aeb2a",
+    "bcftools": "eb5ba454f68750bf6fc251bae9ca66773bfd6f7aaa8d2e13c8202146462702c0",
+    "before": "26ca95dcfe3080f67e9089c72ba88790b760d1f080ff04bfac6478073efb296e"
+  }
+}

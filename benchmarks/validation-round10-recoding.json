@@ -1,0 +1,403 @@
+{
+  "after": {
+    "binary_sha256": "0f16c060e8bf7f5b2911587fafa725f1f5c962c8deca5a7ddb33de3552f56e0b",
+    "kref_sha256": "3c7b8b2fddc9e64781d0b8de2193beb0130226f2385d87a29c23a61b13ac4c76",
+    "outcomes": {
+      "NM_001282661.3": {
+        "override": {
+          "amino_acid": "M",
+          "annotation_rows": [
+            118
+          ],
+          "codon": 1,
+          "genomic_positions": [
+            40552346,
+            40552345,
+            40552344
+          ]
+        },
+        "protein": "NP_001269590.2",
+        "residues": 981,
+        "status": "provider_match"
+      },
+      "NM_001282662.3": {
+        "override": {
+          "amino_acid": "M",
+          "annotation_rows": [
+            50
+          ],
+          "codon": 1,
+          "genomic_positions": [
+            40552346,
+            40552345,
+            40552344
+          ]
+        },
+        "protein": "NP_001269591.2",
+        "residues": 898,
+        "status": "provider_match"
+      },
+      "NM_001352300.2": {
+        "override": {
+          "amino_acid": "U",
+          "annotation_rows": [
+            267
+          ],
+          "codon": 522,
+          "genomic_positions": [
+            19877113,
+            19877112,
+            19877111
+          ]
+        },
+        "protein": "NP_001339229.1",
+        "residues": 523,
+        "status": "provider_match"
+      },
+      "NM_001352301.2": {
+        "override": {
+          "amino_acid": "U",
+          "annotation_rows": [
+            146
+          ],
+          "codon": 493,
+          "genomic_positions": [
+            19877113,
+            19877112,
+            19877111
+          ]
+        },
+        "protein": "NP_001339230.1",
+        "residues": 494,
+        "status": "provider_match"
+      },
+      "NM_001352302.2": {
+        "override": {
+          "amino_acid": "U",
+          "annotation_rows": [
+            187
+          ],
+          "codon": 427,
+          "genomic_positions": [
+            19877113,
+            19877112,
+            19877111
+          ]
+        },
+        "protein": "NP_001339231.1",
+        "residues": 428,
+        "status": "provider_match"
+      },
+      "NM_006440.5": {
+        "override": {
+          "amino_acid": "U",
+          "annotation_rows": [
+            228
+          ],
+          "codon": 523,
+          "genomic_positions": [
+            19877113,
+            19877112,
+            19877111
+          ]
+        },
+        "protein": "NP_006431.2",
+        "residues": 524,
+        "status": "provider_match"
+      },
+      "NM_020831.6": {
+        "override": {
+          "amino_acid": "M",
+          "annotation_rows": [
+            85
+          ],
+          "codon": 1,
+          "genomic_positions": [
+            40552346,
+            40552345,
+            40552344
+          ]
+        },
+        "protein": "NP_065882.2",
+        "residues": 1031,
+        "status": "provider_match"
+      },
+      "NM_031454.2": {
+        "override": {
+          "amino_acid": "U",
+          "annotation_rows": [
+            19
+          ],
+          "codon": 667,
+          "genomic_positions": [
+            50217358,
+            50217359,
+            50217360
+          ]
+        },
+        "protein": "NP_113642.1",
+        "residues": 669,
+        "status": "provider_match"
+      },
+      "NM_080430.4": {
+        "override": {
+          "amino_acid": "U",
+          "annotation_rows": [
+            135
+          ],
+          "codon": 48,
+          "genomic_positions": [
+            31105953,
+            31105952,
+            31105951
+          ]
+        },
+        "protein": "NP_536355.1",
+        "residues": 145,
+        "status": "provider_match"
+      }
+    },
+    "provider_matches": 9
+  },
+  "before": {
+    "binary_sha256": "e6a7e5f4c9b0d8058e94519995a6e54d382cce2afdf40426a8ef172531b0c98f",
+    "kref_sha256": "3c7b8b2fddc9e64781d0b8de2193beb0130226f2385d87a29c23a61b13ac4c76",
+    "outcomes": {
+      "NM_001282661.3": {
+        "status": "annotated_exception"
+      },
+      "NM_001282662.3": {
+        "status": "annotated_exception"
+      },
+      "NM_001352300.2": {
+        "status": "annotated_exception"
+      },
+      "NM_001352301.2": {
+        "status": "annotated_exception"
+      },
+      "NM_001352302.2": {
+        "status": "annotated_exception"
+      },
+      "NM_006440.5": {
+        "status": "annotated_exception"
+      },
+      "NM_020831.6": {
+        "status": "annotated_exception"
+      },
+      "NM_031454.2": {
+        "status": "annotated_exception"
+      },
+      "NM_080430.4": {
+        "status": "annotated_exception"
+      }
+    },
+    "provider_matches": 0
+  },
+  "genomic_evidence": {
+    "NM_001282661.3": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          40552346,
+          40552345,
+          40552344
+        ],
+        "codon": "GTG",
+        "codon_position": 1,
+        "error": "unsupported_start",
+        "provider_residue": "M",
+        "rna_span": [
+          326,
+          328
+        ]
+      },
+      "protein": "NP_001269590.2",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    },
+    "NM_001282662.3": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          40552346,
+          40552345,
+          40552344
+        ],
+        "codon": "GTG",
+        "codon_position": 1,
+        "error": "unsupported_start",
+        "provider_residue": "M",
+        "rna_span": [
+          326,
+          328
+        ]
+      },
+      "protein": "NP_001269591.2",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    },
+    "NM_001352300.2": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          19877113,
+          19877112,
+          19877111
+        ],
+        "codon": "TGA",
+        "codon_position": 522,
+        "error": "internal_stop",
+        "provider_residue": "U",
+        "rna_span": [
+          1579,
+          1581
+        ]
+      },
+      "protein": "NP_001339229.1",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    },
+    "NM_001352301.2": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          19877113,
+          19877112,
+          19877111
+        ],
+        "codon": "TGA",
+        "codon_position": 493,
+        "error": "internal_stop",
+        "provider_residue": "U",
+        "rna_span": [
+          1661,
+          1663
+        ]
+      },
+      "protein": "NP_001339230.1",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    },
+    "NM_001352302.2": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          19877113,
+          19877112,
+          19877111
+        ],
+        "codon": "TGA",
+        "codon_position": 427,
+        "error": "internal_stop",
+        "provider_residue": "U",
+        "rna_span": [
+          1661,
+          1663
+        ]
+      },
+      "protein": "NP_001339231.1",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    },
+    "NM_006440.5": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          19877113,
+          19877112,
+          19877111
+        ],
+        "codon": "TGA",
+        "codon_position": 523,
+        "error": "internal_stop",
+        "provider_residue": "U",
+        "rna_span": [
+          1582,
+          1584
+        ]
+      },
+      "protein": "NP_006431.2",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    },
+    "NM_020831.6": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          40552346,
+          40552345,
+          40552344
+        ],
+        "codon": "GTG",
+        "codon_position": 1,
+        "error": "unsupported_start",
+        "provider_residue": "M",
+        "rna_span": [
+          326,
+          328
+        ]
+      },
+      "protein": "NP_065882.2",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    },
+    "NM_031454.2": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          50217358,
+          50217359,
+          50217360
+        ],
+        "codon": "TGA",
+        "codon_position": 667,
+        "error": "internal_stop",
+        "provider_residue": "U",
+        "rna_span": [
+          2025,
+          2027
+        ]
+      },
+      "protein": "NP_113642.1",
+      "protein_match_with_exception": true,
+      "strand": "+",
+      "transcript_match": true
+    },
+    "NM_080430.4": {
+      "cds_match": true,
+      "codon_evidence": {
+        "chr22_positions": [
+          31105953,
+          31105952,
+          31105951
+        ],
+        "codon": "TGA",
+        "codon_position": 48,
+        "error": "internal_stop",
+        "provider_residue": "U",
+        "rna_span": [
+          205,
+          207
+        ]
+      },
+      "protein": "NP_536355.1",
+      "protein_match_with_exception": true,
+      "strand": "-",
+      "transcript_match": true
+    }
+  },
+  "inputs": {
+    "augmented_gtf_sha256": "406c72be79b45764076e0ce13eaa1b7dafb224e3ff34fe2d47375cd6395110d6",
+    "fasta_sha256": "05f9d97d6fbfd08a44ca45b50837ca2ae9c471f35ba79dffec04d2cb5eaaf695",
+    "genbank_sha256": "f5c581628f7181ffc9f263c5c8461c78ba66934a0e96a6bdd95addf7a72f5b6f",
+    "original_gtf_sha256": "06518f7d7581808ab98f6dc2c65078f3fe1dceab35e1a48de42b0878f29f70d5",
+    "protein_fasta_sha256": "06a7a492f8d435466fbd50ddfc219ed55399a9c1651150e8cb1d8e48cdd0930b"
+  }
+}

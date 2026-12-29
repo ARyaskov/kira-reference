@@ -120,6 +120,12 @@ def compare(args):
             result["datasets"]["chrM"][side]["native"] = native_mito.audit(
                 tools["binary"], args.native_mito, read_genomes(args.data / "chrM.fa.gz")["chrM"],
                 dict(fasta_records(args.data / "chrM.pep")))
+        if args.require_mito_overrides:
+            native = result["datasets"]["chrM"]["after"]["native"]
+            if native["checked_models"] != 13 or native["checked_overrides"] != 6:
+                raise ValueError("incomplete validation of mitochondrial translation exceptions")
+    elif args.require_mito_overrides:
+        raise ValueError("native annotation required for mitochondrial exception checks")
     return result
 
 
@@ -130,6 +136,7 @@ if __name__ == "__main__":
             parser.add_argument(f"{side}_{program}", type=Path)
     parser.add_argument("data", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--require-mito-overrides", action="store_true")
     parser.add_argument("--native-mito", type=Path)
     parser.add_argument("--reviewed", action="store_true", help="require reviewed coverage and exact provider outcomes")
     parser.add_argument("--refseq-links", type=Path)

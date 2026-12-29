@@ -29,6 +29,9 @@ def compare(before, after, data, pairs=5):
         workloads = {
             "identity": ["identity", many],
             "nearest_absent": ["nearest", db, "--type", "absent", "--region", "chr22:22000000-22000100"],
+            "nearest_common": ["nearest", db, "--type", "exon", "--region", "chr22:22000000-22000100"],
+            "nearest_no_resident": ["--memory-limit", "0", "nearest", db, "--type", "exon",
+                                    "--region", "chr22:22000000-22000100"],
             "stats": ["stats", db],
             "query": ["query", db, "--type", "exon", "--region", "chr22:50769513-50783636"],
             "many_verify": ["verify", many, "--fasta", fasta],

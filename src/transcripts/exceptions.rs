@@ -19,6 +19,7 @@ pub(super) fn collect_cds_selenocysteine(
 }
 
 pub(super) fn coding_exceptions<'a>(
+    db: &ReferenceDb,
     rows: impl Iterator<Item = FeatureRef<'a>>,
     selenocysteine: Vec<FeatureId>,
 ) -> Result<ExceptionAnnotations, Error> {
@@ -26,6 +27,11 @@ pub(super) fn coding_exceptions<'a>(
     let mut exceptions = ExceptionAnnotations::default();
     for id in selenocysteine {
         exceptions.insert(Selenocysteine, id);
+        let row = db.feature(id)?;
+        exceptions
+            .recoding
+            .sec_features
+            .push((row.interval, row.strand));
     }
     for row in rows {
         for value in row.values("exception") {
@@ -65,7 +71,7 @@ pub struct CodonOverrideEvidence {
     /// One-based position in the translated product, including terminal stops.
     pub codon: usize,
     /// One-based genomic positions in transcription order.
-    pub genomic_positions: [u64; 3],
+    pub genomic_positions: Vec<u64>,
     pub amino_acid: char,
     pub annotation_rows: Vec<u64>,
 }
@@ -82,7 +88,7 @@ impl CodonOverrideEvidence {
 
 #[derive(Debug)]
 struct ParsedOverride {
-    genomic_positions: [u64; 3],
+    genomic_positions: Vec<u64>,
     strand: Strand,
     amino_acid: char,
     row: FeatureId,
@@ -97,6 +103,7 @@ pub(crate) struct CodonOverrideIssue {
 #[derive(Debug, Default)]
 pub(crate) struct CodonOverrides {
     parsed: Vec<ParsedOverride>,
+    sec_features: Vec<(Interval, Strand)>,
     pub(crate) resolved: BTreeMap<usize, CodonOverrideEvidence>,
     pub(crate) issues: Vec<CodonOverrideIssue>,
 }
@@ -204,18 +211,23 @@ fn parse_override(text: &str, row: FeatureId) -> Result<ParsedOverride, &'static
         "TERM" => '*',
         _ => return Err("unsupported transl_except amino acid"),
     };
-    // Only complete codons in local genomic coordinates are supported. This
-    // excludes accession-qualified locations and stop completion by poly(A).
+    // A short TERM is resolved against the last in-frame genomic fragment.
+    // Do not invent coordinates for the untemplated adenines.
     let mut positions = [(0, Strand::Unknown); 3];
     let mut used = 0;
     parse_location(location, &mut positions, &mut used, 0)
         .ok_or("invalid or unsupported transl_except genomic location")?;
     let strand = positions[0].1;
-    if used != 3 || positions.iter().any(|&(_, actual)| actual != strand) {
-        return Err("transl_except must locate three genomic bases on one strand");
+    if used == 0
+        || (used != 3 && amino_acid != '*')
+        || positions[..used]
+            .iter()
+            .any(|&(_, actual)| actual != strand)
+    {
+        return Err("transl_except has an invalid length or strand");
     }
     Ok(ParsedOverride {
-        genomic_positions: positions.map(|(position, _)| position),
+        genomic_positions: positions[..used].iter().map(|x| x.0).collect(),
         strand,
         amino_acid,
         row,
@@ -302,7 +314,10 @@ fn codon_index(parsed: &ParsedOverride, coding: &CodingModel<'_>, phase: u8) -> 
             return None;
         }
         let interval = segment.interval;
-        for (offset, pos) in offsets.iter_mut().zip(parsed.genomic_positions) {
+        for (offset, pos) in offsets
+            .iter_mut()
+            .zip(parsed.genomic_positions.iter().copied())
+        {
             if pos > interval.start() && pos <= interval.end() {
                 if offset.is_some() {
                     return None;
@@ -318,7 +333,13 @@ fn codon_index(parsed: &ParsedOverride, coding: &CodingModel<'_>, phase: u8) -> 
         cumulative = cumulative.checked_add(interval.len())?;
     }
     let first = offsets[0]?;
-    if first.checked_add(1)? != offsets[1]? || first.checked_add(2)? != offsets[2]? {
+    let width = parsed.genomic_positions.len();
+    for (i, position) in offsets[..width].iter().enumerate() {
+        if first.checked_add(i as u64)? != (*position)? {
+            return None;
+        }
+    }
+    if width < 3 && first.checked_add(width as u64)? != cumulative {
         return None;
     }
     let offset = first.checked_sub(u64::from(phase))?;
@@ -330,30 +351,71 @@ fn codon_index(parsed: &ParsedOverride, coding: &CodingModel<'_>, phase: u8) -> 
 
 impl CodingSequence {
     pub(crate) fn has_uninterpreted_exceptions(&self) -> bool {
-        self.exceptions.kinds.iter().any(|exception| {
-            !matches!(
-                exception,
-                CodingException::CodonOverride | CodingException::MisplacedCodonOverride
-            )
-        })
+        self.exceptions
+            .kinds
+            .iter()
+            .any(|exception| match exception {
+                CodingException::CodonOverride | CodingException::MisplacedCodonOverride => false,
+                CodingException::Selenocysteine => self
+                    .exceptions
+                    .recoding
+                    .sec_features
+                    .iter()
+                    .any(|&(span, strand)| {
+                        !self.codon_overrides().values().any(|e| {
+                            e.amino_acid == 'U'
+                                && span.len() == 3
+                                && e.genomic_positions.iter().enumerate().all(|(i, &pos)| {
+                                    match strand {
+                                        Strand::Forward => pos == span.start() + 1 + i as u64,
+                                        Strand::Reverse => pos == span.end() - i as u64,
+                                        _ => false,
+                                    }
+                                })
+                        })
+                    }),
+                _ => true,
+            })
     }
 
     pub(crate) fn codon_overrides(&self) -> &BTreeMap<usize, CodonOverrideEvidence> {
         &self.exceptions.recoding.resolved
     }
 
-    pub(crate) fn check_codon_overrides(&self, codons: &[[u8; 3]]) -> Result<(), Error> {
+    pub(crate) fn matches_override(
+        &self,
+        evidence: &CodonOverrideEvidence,
+        codons: &[[u8; 3]],
+        remainder: &[u8],
+        code: GeneticCode,
+    ) -> bool {
+        if evidence.genomic_positions.len() == 3 {
+            return codons
+                .get(evidence.codon - 1)
+                .is_some_and(|&triplet| evidence.accepts(triplet));
+        }
+        evidence.codon == codons.len() + 1
+            && evidence.amino_acid == '*'
+            && self.stop_convention == StopConvention::Included
+            && code == GeneticCode::VertebrateMitochondrial
+            && evidence.genomic_positions.len() == remainder.len()
+            && (remainder.eq_ignore_ascii_case(b"T") || remainder.eq_ignore_ascii_case(b"TA"))
+    }
+
+    pub(crate) fn check_codon_overrides(
+        &self,
+        codons: &[[u8; 3]],
+        remainder: &[u8],
+        code: GeneticCode,
+    ) -> Result<(), Error> {
         if let Some(issue) = self.exceptions.recoding.issues.first() {
             return Err(crate::BiologicalError::InvalidCodonOverride.error(format!(
                 "{} (annotation row {})",
                 issue.message, issue.row.0
             )));
         }
-        for (index, evidence) in self.codon_overrides() {
-            if !codons
-                .get(*index)
-                .is_some_and(|&codon| evidence.accepts(codon))
-            {
+        for evidence in self.codon_overrides().values() {
+            if !self.matches_override(evidence, codons, remainder, code) {
                 return Err(crate::BiologicalError::InvalidCodonOverride.error(format!(
                     "transl_except at codon {} disagrees with the reference triplet",
                     evidence.codon

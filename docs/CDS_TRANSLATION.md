@@ -31,8 +31,9 @@ internal segment boundaries. It checks the initiation codon for a complete model
 All IUPAC expansions that agree yield their shared amino acid or stop (`*`). Mixed outcomes yield X. The validator flags possible internal stops separately.
 It rejects internal stops, including a stop followed by an incomplete codon. A separately annotated GTF stop codon is omitted
 from CDS and protein output. `--allow-partial` permits annotated partial models
-and incomplete edge codons, emitting the complete codons. Explicit translation
-exceptions and overlapping CDS segments return errors.
+and incomplete edge codons, emitting the complete codons. Explicit positional
+exceptions follow the [codon override rules](CDS_BOUNDARIES.md).
+Overlapping CDS segments and unsupported exceptions return errors.
 
 The supported [NCBI genetic codes](https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi)
 are standard (1), vertebrate mitochondrial (2), mold mitochondrial and
@@ -53,7 +54,7 @@ an initial methionine. Internal CDS gaps prevent translation.
 `translate --json` reports the protein, phase source, genetic code source,
 partial status, unresolved codon count and one-based positions of possible
 internal stops. `--reject-possible-internal-stop` turns those positions into
-a typed error. Unsupported tables and annotation exceptions still return
+a typed error. Unsupported tables and unresolved annotation exceptions return
 typed errors and no protein.
 
 For basic genePred and refFlat imports, CDS bounds are intersected with
