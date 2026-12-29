@@ -402,6 +402,9 @@ pub(super) struct View {
     /// Include structural ancestors and emit each row once in GFF3 output.
     #[arg(long)]
     pub(super) with_parents: bool,
+    /// Resident bytes for the ancestor bitmap. Larger bitmaps use private scratch.
+    #[arg(long, default_value_t = 1048576)]
+    pub(super) parent_budget: usize,
 }
 
 #[derive(Args)]

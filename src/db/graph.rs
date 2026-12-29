@@ -99,3 +99,42 @@ impl ReferenceDb {
         Ok(visited)
     }
 }
+
+/// One bit per physical feature, backed by private paged scratch if necessary.
+pub struct FeatureSet {
+    count: u64,
+    bits: crate::build_graph::Scratch,
+}
+
+impl ReferenceDb {
+    pub fn feature_set(
+        &self,
+        budget: usize,
+        directory: Option<&std::path::Path>,
+    ) -> Result<FeatureSet, Error> {
+        let count = self.header.feature_count;
+        let words = usize::try_from(count.div_ceil(64))
+            .map_err(|_| invalid("feature bitmap exceeds address space"))?;
+        Ok(FeatureSet {
+            count,
+            bits: crate::build_graph::Scratch::new(words, budget, directory)?,
+        })
+    }
+}
+
+impl FeatureSet {
+    /// Return true on the first visit to this physical row.
+    pub fn insert(&mut self, id: FeatureId) -> Result<bool, Error> {
+        if id.0 >= self.count {
+            return Err(invalid("unknown feature row"));
+        }
+        let word = (id.0 / 64) as usize;
+        let bit = 1 << (id.0 % 64);
+        let old = self.bits.get(word);
+        if old & bit != 0 {
+            return Ok(false);
+        }
+        self.bits.set(word, old | bit);
+        Ok(true)
+    }
+}

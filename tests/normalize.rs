@@ -106,6 +106,8 @@ fn filtered_gff3_export_adds_shared_transitive_parents_once() {
             "--format",
             "gff3",
             "--with-parents",
+            "--parent-budget",
+            "0",
         ],
     );
     let query = stdout(

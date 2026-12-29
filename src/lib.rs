@@ -173,7 +173,8 @@ mod storage;
 
 pub use builder::{BuildOptions, IdScope, ReferenceBuilder};
 pub use db::{
-    FeatureFields, FeatureId, FeatureRef, Lookup, ReferenceDb, ReferenceHeader, ReferenceScope,
+    FeatureFields, FeatureId, FeatureRef, FeatureSet, Lookup, ReferenceDb, ReferenceHeader,
+    ReferenceScope,
 };
 pub use loci::GtfLocusPolicy;
 

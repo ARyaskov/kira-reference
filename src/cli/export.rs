@@ -106,7 +106,12 @@ pub(super) fn normalize(
         builder.finish(&reference)?;
         // SAFETY: the temporary database remains private and unmodified while mapped.
         let db = unsafe { ReferenceDb::open_mapped(reference)? };
-        let mut rows = ExportRows::new(output, &db, OutputFormat::Gff3, true)?;
+        let mut rows = ExportRows::new(
+            output,
+            &db,
+            OutputFormat::Gff3,
+            Some((memory_limit / 16, command.tmp_dir.as_deref())),
+        )?;
         for id in db.features()? {
             rows.write(db.feature(id)?)?;
         }
@@ -146,7 +151,7 @@ struct ExportRows<'a> {
     db: &'a ReferenceDb,
     annotation_export: formats::AnnotationExport<'a>,
     format: OutputFormat,
-    emitted: Option<BTreeSet<FeatureId>>,
+    emitted: Option<kira_reference::FeatureSet>,
     pending: Vec<(FeatureId, bool)>,
     json_buffer: Vec<u8>,
 }
@@ -156,12 +161,15 @@ impl<'a> ExportRows<'a> {
         output: &'a mut dyn Write,
         db: &'a ReferenceDb,
         format: OutputFormat,
-        with_parents: bool,
+        parents: Option<(usize, Option<&Path>)>,
     ) -> Result<Self, Error> {
         let gff3 = matches!(format, OutputFormat::Gff3);
-        if with_parents && !gff3 {
+        if parents.is_some() && !gff3 {
             return Err(error("--with-parents requires --format gff3"));
         }
+        let emitted = parents
+            .map(|(budget, path)| db.feature_set(budget, path))
+            .transpose()?;
         if gff3 {
             writeln!(output, "##gff-version 3")?;
         }
@@ -170,7 +178,7 @@ impl<'a> ExportRows<'a> {
             db,
             annotation_export: formats::AnnotationExport::new(db),
             format,
-            emitted: with_parents.then(BTreeSet::new),
+            emitted,
             pending: Vec::new(),
             json_buffer: Vec::new(),
         })
@@ -199,7 +207,7 @@ impl<'a> ExportRows<'a> {
                     self.format,
                     &mut self.json_buffer,
                 )?;
-            } else if emitted.insert(id) {
+            } else if emitted.insert(id)? {
                 self.pending.push((id, true));
                 let from = self.pending.len();
                 for parent in self.db.parents(id)? {
@@ -226,7 +234,13 @@ fn emit(
             "--require-resolved-stop-conversion requires GTF or GFF3 output",
         ));
     }
-    let mut rows = ExportRows::new(output, db, view.format, view.with_parents)?;
+    let mut rows = ExportRows::new(
+        output,
+        db,
+        view.format,
+        view.with_parents
+            .then_some((view.parent_budget, view.database.tmp_dir.as_deref())),
+    )?;
     if view.require_resolved_stop_conversion {
         rows.annotation_export.require_resolved_stop_conversion();
     }

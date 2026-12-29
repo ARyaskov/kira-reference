@@ -19,6 +19,7 @@ mod exact;
 pub use exact::{ExactIndex, ExactIndexOptions, ExactSearch, IndexFallback, PostingStorage};
 mod dictionary;
 mod graph;
+pub use graph::FeatureSet;
 mod query;
 mod reader;
 mod scopes;
