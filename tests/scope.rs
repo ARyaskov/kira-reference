@@ -299,3 +299,23 @@ fn namespace_preserves_model_links_and_separates_local_fragment_numbers() {
         2
     );
 }
+
+#[test]
+fn coding_models_reject_a_foreign_ordinal() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = |name: &str| {
+        let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+        let text = format!(
+            "x\ts\tmRNA\t1\t3\t.\t+\t.\tID={name}\nx\ts\tCDS\t1\t3\t.\t+\t0\tParent={name}\n"
+        );
+        b.add_annotation(text.as_bytes(), Format::Gff3).unwrap();
+        let path = dir.path().join(name);
+        b.finish(&path).unwrap();
+        ReferenceDb::open(path).unwrap()
+    };
+    let (a, b) = (open("first"), open("second"));
+    let row = a.feature(a.features().unwrap().next().unwrap()).unwrap();
+    use kira_reference::transcripts::coding_models;
+    assert_eq!(coding_models(&a, row).unwrap().len(), 1);
+    assert!(coding_models(&b, row).is_err());
+}

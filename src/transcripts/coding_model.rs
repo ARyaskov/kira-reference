@@ -629,6 +629,7 @@ pub fn coding_models<'a>(
     db: &'a ReferenceDb,
     transcript: FeatureRef<'a>,
 ) -> Result<Vec<CodingModel<'a>>, Error> {
+    transcript.require_origin(db)?;
     TranscriptModel::load(db, transcript.id)?.coding_models()
 }
 
