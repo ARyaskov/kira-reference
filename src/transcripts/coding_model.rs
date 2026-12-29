@@ -399,41 +399,33 @@ pub(super) fn is_pseudogenic(row: FeatureRef<'_>) -> Result<bool, Error> {
 impl CodingModel<'_> {
     pub(crate) fn stop_convention(&self, db: &ReferenceDb) -> Result<StopConvention, Error> {
         let resolver = db.genetic_code_resolver()?;
-        let mut conventions = self
-            .segments
-            .iter()
-            .map(|row| resolver.stop_convention(row.id));
-        let convention = conventions.next().unwrap_or_default();
-        if conventions.any(|other| other != convention) {
-            return Ok(StopConvention::Mixed);
-        }
-        let mut retained = 0;
+        let mut convention = None;
         for row in &self.segments {
-            if row
+            let effective = if row
                 .values(crate::cds_interchange::UNKNOWN_STOP)
                 .next()
                 .transpose()?
                 .is_some()
             {
-                return Ok(StopConvention::Unknown);
-            }
-            if row
+                StopConvention::Unknown
+            } else if row
                 .values(crate::cds_interchange::RETAINED_INCLUDED_STOP)
                 .next()
                 .transpose()?
                 .is_some()
             {
-                retained += 1;
-            }
-        }
-        if retained != 0 && convention != StopConvention::Included {
-            return Ok(if retained == self.segments.len() {
                 StopConvention::Included
             } else {
-                StopConvention::Mixed
-            });
+                resolver.stop_convention(row.id)
+            };
+            if convention
+                .replace(effective)
+                .is_some_and(|previous| previous != effective)
+            {
+                return Ok(StopConvention::Mixed);
+            }
         }
-        Ok(convention)
+        Ok(convention.unwrap_or_default())
     }
 
     /// Explicit CDS ancestry is sufficient to identify an annotation's model.
@@ -717,4 +709,57 @@ fn cds_has_internal_gap(projection: &TranscriptProjection<'_>, rows: &[FeatureRe
         previous = Some(span.end());
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{BuildOptions, ReferenceBuilder, annotation::Format};
+
+    #[test]
+    fn resolve_saved_placement_before_comparing_dialects() {
+        for reverse in [true, false] {
+            for (marker, expected) in [
+                (
+                    " kref_cds_stop_included \"true\";",
+                    StopConvention::Included,
+                ),
+                ("", StopConvention::Mixed),
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                let path = dir.path().join("mixed");
+                let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+                let mut rows = [
+                    (Format::Gff3, "x\ts\tCDS\t1\t3\t.\t+\t0\tID=a\n".to_owned()),
+                    (
+                        Format::Gtf,
+                        format!(
+                            "x\ts\tCDS\t4\t6\t.\t+\t0\tgene_id \"g\"; transcript_id \"t\";{marker}\n"
+                        ),
+                    ),
+                ];
+                if reverse {
+                    rows.reverse();
+                }
+                for (format, text) in rows {
+                    b.add_annotation(text.as_bytes(), format).unwrap();
+                }
+                b.finish(&path).unwrap();
+                let db = ReferenceDb::open(path).unwrap();
+                let segments = db
+                    .features()
+                    .unwrap()
+                    .map(|id| db.feature(id).unwrap())
+                    .filter(|r| r.kind == "CDS")
+                    .collect::<Vec<_>>();
+                assert_eq!(segments.len(), 2);
+                assert_eq!(
+                    CodingModel { id: None, segments }
+                        .stop_convention(&db)
+                        .unwrap(),
+                    expected
+                );
+            }
+        }
+    }
 }
