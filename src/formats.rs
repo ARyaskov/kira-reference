@@ -1000,11 +1000,7 @@ pub fn read_sam_dictionary(input: impl BufRead) -> Result<Vec<SequenceDictionary
 /// Export the original FASTA dictionary from a checksummed KREF manifest.
 /// Use semantic verification separately to audit the sequence payload.
 pub fn write_reference_dictionary(db: &ReferenceDb, mut output: impl Write) -> Result<(), Error> {
-    let manifest = db.identity()?;
-    let sequences = manifest["sequences"]
-        .as_array()
-        .filter(|v| !v.is_empty())
-        .ok_or_else(|| invalid("missing FASTA dictionary in KREF"))?;
+    let manifest = db.manifest_view()?;
     let mut lengths = BTreeMap::new();
     for row in db.contigs() {
         let (name, length) = row?;
@@ -1014,31 +1010,31 @@ pub fn write_reference_dictionary(db: &ReferenceDb, mut output: impl Write) -> R
             return Err(invalid("duplicate KREF dictionary entry"));
         }
     }
-    let mut entries = Vec::with_capacity(sequences.len());
-    for item in sequences {
-        let name = sam_name(
-            item["name"]
-                .as_str()
-                .ok_or_else(|| invalid("missing sequence name"))?,
-        )?;
+    if lengths.is_empty() {
+        return Err(invalid("missing FASTA dictionary in KREF"));
+    }
+    for item in manifest.rows()? {
+        let item = item?;
+        let name = sam_name(item.name.as_ref())?;
         let length = lengths
             .remove(name)
             .ok_or_else(|| invalid("duplicate or unknown manifest sequence"))?;
-        let m5 = item["M5"].as_str().ok_or_else(|| invalid("missing M5"))?;
+        let m5 = &item.m5;
         if !(1..=i32::MAX as u64).contains(&length)
-            || item["length"].as_u64() != Some(length)
+            || item.length != length
             || m5.len() != 32
             || !m5.bytes().all(|b| b.is_ascii_hexdigit())
         {
             return Err(invalid(format!("invalid sequence identity for {name}")));
         }
-        entries.push((name, length, m5));
     }
     if !lengths.is_empty() {
         return Err(invalid("incomplete KREF dictionary"));
     }
     writeln!(output, "@HD\tVN:1.6\tSO:unsorted")?;
-    for (name, length, m5) in entries {
+    for item in manifest.rows()? {
+        let item = item?;
+        let (name, length, m5) = (item.name, item.length, item.m5);
         writeln!(output, "@SQ\tSN:{name}\tLN:{length}\tM5:{m5}")?;
     }
     Ok(())
@@ -1135,46 +1131,30 @@ pub fn map_sam_dictionary<'a>(
     match mode {
         DictionaryMode::Subset | DictionaryMode::Exact => {}
         DictionaryMode::Ordered | DictionaryMode::Sequence => {
-            let identity = db.identity()?;
-            let sequences = identity["sequences"]
-                .as_array()
-                .filter(|rows| rows.len() == entries.len() && !rows.is_empty())
-                .ok_or_else(|| invalid("missing or incomplete FASTA identity manifest"))?;
-            if mode == DictionaryMode::Ordered {
-                for (&name, row) in mapping.iter().zip(sequences) {
-                    if row["name"].as_str() != Some(name) {
+            let mut missing: BTreeMap<_, _> = mapping.iter().copied().zip(entries).collect();
+            for (index, row) in db.manifest_view()?.rows()?.enumerate() {
+                let row = row?;
+                let name = row.name.as_ref();
+                let entry = missing
+                    .remove(name)
+                    .ok_or_else(|| invalid("duplicate or unknown manifest sequence"))?;
+                if mode == DictionaryMode::Ordered {
+                    if mapping.get(index).copied() != Some(name) {
                         return Err(invalid(format!("dictionary order disagrees at {name}")));
                     }
-                }
-            } else {
-                let mut digests = BTreeMap::new();
-                for row in sequences {
-                    let name = row["name"]
-                        .as_str()
-                        .ok_or_else(|| invalid("missing contig name in manifest"))?;
-                    let md5 = row["M5"]
-                        .as_str()
-                        .ok_or_else(|| invalid("missing M5 in manifest"))?;
-                    let length = row["length"]
-                        .as_u64()
-                        .ok_or_else(|| invalid("missing sequence length in manifest"))?;
-                    if digests.insert(name, (length, md5)).is_some() {
-                        return Err(invalid("duplicate contig in manifest"));
-                    }
-                }
-                for (&name, entry) in mapping.iter().zip(entries) {
-                    let (length, expected) = digests
-                        .get(name)
-                        .ok_or_else(|| invalid(format!("missing manifest digest for {name}")))?;
+                } else {
                     let actual = entry.tags.get("M5").ok_or_else(|| {
                         invalid(format!("missing dictionary M5 for {}", entry.name))
                     })?;
-                    if *length != entry.length || !expected.eq_ignore_ascii_case(actual) {
+                    if row.length != entry.length || !row.m5.eq_ignore_ascii_case(actual) {
                         return Err(invalid(format!(
                             "dictionary M5 or length disagrees at {name}"
                         )));
                     }
                 }
+            }
+            if !missing.is_empty() || entries.is_empty() {
+                return Err(invalid("missing or incomplete FASTA identity manifest"));
             }
         }
     }

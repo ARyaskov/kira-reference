@@ -11,17 +11,25 @@ pub(crate) fn landmark(format: crate::annotation::Format, flag: &str) -> bool {
 
 /// Read the length of a contig declared circular by a full GFF3 landmark.
 pub fn contig_length(db: &ReferenceDb, contig: &str) -> Result<Option<u64>, Error> {
-    let manifest = db.identity()?;
-    manifest
-        .get("circular_contigs")
-        .and_then(|contigs| contigs.get(contig))
-        .map(|length| {
-            length
-                .as_u64()
-                .filter(|&value| value > 0)
-                .ok_or_else(|| invalid("invalid circular contig length"))
+    #[derive(serde::Deserialize)]
+    struct Circular {
+        #[serde(default)]
+        circular_contigs: std::collections::BTreeMap<String, u64>,
+    }
+    let lengths = db
+        .circular_lengths
+        .get_or_init(|| {
+            let text = db.identity_text().map_err(|e| e.to_string())?;
+            let catalog: Circular = serde_json::from_str(text)
+                .map_err(|_| "invalid circular contig lengths".to_owned())?;
+            Ok(catalog.circular_contigs)
         })
-        .transpose()
+        .as_ref()
+        .map_err(|message| invalid(message.clone()))?;
+    match lengths.get(contig).copied() {
+        Some(0) => Err(invalid("invalid circular contig length")),
+        length => Ok(length),
+    }
 }
 
 /// Turn a one-based inclusive origin-spanning query into two physical spans.

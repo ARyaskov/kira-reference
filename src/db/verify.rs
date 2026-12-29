@@ -186,7 +186,8 @@ impl ReferenceDb {
     }
 
     fn verify_semantics(&self, budget: usize, temp_dir: Option<&Path>) -> Result<(), Error> {
-        let manifest = self.identity()?;
+        let mut view = self.manifest_view()?;
+        let manifest = serde_json::Value::Object(std::mem::take(&mut view.fields));
         if manifest["assembly"].as_str() != Some(self.assembly()?) || manifest["version"] != 1 {
             return Err(invalid("inconsistent reference manifest"));
         }
@@ -228,7 +229,7 @@ impl ReferenceDb {
             }
         }
 
-        self.verify_sequence_identities(&manifest)?;
+        self.verify_sequence_identities(&view)?;
 
         self.verify_postings(budget, temp_dir, &manifest)?;
         self.verify_graph(budget, temp_dir)
@@ -488,12 +489,12 @@ impl ReferenceDb {
         validate_acyclic(graph, self.header.feature_count as usize, budget, temp_dir)
     }
 
-    fn verify_sequence_identities(&self, manifest: &serde_json::Value) -> Result<(), Error> {
+    fn verify_sequence_identities(
+        &self,
+        manifest: &crate::identity::ManifestView<'_>,
+    ) -> Result<(), Error> {
         use crate::identity::SequenceDigest;
 
-        let rows = manifest["sequences"]
-            .as_array()
-            .ok_or_else(|| invalid("missing KREF sequence identities"))?;
         let mut names = BTreeSet::new();
         let mut expected_offset = 0u64;
         let mut scan = match &self.bytes {
@@ -501,18 +502,17 @@ impl ReferenceDb {
             _ => None,
         };
         let mut scratch = Vec::new();
-        for row in rows {
-            let name = row["name"]
-                .as_str()
-                .ok_or_else(|| invalid("invalid KREF sequence identity name"))?;
+        for row in manifest.rows()? {
+            let row = row?;
+            let name = row.name.as_ref();
             let (offset, length) = self.sequence_contig(name)?;
-            if !names.insert(name) || offset != expected_offset {
+            if !names.insert(name.to_owned()) || offset != expected_offset {
                 return Err(invalid(format!(
                     "KREF sequence range disagrees with manifest order at {name}"
                 )));
             }
             expected_offset = offset + length;
-            if row["length"].as_u64() != Some(length) {
+            if row.length != length {
                 return Err(invalid(format!("KREF sequence length disagrees at {name}")));
             }
             let mut digest = SequenceDigest::default();
@@ -526,7 +526,7 @@ impl ReferenceDb {
                     digest.update_fragment(chunk, &mut scratch);
                 }
             }
-            if row != &digest.finish(name, length) {
+            if row != digest.record(name, length) {
                 return Err(invalid(format!(
                     "KREF stored sequence digest disagrees at {name}"
                 )));

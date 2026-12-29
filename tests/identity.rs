@@ -197,6 +197,10 @@ fn spooled_catalog_preserves_v1_bytes_and_escaped_names_across_sources() {
         let identity = db.identity().unwrap();
         assert_eq!(identity["sequences"][0]["name"], "a\"b");
         assert_eq!(identity["sequences"][180]["name"], "ctg179");
+        db.verify_fasta(format!(">a\"b\nACT\n{fasta}").as_bytes())
+            .unwrap();
+        db.verify_sequence_identities_for(&["a\"b", "ctg179"])
+            .unwrap();
         assert_eq!(db.header().format_version, 1);
         db.verify().unwrap();
         std::fs::read(path).unwrap()

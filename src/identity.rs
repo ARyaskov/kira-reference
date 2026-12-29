@@ -34,12 +34,14 @@ pub(crate) struct SequenceDigest {
     m5: Md5,
 }
 // Keep the canonical JSON field order used by the v1 identity manifest.
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct SequenceIdentity<'a> {
     #[serde(rename = "M5")]
-    m5: String,
-    length: u64,
-    name: &'a str,
+    pub(crate) m5: String,
+    pub(crate) length: u64,
+    #[serde(borrow)]
+    pub(crate) name: std::borrow::Cow<'a, str>,
     sha256: String,
     sha512t24u: String,
 }
@@ -61,18 +63,54 @@ impl SequenceDigest {
         SequenceIdentity {
             m5: hex(&self.m5.finalize()),
             length,
-            name,
+            name: name.into(),
             sha256: hex(&self.sha.finalize()),
             sha512t24u: URL_SAFE_NO_PAD.encode(&self.canonical.finalize()[..24]),
         }
     }
+}
 
-    pub fn finish(self, name: &str, length: u64) -> Value {
-        json!(self.record(name, length))
+// Validate the complete JSON syntax once, then borrow the sequence array.
+// Only one decoded row and its escaped strings are live at a time.
+#[derive(serde::Deserialize)]
+pub(crate) struct ManifestView<'a> {
+    #[serde(borrow)]
+    sequences: &'a serde_json::value::RawValue,
+    #[serde(flatten)]
+    pub(crate) fields: serde_json::Map<String, Value>,
+}
+
+impl<'a> ManifestView<'a> {
+    pub(crate) fn rows(
+        &self,
+    ) -> Result<impl Iterator<Item = Result<SequenceIdentity<'a>, Error>> + use<'a>, Error> {
+        let mut rest = self
+            .sequences
+            .get()
+            .strip_prefix('[')
+            .and_then(|s| s.strip_suffix(']'))
+            .ok_or_else(|| invalid("missing sequence identities"))?
+            .trim_start();
+        Ok(std::iter::from_fn(move || {
+            let mut stream =
+                serde_json::Deserializer::from_str(rest).into_iter::<SequenceIdentity<'a>>();
+            let row = stream.next()?;
+            rest = rest[stream.byte_offset()..].trim_start();
+            rest = rest.strip_prefix(',').unwrap_or(rest).trim_start();
+            if row.is_err() {
+                rest = "";
+            }
+            Some(row.map_err(|_| invalid("invalid KREF sequence identity")))
+        }))
     }
 }
 
 impl ReferenceDb {
+    pub(crate) fn manifest_view(&self) -> Result<ManifestView<'_>, Error> {
+        serde_json::from_str(self.identity_text()?)
+            .map_err(|_| invalid("invalid reference manifest"))
+    }
+
     /// Read the ordered source and sequence manifest without materializing FASTA.
     pub fn identity(&self) -> Result<Value, Error> {
         serde_json::from_str(self.identity_text()?)
@@ -81,23 +119,18 @@ impl ReferenceDb {
 
     /// Require all contig names and case-sensitive sequences in input order.
     pub fn verify_fasta(&self, input: impl BufRead) -> Result<(), Error> {
-        let manifest = self.identity()?;
-        let expected = manifest["sequences"]
-            .as_array()
-            .ok_or_else(|| invalid("missing sequence identities"))?;
-        if expected.is_empty() {
+        let mut expected = self.manifest_view()?.rows()?.peekable();
+        if expected.peek().is_none() {
             return Err(invalid("reference has no sequences"));
         }
-        let mut row = 0;
         let mut digest = SequenceDigest::default();
         let mut size = 0u64;
         let mut scratch = Vec::new();
         let mut name = None::<String>;
         let mut check = |id: &str, digest: SequenceDigest, size| -> Result<(), Error> {
-            if expected.get(row) != Some(&digest.finish(id, size)) {
+            if expected.next().transpose()? != Some(digest.record(id, size)) {
                 return Err(invalid(format!("FASTA mismatch at contig {id}")));
             }
-            row += 1;
             Ok(())
         };
         fasta::scan(input, Hardware::detect()?, |event| {
@@ -125,7 +158,7 @@ impl ReferenceDb {
         if let Some(id) = name {
             check(&id, digest, size)?;
         }
-        if row != expected.len() {
+        if expected.next().is_some() {
             return Err(invalid("FASTA has missing contigs"));
         }
         Ok(())
@@ -152,20 +185,16 @@ impl ReferenceDb {
                 "sequence verification requires at least one contig",
             ));
         }
-        let manifest = self.identity()?;
+        let manifest = self.manifest_view()?;
         let mut seen = BTreeSet::new();
         let mut bases = Vec::with_capacity(crate::storage::SEQUENCE_BLOCK_SIZE);
-        for identity in manifest["sequences"]
-            .as_array()
-            .ok_or_else(|| invalid("missing KREF sequence identities"))?
-        {
-            let name = identity["name"]
-                .as_str()
-                .ok_or_else(|| invalid("missing sequence name"))?;
+        for identity in manifest.rows()? {
+            let identity = identity?;
+            let name = identity.name.as_ref();
             if !requested.contains(name) {
                 continue;
             }
-            if !seen.insert(name) {
+            if !seen.insert(name.to_owned()) {
                 return Err(invalid(format!("duplicate sequence identity for {name}")));
             }
             let length = self.sequence_len(name)?;
@@ -177,13 +206,13 @@ impl ReferenceDb {
                 self.copy_sequence(name, crate::Interval::new(start, end)?, &mut bases)?;
                 digest.update(&mut bases);
             }
-            if identity != &digest.finish(name, length) {
+            if identity != digest.record(name, length) {
                 return Err(invalid(format!(
                     "KREF stored sequence digest disagrees at {name}"
                 )));
             }
         }
-        if let Some(missing) = requested.difference(&seen).next() {
+        if let Some(missing) = requested.iter().find(|&&name| !seen.contains(name)) {
             return Err(invalid(format!("missing sequence identity for {missing}")));
         }
         Ok(())

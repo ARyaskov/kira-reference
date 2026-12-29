@@ -165,6 +165,8 @@ pub struct ReferenceDb {
     bytes: Bytes,
     sections: Directory,
     header: ReferenceHeader,
+    pub(crate) circular_lengths:
+        std::sync::OnceLock<Result<std::collections::BTreeMap<String, u64>, String>>,
     genetic_codes: std::sync::OnceLock<Result<crate::transcripts::GeneticCodeResolver, String>>,
     metadata_strings: bool,
 }
@@ -335,6 +337,7 @@ impl ReferenceDb {
             },
             sections: directory,
             header,
+            circular_lengths: std::sync::OnceLock::new(),
             genetic_codes: std::sync::OnceLock::new(),
             metadata_strings,
         };
@@ -370,6 +373,7 @@ impl ReferenceDb {
             bytes,
             sections,
             header,
+            circular_lengths: std::sync::OnceLock::new(),
             genetic_codes: std::sync::OnceLock::new(),
             metadata_strings: flags & FLAG_METADATA_STRINGS != 0,
         };

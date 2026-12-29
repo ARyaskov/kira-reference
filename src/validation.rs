@@ -353,7 +353,12 @@ pub fn validate_reference(
             .next()
             .transpose()?
             .is_some_and(crate::annotation::valid_gff_version)
-            || db.identity()?["invalid_gff_header"] == true
+            || db
+                .manifest_view()?
+                .fields
+                .get("invalid_gff_header")
+                .and_then(serde_json::Value::as_bool)
+                == Some(true)
         {
             report.error(
                 "missing_gff_version",
