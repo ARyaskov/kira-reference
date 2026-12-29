@@ -262,3 +262,30 @@ fn assembly_can_reuse_the_name_of_an_existing_contig() {
         "7fc56270e7a70fa81a5935b72eacbe29"
     );
 }
+
+#[test]
+fn finalized_catalog_merges_annotation_names_and_rejects_repeated_headers() {
+    use kira_reference::annotation::Format;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("catalog");
+    let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    b.add_annotation(
+        b"a\ts\tgene\t1\t2\t.\t+\t.\tID=g\na\ts\tgene\t3\t4\t.\t+\t.\tID=h\n".as_slice(),
+        Format::Gff3,
+    )
+    .unwrap();
+    b.add_fasta(b">z\nC\n>a\nACGT\n".as_slice()).unwrap();
+    b.finish(&path).unwrap();
+    let db = ReferenceDb::open(path).unwrap();
+    assert_eq!(db.header().contig_count, 2);
+    db.verify_fasta(b">z\nC\n>a\nACGT\n".as_slice()).unwrap();
+    for input in [">x\nA\n>x\nC\n", ">x\nA\n>y\nT\n>x\nC\n>z\nT\n"] {
+        let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+        assert!(
+            b.add_fasta(input.as_bytes())
+                .unwrap_err()
+                .to_string()
+                .contains("duplicate FASTA")
+        );
+    }
+}

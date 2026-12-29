@@ -990,11 +990,6 @@ impl ReferenceBuilder {
     }
 
     fn contig(&mut self, name: &str) -> &mut Contig {
-        // The sorted dictionary already owns the unique contig keys.
-        // Reuse it for metadata instead of keeping a second hash table.
-        if self.contigs.contains_key(name) {
-            return self.contigs.get_mut(name).expect("present contig");
-        }
         self.contigs.entry(name.into()).or_insert_with(|| Contig {
             name: self.metadata_pool.append(name),
             ..Contig::default()
@@ -1010,7 +1005,11 @@ impl ReferenceBuilder {
             crate::formats::validate_internal(feature)?;
         }
         self.charge(2)?;
-        let contig = self.contig(&feature.contig);
+        // A borrowed lookup avoids allocating a key per annotation row.
+        let contig = match self.contigs.get_mut(&feature.contig) {
+            Some(row) => row,
+            None => self.contig(&feature.contig),
+        };
         contig.annotation_start = Some(
             contig
                 .annotation_start
@@ -1101,6 +1100,31 @@ impl ReferenceBuilder {
         result
     }
 
+    // Register each finished sequence once. Move the header allocation
+    // into the sorted catalog and keep the manifest in input order.
+    fn finish_sequence(
+        &mut self,
+        name: String,
+        start: u64,
+        hash: SequenceDigest,
+    ) -> Result<(), Error> {
+        let length = self.sequence_length - start;
+        let entry = self.contigs.entry(name);
+        if let std::collections::btree_map::Entry::Occupied(ref row) = entry
+            && row.get().sequence_len.is_some()
+        {
+            return Err(invalid(format!("duplicate FASTA identifier {}", row.key())));
+        }
+        self.sequences.push(hash, entry.key(), length)?;
+        let contig = entry.or_insert_with_key(|id| Contig {
+            name: self.metadata_pool.append(id),
+            ..Contig::default()
+        });
+        contig.sequence_start = start;
+        contig.sequence_len = Some(length);
+        Ok(())
+    }
+
     fn read_fasta(&mut self, input: impl BufRead) -> Result<(), Error> {
         self.flags |= 2;
         let mut name: Option<String> = None;
@@ -1110,23 +1134,12 @@ impl ReferenceBuilder {
         fasta::scan(input, self.hardware, |event| {
             match event {
                 Event::Header { text, .. } => {
-                    if let Some(previous) = &name {
-                        self.sequences.push(
-                            std::mem::take(&mut hash),
-                            previous,
-                            self.sequence_length - start,
-                        )?;
-                        self.contigs.get_mut(previous).unwrap().sequence_len =
-                            Some(self.sequence_length - start);
+                    if let Some(previous) = name.take() {
+                        self.finish_sequence(previous, start, std::mem::take(&mut hash))?;
                     }
                     let id = fasta::header_name(text)?;
                     start = self.sequence_length;
                     self.charge(id.len().saturating_mul(5).saturating_add(160))?;
-                    let contig = self.contig(id);
-                    if contig.sequence_len.is_some() {
-                        return Err(invalid(format!("duplicate FASTA identifier {id}")));
-                    }
-                    contig.sequence_start = start;
                     name = Some(id.into());
                 }
                 Event::Bases { bytes, .. } => {
@@ -1148,10 +1161,7 @@ impl ReferenceBuilder {
             Ok(())
         })?;
         let name = name.ok_or_else(|| invalid("FASTA input contains no records"))?;
-        self.sequences
-            .push(hash, &name, self.sequence_length - start)?;
-        self.contigs.get_mut(&name).unwrap().sequence_len = Some(self.sequence_length - start);
-        Ok(())
+        self.finish_sequence(name, start, hash)
     }
 
     fn graph(&mut self) -> Result<Graph, Error> {
