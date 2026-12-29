@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 pub(crate) const RETAINED_INCLUDED_STOP: &str = "kref_cds_stop_included";
 pub(crate) const UNKNOWN_STOP: &str = "kref_cds_stop_unknown";
+pub(crate) const UNRESOLVED_STOP: &str = "kref_cds_stop_unresolved";
 pub(crate) const CODON_MODEL: &str = "kref_codon_cds_id";
 
 pub(crate) const DEFAULT_CACHE_BYTES: usize = 64 * 1024;
@@ -28,14 +29,71 @@ struct ConversionPlan<'db> {
 
 enum ModelEdit {
     MixedConvention,
-    UnknownStop,
-    RetainedIncludedStop,
+    Unresolved {
+        source: StopConvention,
+        reason: UnresolvedReason,
+    },
     Include {
         new_id: Box<str>,
         last: FeatureId,
         terminal: Interval,
         additional: Box<[(Interval, u8)]>,
     },
+}
+
+/// Why the source coordinates had to be preserved during interchange.
+#[derive(Clone, Copy)]
+enum UnresolvedReason {
+    Projection,
+    Geometry,
+    IncompleteBoundary,
+    AnnotatedException,
+    UnconfirmedStop,
+    UnsupportedOwners,
+    UnknownSource,
+}
+
+impl UnresolvedReason {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Projection => "projection",
+            Self::Geometry => "cds_geometry",
+            Self::IncompleteBoundary => "incomplete_boundary",
+            Self::AnnotatedException => "annotated_exception",
+            Self::UnconfirmedStop => "unconfirmed_stop",
+            Self::UnsupportedOwners => "unsupported_owners",
+            Self::UnknownSource => "unknown_source",
+        }
+    }
+}
+
+fn preserve_stop_coordinates(
+    feature: &mut Feature,
+    source: StopConvention,
+    reason: UnresolvedReason,
+) {
+    if source == StopConvention::Unknown
+        && feature.values(UNKNOWN_STOP).next().is_some()
+        && feature.values(UNRESOLVED_STOP).next().is_some()
+    {
+        return;
+    }
+    let (key, source) = match source {
+        StopConvention::Included => (RETAINED_INCLUDED_STOP, "included"),
+        StopConvention::Separate => (UNKNOWN_STOP, "separate"),
+        _ => (UNKNOWN_STOP, "unknown"),
+    };
+    feature.attributes.retain(|attribute| {
+        !matches!(
+            attribute.key.as_str(),
+            UNKNOWN_STOP | RETAINED_INCLUDED_STOP | UNRESOLVED_STOP
+        )
+    });
+    feature.attributes.push(attribute(key, "true"));
+    feature.attributes.push(attribute(
+        UNRESOLVED_STOP,
+        &format!("{source}:{}", reason.label()),
+    ));
 }
 
 struct TerminalEdit<'db> {
@@ -76,13 +134,8 @@ impl ConversionPlan<'_> {
             return match edit {
                 ModelEdit::MixedConvention => Err(crate::BiologicalError::MixedCdsStopConvention
                     .error("CDS segments have conflicting source stop conventions")),
-                ModelEdit::UnknownStop | ModelEdit::RetainedIncludedStop => {
-                    let key = match edit {
-                        ModelEdit::UnknownStop => UNKNOWN_STOP,
-                        _ => RETAINED_INCLUDED_STOP,
-                    };
-                    feature.attributes.retain(|attribute| attribute.key != key);
-                    feature.attributes.push(attribute(key, "true"));
+                ModelEdit::Unresolved { source, reason } => {
+                    preserve_stop_coordinates(&mut feature, *source, *reason);
                     Ok(vec![feature])
                 }
                 ModelEdit::Include {
@@ -125,8 +178,9 @@ impl ConversionPlan<'_> {
             } else {
                 Interval::new(row.interval.start(), edit.span.start())?
             };
-            cds.attributes
-                .retain(|attr| attr.key != RETAINED_INCLUDED_STOP);
+            cds.attributes.retain(|attr| {
+                !matches!(attr.key.as_str(), RETAINED_INCLUDED_STOP | UNRESOLVED_STOP)
+            });
             output.push(cds);
         }
         if !edit.annotated {
@@ -136,7 +190,7 @@ impl ConversionPlan<'_> {
             feature.attributes.retain(|attr| {
                 !matches!(
                     attr.key.as_str(),
-                    "ID" | "kref_cds_id" | "protein_id" | RETAINED_INCLUDED_STOP
+                    "ID" | "kref_cds_id" | "protein_id" | RETAINED_INCLUDED_STOP | UNRESOLVED_STOP
                 )
             });
             if let Some(id) = edit.model_id {
@@ -188,7 +242,7 @@ impl<'db> ConversionCache<'db> {
             .genetic_code_resolver()?
             .may_convert_stop_conventions(target)
         {
-            return self.check_stop_conversion(vec![row.to_owned()?], target);
+            return Ok(vec![self.passthrough(row, target, false)?]);
         }
         let key = (owner_identity(owner)?, target);
         if let Some(index) = self.plans.iter().position(|entry| entry.key == key) {
@@ -215,20 +269,55 @@ impl<'db> ConversionCache<'db> {
         self.check_stop_conversion(result?, target)
     }
 
+    pub(crate) fn passthrough(
+        &self,
+        row: FeatureRef<'db>,
+        target: StopConvention,
+        unsupported_owners: bool,
+    ) -> Result<Feature, Error> {
+        let mut feature = row.to_owned()?;
+        if unsupported_owners {
+            let source = if feature.values(UNKNOWN_STOP).next().is_some() {
+                StopConvention::Unknown
+            } else if feature.values(RETAINED_INCLUDED_STOP).next().is_some() {
+                StopConvention::Included
+            } else {
+                self.db.genetic_code_resolver()?.stop_convention(row.id)
+            };
+            if source != target {
+                preserve_stop_coordinates(
+                    &mut feature,
+                    source,
+                    UnresolvedReason::UnsupportedOwners,
+                );
+            }
+        }
+        self.check_feature(&feature, target)?;
+        Ok(feature)
+    }
+
+    fn check_feature(&self, feature: &Feature, target: StopConvention) -> Result<(), Error> {
+        if self.require_resolved
+            && crate::validation::is_cds(&feature.kind)
+            && (feature.values(UNKNOWN_STOP).next().is_some()
+                || (target == StopConvention::Separate
+                    && feature.values(RETAINED_INCLUDED_STOP).next().is_some()))
+        {
+            let reason = feature.values(UNRESOLVED_STOP).next().unwrap_or("unknown");
+            return Err(crate::BiologicalError::UnresolvedCdsStop.error(format!(
+                "CDS stop convention could not be converted to the requested format ({reason})"
+            )));
+        }
+        Ok(())
+    }
+
     fn check_stop_conversion(
         &self,
         features: Vec<Feature>,
         target: StopConvention,
     ) -> Result<Vec<Feature>, Error> {
-        if self.require_resolved
-            && features.iter().any(|feature| {
-                feature.values(UNKNOWN_STOP).next().is_some()
-                    || (target == StopConvention::Separate
-                        && feature.values(RETAINED_INCLUDED_STOP).next().is_some())
-            })
-        {
-            return Err(crate::BiologicalError::UnresolvedCdsStop
-                .error("CDS stop convention could not be converted to the requested format"));
+        for feature in &features {
+            self.check_feature(feature, target)?;
         }
         Ok(features)
     }
@@ -248,7 +337,15 @@ fn build_plan<'db>(
             StopConvention::Mixed => {
                 plan.models.insert(coding.id, ModelEdit::MixedConvention);
             }
-            StopConvention::Unknown => {}
+            StopConvention::Unknown => {
+                plan.models.insert(
+                    coding.id,
+                    ModelEdit::Unresolved {
+                        source: StopConvention::Unknown,
+                        reason: UnresolvedReason::UnknownSource,
+                    },
+                );
+            }
             source if source == target => {}
             source => pending.push((ordinal, source)),
         }
@@ -258,23 +355,46 @@ fn build_plan<'db>(
     }
     let projection = match model.projection() {
         Ok(projection) => projection,
-        Err(Error::Biological { .. }) => return Ok(plan),
+        Err(Error::Biological { .. }) => {
+            for (ordinal, source) in pending {
+                plan.models.insert(
+                    models[ordinal].id,
+                    ModelEdit::Unresolved {
+                        source,
+                        reason: UnresolvedReason::Projection,
+                    },
+                );
+            }
+            return Ok(plan);
+        }
         Err(error) => return Err(error),
     };
     let context = CodingContext::Transcript(&model);
     let mut associations = None;
     for (ordinal, source) in pending {
         let coding = &models[ordinal];
-        let Ok(phase) = context
+        let unresolved = |reason| ModelEdit::Unresolved { source, reason };
+        let phase = match context
             .geometry(coding, projection.as_ref())
             .require_phase()
-        else {
-            continue;
+        {
+            Ok(phase) => phase,
+            Err(Error::Biological { .. }) => {
+                plan.models
+                    .insert(coding.id, unresolved(UnresolvedReason::Geometry));
+                continue;
+            }
+            Err(error) => return Err(error),
         };
         let boundaries = context.resolve_boundaries(coding, phase, source)?;
-        if !boundaries.completeness.complete_end()
-            || !context.exceptions_for(db, coding)?.kinds.is_empty()
-        {
+        if !boundaries.completeness.complete_end() {
+            plan.models
+                .insert(coding.id, unresolved(UnresolvedReason::IncompleteBoundary));
+            continue;
+        }
+        if !context.exceptions_for(db, coding)?.kinds.is_empty() {
+            plan.models
+                .insert(coding.id, unresolved(UnresolvedReason::AnnotatedException));
             continue;
         }
         if associations.is_none() {
@@ -290,14 +410,15 @@ fn build_plan<'db>(
             };
             match added {
                 None => {
-                    plan.models.insert(coding.id, ModelEdit::UnknownStop);
+                    plan.models
+                        .insert(coding.id, unresolved(UnresolvedReason::UnconfirmedStop));
                 }
                 Some(spans) if spans.is_empty() => {}
                 Some(spans) => {
                     let (Some(first), Some(last)) =
                         (coding.segments.first(), coding.segments.last())
                     else {
-                        continue;
+                        return Err(crate::invalid("coding model has no CDS segments"));
                     };
                     let (terminal, additional) =
                         extend_segments(last.interval, &spans, projection.as_ref())?;
@@ -320,7 +441,7 @@ fn build_plan<'db>(
             };
             if removed.is_empty() {
                 plan.models
-                    .insert(coding.id, ModelEdit::RetainedIncludedStop);
+                    .insert(coding.id, unresolved(UnresolvedReason::UnconfirmedStop));
             } else {
                 plan.tail.extend(removed);
             }

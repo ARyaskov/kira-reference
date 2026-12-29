@@ -617,20 +617,28 @@ impl<'db> AnnotationExport<'db> {
     ) -> Result<(), Error> {
         row.require_origin(self.db)?;
         let db = self.db;
-        if crate::validation::is_cds(row.kind)
-            && db
-                .genetic_code_resolver()?
-                .may_convert_stop_conventions(StopConvention::Included)
+        if !crate::validation::is_cds(row.kind) {
+            return row.to_owned()?.write_gff3(output);
+        }
+        if db
+            .genetic_code_resolver()?
+            .may_convert_stop_conventions(StopConvention::Included)
         {
             let mut owner = None;
             for parent in db.parents(row.id)? {
                 let part = db.feature(parent?)?;
                 if !crate::is_transcript(part.kind) {
-                    return row.to_owned()?.write_gff3(output);
+                    return self
+                        .conversions
+                        .passthrough(row, StopConvention::Included, true)?
+                        .write_gff3(output);
                 }
                 let identity = owner_identity(part)?;
                 if owner.is_some_and(|(_, previous)| previous != identity) {
-                    return row.to_owned()?.write_gff3(output);
+                    return self
+                        .conversions
+                        .passthrough(row, StopConvention::Included, true)?
+                        .write_gff3(output);
                 }
                 owner = Some((part, identity));
             }
@@ -643,8 +651,14 @@ impl<'db> AnnotationExport<'db> {
                 }
                 return Ok(());
             }
+            return self
+                .conversions
+                .passthrough(row, StopConvention::Included, true)?
+                .write_gff3(output);
         }
-        row.to_owned()?.write_gff3(output)
+        self.conversions
+            .passthrough(row, StopConvention::Included, false)?
+            .write_gff3(output)
     }
 
     /// Write one physical row as GTF, projecting shared parents to groups.

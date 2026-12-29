@@ -2184,3 +2184,224 @@ fn translation_json_covers_failures_before_the_first_codon() {
         }
     }
 }
+
+#[test]
+fn strict_stop_export_rejects_unresolved_models_and_preserves_source_coordinates() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    for (source, target, label) in [("gff3", "gtf", "included"), ("gtf", "gff3", "separate")] {
+        for (name, reason) in [
+            ("overlap", "projection"),
+            ("phase", "cds_geometry"),
+            ("exception", "annotated_exception"),
+            ("partial", "incomplete_boundary"),
+            ("control", ""),
+        ] {
+            let attrs = if source == "gff3" {
+                "Parent=t"
+            } else {
+                "gene_id \"g\"; transcript_id \"t\";"
+            };
+            let mut annotation = if source == "gff3" {
+                String::from(
+                    "##gff-version 3\nc\ts\tgene\t1\t9\t.\t+\t.\tID=g\nc\ts\tmRNA\t1\t9\t.\t+\t.\tID=t;Parent=g\n",
+                )
+            } else {
+                format!("c\ts\ttranscript\t1\t9\t.\t+\t.\t{attrs}\n")
+            };
+            let cds_end = if source == "gff3" { 9 } else { 6 };
+            annotation.push_str(&format!("c\ts\texon\t1\t9\t.\t+\t.\t{attrs}\n"));
+            if name == "overlap" {
+                annotation.push_str(&format!("c\ts\texon\t2\t9\t.\t+\t.\t{attrs}\n"));
+            }
+            let (cds_start, phase) = if name == "phase" {
+                annotation.push_str(&format!("c\ts\tCDS\t1\t3\t.\t+\t0\t{attrs}\n"));
+                (4, 1)
+            } else {
+                (1, 0)
+            };
+            let evidence = match (source, name) {
+                ("gff3", "partial") => ";partial=true;end_range=9,.",
+                ("gtf", "partial") => " tag \"cds_end_NF\";",
+                ("gff3", "exception") => ";transl_except=(pos:4..6%2Caa:Sec)",
+                ("gtf", "exception") => " transl_except \"(pos:4..6,aa:Sec)\";",
+                _ => "",
+            };
+            annotation.push_str(&format!(
+                "c\ts\tCDS\t{cds_start}\t{cds_end}\t.\t+\t{phase}\t{attrs}{evidence}\n"
+            ));
+            if source == "gtf" {
+                annotation.push_str(&format!("c\ts\tstop_codon\t7\t9\t.\t+\t0\t{attrs}\n"));
+            }
+            let input = format!("{source}-{name}.{source}");
+            let db = format!("{source}-{name}.kref");
+            fs::write(path.join(&input), annotation).unwrap();
+            fs::write(path.join("stop.fa"), ">c\nATGAAATAA\n").unwrap();
+            stdout(
+                path,
+                &[
+                    "build",
+                    "--annotation",
+                    &input,
+                    "--fasta",
+                    "stop.fa",
+                    "--out",
+                    &db,
+                ],
+            );
+            let strict = run(
+                path,
+                &[
+                    "features",
+                    &db,
+                    "--type",
+                    "CDS",
+                    "--format",
+                    target,
+                    "--require-resolved-stop-conversion",
+                ],
+            );
+            if reason.is_empty() {
+                assert!(
+                    strict.status.success(),
+                    "{source} {name}: {:?}",
+                    strict.stderr
+                );
+                let end = if source == "gff3" { 6 } else { 9 };
+                assert!(
+                    String::from_utf8(strict.stdout)
+                        .unwrap()
+                        .contains(&format!("\tCDS\t1\t{end}\t"))
+                );
+            } else {
+                assert!(!strict.status.success(), "{source} {name}");
+                assert!(
+                    !String::from_utf8(strict.stdout)
+                        .unwrap()
+                        .contains("\tCDS\t")
+                );
+                assert!(
+                    String::from_utf8(strict.stderr)
+                        .unwrap()
+                        .contains(&format!("{label}:{reason}"))
+                );
+                let lenient = stdout(
+                    path,
+                    &["features", &db, "--type", "CDS", "--format", target],
+                );
+                assert!(
+                    lenient.contains(&format!("\tCDS\t{cds_start}\t{cds_end}\t")),
+                    "{lenient}"
+                );
+                assert!(
+                    lenient
+                        .lines()
+                        .filter(|line| line.contains("\tCDS\t"))
+                        .all(|line| line.contains("kref_cds_stop_unresolved")
+                            && line.contains(&format!("{label}:{reason}"))),
+                    "{lenient}"
+                );
+                let same_dialect = run(
+                    path,
+                    &[
+                        "features",
+                        &db,
+                        "--type",
+                        "CDS",
+                        "--format",
+                        source,
+                        "--require-resolved-stop-conversion",
+                    ],
+                );
+                assert!(
+                    same_dialect.status.success(),
+                    "{source} {name}: {:?}",
+                    same_dialect.stderr
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn strict_gff3_export_checks_unsupported_cds_owners() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("gene-owned.gtf"),
+        concat!(
+            "c\ts\tgene\t1\t9\t.\t+\t.\tgene_id \"g\";\n",
+            "c\ts\tCDS\t1\t6\t.\t+\t0\tgene_id \"g\";\n",
+        ),
+    )
+    .unwrap();
+    fs::write(
+        path.join("shared.gff3"),
+        concat!(
+            "##gff-version 3\n",
+            "c\ts\tmRNA\t1\t9\t.\t+\t.\tID=t1\n",
+            "c\ts\tmRNA\t1\t9\t.\t+\t.\tID=t2\n",
+            "c\ts\tCDS\t1\t6\t.\t+\t0\tParent=t1,t2;kref_cds_stop_unknown=true\n",
+        ),
+    )
+    .unwrap();
+    for (name, annotations, reason) in [
+        (
+            "gene",
+            &["--annotation", "gene-owned.gtf"][..],
+            "separate:unsupported_owners",
+        ),
+        (
+            "shared",
+            &[
+                "--annotation",
+                "shared.gff3",
+                "--annotation",
+                "gene-owned.gtf",
+            ][..],
+            "unknown:unsupported_owners",
+        ),
+        ("raw", &["--annotation", "shared.gff3"][..], "unknown"),
+    ] {
+        let db = format!("{name}.kref");
+        let mut args = vec!["build", "--out", &db];
+        args.extend_from_slice(annotations);
+        stdout(path, &args);
+        let strict = run(
+            path,
+            &[
+                "features",
+                &db,
+                "--type",
+                "CDS",
+                "--format",
+                "gff3",
+                "--require-resolved-stop-conversion",
+            ],
+        );
+        assert!(!strict.status.success(), "{name}");
+        assert!(
+            !String::from_utf8(strict.stdout)
+                .unwrap()
+                .contains("\tCDS\t")
+        );
+        assert!(
+            String::from_utf8(strict.stderr)
+                .unwrap()
+                .contains(&format!("({reason})"))
+        );
+        let lenient = stdout(
+            path,
+            &["features", &db, "--type", "CDS", "--format", "gff3"],
+        );
+        assert!(lenient.contains("\tCDS\t1\t6\t"), "{lenient}");
+        if name == "raw" {
+            assert!(lenient.contains("kref_cds_stop_unknown=true"), "{lenient}");
+        } else {
+            assert!(
+                lenient.contains(&format!("kref_cds_stop_unresolved={reason}")),
+                "{lenient}"
+            );
+        }
+    }
+}
