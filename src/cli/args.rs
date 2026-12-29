@@ -206,6 +206,9 @@ pub(super) enum Command {
 
 #[derive(Args)]
 pub(super) struct Build {
+    /// Terminal stop convention for genePredExt models with a complete coding end.
+    #[arg(long, value_enum, default_value = "included")]
+    pub(super) gene_pred_stop_policy: kira_reference::transcripts::GenePredStopPolicy,
     /// Set an NCBI translation table for an exact CONTIG=ID. May be repeated.
     #[arg(long, value_name = "CONTIG=ID")]
     pub(super) contig_genetic_code: Vec<String>,
@@ -237,6 +240,9 @@ pub(super) struct Build {
 
 #[derive(Args)]
 pub(super) struct Create {
+    /// Terminal stop convention for genePredExt models with a complete coding end.
+    #[arg(long, value_enum, default_value = "included")]
+    pub(super) gene_pred_stop_policy: kira_reference::transcripts::GenePredStopPolicy,
     /// Group repeated GTF gene labels and transcript declarations into loci.
     #[arg(long, value_enum, default_value = "components")]
     pub(super) locus_policy: kira_reference::GtfLocusPolicy,
@@ -248,6 +254,9 @@ pub(super) struct Create {
 
 #[derive(Args)]
 pub(super) struct Validate {
+    /// Terminal stop convention for genePredExt models with a complete coding end.
+    #[arg(long, value_enum, default_value = "included")]
+    pub(super) gene_pred_stop_policy: kira_reference::transcripts::GenePredStopPolicy,
     /// Directory for the private database and staging files.
     #[arg(long)]
     pub(super) tmp_dir: Option<PathBuf>,

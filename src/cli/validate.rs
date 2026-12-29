@@ -25,6 +25,9 @@ fn run_validation(
         )));
     }
     if profile == ValidationProfile::Syntax {
+        if command.gene_pred_stop_policy != Default::default() {
+            return Err(error("genePred stop policy requires model validation"));
+        }
         if !command.contig_genetic_code.is_empty() {
             return Err(error(
                 "contig genetic code policy requires a model validation profile",
@@ -47,6 +50,7 @@ fn run_validation(
         command.locus_policy,
         &command.contig_genetic_code,
     )?;
+    builder.set_gene_pred_stop_policy(command.gene_pred_stop_policy);
     let reference = directory.path().join("validation.kref");
     if let Some(fasta) = &command.fasta {
         builder.add_fasta(input::open(fasta)?.0)?;

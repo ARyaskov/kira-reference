@@ -242,6 +242,7 @@ pub struct ReferenceBuilder {
     previous_ids: BTreeSet<[u64; 2]>,
     transformations: Transformations,
     contig_genetic_codes: BTreeMap<String, u8>,
+    gene_pred_stop_policy: crate::transcripts::GenePredStopPolicy,
 }
 
 fn rewrite_gtf_relationships(row: &mut Feature, ids: &ResolvedGtf) {
@@ -322,6 +323,7 @@ impl ReferenceBuilder {
             previous_ids: BTreeSet::new(),
             transformations: Transformations::default(),
             contig_genetic_codes: BTreeMap::new(),
+            gene_pred_stop_policy: Default::default(),
         })
     }
 
@@ -382,6 +384,11 @@ impl ReferenceBuilder {
         }
         self.contig_genetic_codes.insert(contig, code.ncbi_id());
         Ok(())
+    }
+
+    /// Select the terminal convention for complete three-prime genePredExt CDS.
+    pub fn set_gene_pred_stop_policy(&mut self, policy: crate::transcripts::GenePredStopPolicy) {
+        self.gene_pred_stop_policy = policy;
     }
 
     pub fn set_id_scope(&mut self, scope: IdScope) -> Result<(), Error> {
@@ -1227,6 +1234,9 @@ impl ReferenceBuilder {
         }
         if !self.contig_genetic_codes.is_empty() {
             manifest["contig_genetic_codes"] = json!(self.contig_genetic_codes);
+        }
+        if self.gene_pred_stop_policy != crate::transcripts::GenePredStopPolicy::default() {
+            manifest["gene_pred_stop_policy"] = json!(self.gene_pred_stop_policy);
         }
         if !circular.is_empty() {
             manifest["circular_contigs"] = json!(circular);

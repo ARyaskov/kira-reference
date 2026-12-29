@@ -199,6 +199,7 @@ fn build(command: &Build, memory_limit: usize) -> Result<(), Error> {
     builder.set_id_scope(command.id_scope)?;
     set_contig_genetic_codes(&mut builder, &command.contig_genetic_code)?;
     builder.set_gtf_locus_policy(command.locus_policy)?;
+    builder.set_gene_pred_stop_policy(command.gene_pred_stop_policy);
     builder.set_threads(command.threads as usize);
     for path in &command.annotation {
         let result = add_annotation_file(&mut builder, path, command.input_format);
@@ -319,6 +320,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 id_scope: kira_reference::IdScope::Strict,
                 contig_genetic_code: Vec::new(),
                 locus_policy: command.locus_policy,
+                gene_pred_stop_policy: command.gene_pred_stop_policy,
             },
             cli.memory_limit,
         )?,

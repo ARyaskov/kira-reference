@@ -1437,11 +1437,15 @@ fn gene_pred_unknown_three_prime_end_preserves_annotated_start_on_both_strands()
         concat!(
             "forward\tf\t+\t0\t6\t0\t6\t1\t0,\t6,\t0\tF\tcmpl\tunk\t0,\n",
             "reverse\tr\t-\t0\t6\t0\t6\t1\t0,\t6,\t0\tR\tunk\tcmpl\t0,\n",
-            "unknown_start\tf\t+\t0\t6\t0\t6\t1\t0,\t6,\t0\tF\tunk\tcmpl\t0,\n",
+            "unknown_start\tstart\t+\t0\t9\t0\t9\t1\t0,\t9,\t0\tF\tunk\tcmpl\t0,\n",
         ),
     )
     .unwrap();
-    fs::write(path.join("ends.fa"), ">f\nCTGAAA\n>r\nTTTCAG\n").unwrap();
+    fs::write(
+        path.join("ends.fa"),
+        ">f\nCTGAAA\n>r\nTTTCAG\n>start\nCTGAAATAA\n",
+    )
+    .unwrap();
     stdout(
         path,
         &[
@@ -1457,7 +1461,7 @@ fn gene_pred_unknown_three_prime_end_preserves_annotated_start_on_both_strands()
     for (id, peptide) in [
         ("forward", "MK"),
         ("reverse", "MK"),
-        ("unknown_start", "LK"),
+        ("unknown_start", "LK*"),
     ] {
         assert!(
             !run(path, &["translate", "ends.kref", "--id", id])
@@ -1776,4 +1780,95 @@ fn unresolved_included_stop_still_requires_a_stop_after_gtf_round_trip() {
             assert!(buffer.is_empty());
         }
     }
+}
+
+#[test]
+fn complete_gene_pred_ext_models_check_the_selected_stop_convention() {
+    use kira_reference::transcripts::GenePredStopPolicy;
+    use kira_reference::{BuildOptions, ReferenceBuilder, ReferenceDb, annotation::Format};
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let models = concat!(
+        "missing_f\tf\t+\t0\t6\t0\t6\t1\t0,\t6,\t0\tF\tcmpl\tcmpl\t0,\n",
+        "missing_r\tr\t-\t0\t6\t0\t6\t1\t0,\t6,\t0\tR\tcmpl\tcmpl\t0,\n",
+        "unknown_five\tf\t+\t0\t6\t0\t6\t1\t0,\t6,\t0\tF\tunk\tcmpl\t0,\n",
+        "present\tp\t+\t0\t9\t0\t9\t1\t0,\t9,\t0\tP\tcmpl\tcmpl\t0,\n",
+    );
+    let fasta = b">f\nATGAAA\n>r\nTTTCAT\n>p\nATGAAATAA\n";
+    fs::write(path.join("models.genePredExt"), models).unwrap();
+    fs::write(path.join("ref.fa"), fasta).unwrap();
+    stdout(
+        path,
+        &[
+            "build",
+            "--annotation",
+            "models.genePredExt",
+            "--fasta",
+            "ref.fa",
+            "--out",
+            "default.kref",
+        ],
+    );
+    for id in ["missing_f", "missing_r", "unknown_five"] {
+        let result = run(
+            path,
+            &[
+                "translate",
+                "default.kref",
+                "--id",
+                id,
+                "--allow-partial",
+                "--json",
+            ],
+        );
+        assert!(!result.status.success());
+        let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(report["error"], "missing_terminal_stop", "{report}");
+    }
+    assert_eq!(
+        stdout(path, &["translate", "default.kref", "--id", "present"]),
+        ">present\nMK*\n"
+    );
+    let report: serde_json::Value = serde_json::from_str(&stdout(
+        path,
+        &[
+            "validate",
+            "models.genePredExt",
+            "--profile",
+            "biological",
+            "--fasta",
+            "ref.fa",
+            "--report",
+            "-",
+        ],
+    ))
+    .unwrap();
+    assert_eq!(
+        report["diagnostic_counts"]["missing_terminal_stop"]["warnings"],
+        3
+    );
+
+    let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    builder.set_gene_pred_stop_policy(GenePredStopPolicy::Separate);
+    builder
+        .add_annotation(models.as_bytes(), Format::GenePred)
+        .unwrap();
+    builder.add_fasta(fasta.as_slice()).unwrap();
+    builder.finish(path.join("separate.kref")).unwrap();
+    let db = ReferenceDb::open(path.join("separate.kref")).unwrap();
+    assert_eq!(db.identity().unwrap()["gene_pred_stop_policy"], "separate");
+    for id in ["missing_f", "missing_r"] {
+        assert_eq!(
+            stdout(path, &["translate", "separate.kref", "--id", id]),
+            format!(">{id}\nMK\n")
+        );
+    }
+    let result = run(
+        path,
+        &["translate", "separate.kref", "--id", "present", "--json"],
+    );
+    assert!(!result.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["error"], "internal_stop");
 }

@@ -123,3 +123,13 @@ and translation commands still require a transcript ID.
 Rust callers can match `Error::Biological { code, .. }` and serialize
 `BiologicalError` to a stable snake_case category. Diagnostic text remains
 intended for human readers.
+
+A genePredExt model with a complete three-prime boundary uses the
+[UCSC included-stop convention](https://github.com/ucscGenomeBrowser/kent/blob/master/src/hg/lib/genePred.c).
+A complete integral CDS without a terminal stop is rejected for translation
+and reported during biological validation. If the producing annotation
+explicitly excludes the stop from its coding bounds, the separate policy
+permits that geometry and checks each CDS triplet as internal. It does not
+infer a stop outside the declared coding interval. The alternate policy is
+stored in the v1 manifest and can be set with
+`ReferenceBuilder::set_gene_pred_stop_policy`.

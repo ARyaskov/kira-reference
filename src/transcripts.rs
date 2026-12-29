@@ -159,12 +159,34 @@ impl GeneticCode {
     }
 }
 
+/// Terminal stop convention for complete three-prime genePredExt boundaries.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    Eq,
+    PartialEq,
+    serde::Deserialize,
+    serde::Serialize,
+    clap::ValueEnum,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum GenePredStopPolicy {
+    /// UCSC includes the terminal stop within the coding bounds.
+    #[default]
+    Included,
+    /// The source excludes the terminal stop from the coding bounds.
+    Separate,
+}
+
 /// Explicit translation table defaults keyed by exact reference contig name.
 #[derive(Debug, Default)]
 pub struct GeneticCodeResolver {
     contigs: BTreeMap<String, GeneticCode>,
     legacy_stop_convention: StopConvention,
     stop_dialects: [bool; 2],
+    gene_pred_stop_policy: GenePredStopPolicy,
     annotation_rows: Option<Vec<crate::annotation::AnnotationRows>>,
 }
 
@@ -185,6 +207,8 @@ impl GeneticCodeResolver {
             contig_genetic_codes: BTreeMap<String, u8>,
             #[serde(default)]
             sources: Vec<Source>,
+            #[serde(default)]
+            gene_pred_stop_policy: GenePredStopPolicy,
             annotation_rows: Option<Vec<crate::annotation::AnnotationRows>>,
         }
 
@@ -236,6 +260,7 @@ impl GeneticCodeResolver {
         Ok(Self {
             contigs,
             stop_dialects,
+            gene_pred_stop_policy: manifest.gene_pred_stop_policy,
             legacy_stop_convention: stop_convention,
             annotation_rows: manifest.annotation_rows,
         })
@@ -1394,17 +1419,30 @@ pub fn coding_sequence_for(
         let genetic_code = resolve_genetic_code(db, transcript, &[])?;
         let mut completeness = coding.completeness;
         completeness.add_tags(transcript)?;
+        let stop_convention = if coding
+            .end_statuses
+            .is_some_and(|[_, three]| three == CdsEndStatus::Complete)
+            && !completeness.three_prime_partial
+            && !completeness.internal_gap
+        {
+            match db.genetic_code_resolver()?.gene_pred_stop_policy {
+                GenePredStopPolicy::Included => StopConvention::Included,
+                GenePredStopPolicy::Separate => StopConvention::Separate,
+            }
+        } else {
+            StopConvention::Unknown
+        };
         return Ok(CodingSequence {
             bases,
             phase: coding.phase.unwrap_or_default(),
             phase_from_annotation: coding.phase.is_some(),
-            annotated_stop_is_separate: false,
+            annotated_stop_is_separate: stop_convention == StopConvention::Separate,
             source_end_statuses: coding.end_statuses,
             genetic_code: genetic_code.code,
             code_evidence: genetic_code.evidence,
             partial: completeness.is_partial(),
             completeness,
-            stop_convention: StopConvention::Unknown,
+            stop_convention,
             exceptions: model.exceptions_for(db, None)?,
         });
     }
