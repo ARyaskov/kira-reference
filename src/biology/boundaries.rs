@@ -155,7 +155,7 @@ pub(crate) struct ResolvedBoundaries {
     pub(crate) boundary_annotation: CdsCompleteness,
     pub(crate) source_end_statuses: Option<[CdsEndStatus; 2]>,
     pub(crate) stop_convention: StopConvention,
-    pub(crate) annotated_stop_is_separate: bool,
+    pub(crate) stop_placement: StopConvention,
 }
 
 impl ResolvedBoundaries {
@@ -171,7 +171,11 @@ impl ResolvedBoundaries {
             boundary_annotation: annotation,
             source_end_statuses: None,
             stop_convention,
-            annotated_stop_is_separate: false,
+            stop_placement: if stop_convention == StopConvention::Separate {
+                StopConvention::Unknown
+            } else {
+                stop_convention
+            },
         }
     }
 
@@ -204,7 +208,7 @@ impl ResolvedBoundaries {
             boundary_annotation,
             source_end_statuses: statuses,
             stop_convention,
-            annotated_stop_is_separate: stop_convention == StopConvention::Separate,
+            stop_placement: stop_convention,
         })
     }
 
@@ -218,9 +222,10 @@ impl ResolvedBoundaries {
         if let CodingContext::Transcript(model) = context
             && self.stop_convention == StopConvention::Separate
         {
-            self.annotated_stop_is_separate =
-                annotated_stop_boundary(model, coding, projection, stops)
-                    .is_some_and(|(placement, _)| placement == StopConvention::Separate);
+            self.stop_placement = annotated_stop_boundary(model, coding, projection, stops)
+                .filter(|(_, spans)| spans.len() == stops.len())
+                .map(|(placement, _)| placement)
+                .unwrap_or_default();
         }
     }
 

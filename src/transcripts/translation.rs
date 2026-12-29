@@ -19,7 +19,7 @@ impl CodingSequence {
             stop_convention: boundaries.stop_convention,
             exceptions,
             phase_from_annotation: boundaries.phase_from_annotation,
-            annotated_stop_is_separate: boundaries.annotated_stop_is_separate,
+            stop_placement: boundaries.stop_placement,
             source_end_statuses: boundaries.source_end_statuses,
             boundary_annotation: boundaries.boundary_annotation,
         }
@@ -120,11 +120,23 @@ impl CodingSequence {
         self.end_statuses()[0] == CdsEndStatus::Complete
     }
 
+    /// Reject unresolved terminal geometry before translating a source with
+    /// ambiguous stop placement. The ordinary translator retains legacy behavior.
+    pub fn require_resolved_stop(&self) -> Result<(), Error> {
+        match self.stop_placement {
+            StopConvention::Included | StopConvention::Separate => Ok(()),
+            StopConvention::Mixed => Err(crate::BiologicalError::MixedCdsStopConvention
+                .error("conflicting stop conventions")),
+            StopConvention::Unknown => Err(crate::BiologicalError::UnprovenStopPlacement
+                .error("cannot establish CDS stop placement")),
+        }
+    }
+
     /// The last complete triplet may be terminal only at the end of an
     /// integral CDS with no separately annotated stop following it.
     fn internal_codon_count(&self, complete_codons: usize, remainder: &[u8]) -> usize {
         complete_codons.saturating_sub(usize::from(
-            remainder.is_empty() && !self.annotated_stop_is_separate,
+            remainder.is_empty() && self.stop_placement != StopConvention::Separate,
         ))
     }
 

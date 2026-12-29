@@ -49,7 +49,7 @@ pub struct CodingSequence {
     pub completeness: CdsCompleteness,
     pub(crate) stop_convention: StopConvention,
     phase_from_annotation: bool,
-    annotated_stop_is_separate: bool,
+    stop_placement: StopConvention,
     source_end_statuses: Option<[CdsEndStatus; 2]>,
     boundary_annotation: CdsCompleteness,
     exceptions: ExceptionAnnotations,

@@ -60,3 +60,8 @@ physical CDS segments. Export compares their spliced coverage and preserves
 the pieces exactly once. A conflicting or ambiguously owned stop annotation
 prevents automatic conversion even when the FASTA contains a stop at the
 coding boundary.
+
+Use `translate --require-resolved-stop` or `CodingSequence::require_resolved_stop`
+to reject unresolved geometry. A GTF stop must cover exactly the terminal
+triplet or the following triplet without conflicting or extra pieces.
+The placement check establishes geometry only, independently of base validation.

@@ -2735,3 +2735,69 @@ fn gene_pred_ext_complete_start_conflicts_with_a_nonzero_initial_phase() {
         }
     }
 }
+
+#[test]
+fn strict_gtf_stop_requires_unambiguous_geometry() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let mut gtf = String::new();
+    let mut fasta = String::new();
+    for (name, strand, start, end, bases, stop) in [
+        ("plus", "+", 1, 6, "ATGTANAAA", None),
+        ("minus", "-", 4, 9, "TTATTACAT", None),
+        ("wrong", "+", 1, 6, "ATGTAAAAA", Some(2)),
+        ("inside", "+", 1, 6, "ATGTAAAAA", Some(4)),
+        ("outside", "-", 4, 9, "TTATTTCAT", Some(1)),
+    ] {
+        fasta.push_str(&format!(">{name}\n{bases}\n"));
+        let attrs = format!("gene_id \"g_{name}\"; transcript_id \"{name}\";");
+        for (kind, lo, hi, phase) in [
+            ("transcript", 1, 9, "."),
+            ("exon", 1, 9, "."),
+            ("CDS", start, end, "0"),
+        ] {
+            gtf.push_str(&format!(
+                "{name}\ts\t{kind}\t{lo}\t{hi}\t.\t{strand}\t{phase}\t{attrs}\n"
+            ));
+        }
+        if let Some(lo) = stop {
+            gtf.push_str(&format!(
+                "{name}\ts\tstop_codon\t{lo}\t{}\t.\t{strand}\t0\t{attrs}\n",
+                lo + 2
+            ));
+        }
+    }
+    fs::write(p.join("a.gtf"), gtf).unwrap();
+    fs::write(p.join("a.fa"), fasta).unwrap();
+    stdout(
+        p,
+        &[
+            "build",
+            "--annotation",
+            "a.gtf",
+            "--fasta",
+            "a.fa",
+            "--out",
+            "a.kref",
+        ],
+    );
+    for name in ["plus", "minus", "wrong", "inside", "outside"] {
+        let out = run(
+            p,
+            &[
+                "translate",
+                "a.kref",
+                "--id",
+                name,
+                "--require-resolved-stop",
+                "--json",
+            ],
+        );
+        let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        if matches!(name, "inside" | "outside") {
+            assert!(out.status.success(), "{json}");
+        } else {
+            assert_eq!(json["error"], "unproven_stop_placement", "{json}");
+        }
+    }
+}

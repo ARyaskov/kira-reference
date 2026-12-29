@@ -892,6 +892,9 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                     evidence = serde_json::json!(coding.exception_evidence());
                 }
                 stage = "policy";
+                if command.require_resolved_stop {
+                    coding.require_resolved_stop()?;
+                }
                 if command.require_annotated_completeness {
                     coding.require_annotated_completeness()?;
                 }

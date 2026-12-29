@@ -481,6 +481,9 @@ pub(super) struct Translate {
     /// Reject translation that relies on the standard genetic code default.
     #[arg(long)]
     pub(super) require_explicit_code: bool,
+    /// Require a resolved included or separate stop boundary.
+    #[arg(long)]
+    pub(super) require_resolved_stop: bool,
     /// Reject any ambiguous internal codon compatible with a stop.
     #[arg(long)]
     pub(super) reject_possible_internal_stop: bool,

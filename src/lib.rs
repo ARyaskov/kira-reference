@@ -26,6 +26,7 @@ pub enum BiologicalError {
     MissingTerminalStop,
     UnresolvedCdsStop,
     MixedCdsStopConvention,
+    UnprovenStopPlacement,
     UnprovenCdsPhase,
     UnprovenCdsCompleteness,
     ConflictingCdsCompleteness,
