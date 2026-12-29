@@ -89,8 +89,11 @@ For table 2 with an included stop, a one- or two-base TERM must be the
 entire final in-frame remainder and match T or TA. The translated product
 then ends in a stop. Evidence lists only genomic positions. The genomic
 end remains incomplete while the translation can be complete. The genomic
-CDS and stored sequence are unchanged. A redundant three-base Sec feature
-must match an explicit Sec replacement on the same strand.
+CDS and stored sequence are unchanged. A redundant Sec feature must cover
+all three genomic positions of an explicit Sec replacement in the same
+coding model, contig and strand. Fragments with a shared GFF3 ID can cover
+a codon split by an intron. Anonymous fragments can form a codon when they
+cover the same override. Distinct feature IDs cannot complete one another.
 
 Remote locations and
 standalone exception features without a valid `transl_except` are outside

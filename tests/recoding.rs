@@ -246,3 +246,77 @@ fn redundant_sec_feature_must_match_the_explicit_override() {
         }
     }
 }
+
+#[test]
+fn split_sec_features_match_only_complete_model_scoped_overrides() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    fs::write(
+        path.join("models.gff3"),
+        concat!(
+            "##gff-version 3\n",
+            "f\ts\tmRNA\t1\t12\t.\t+\t.\tID=forward\n",
+            "f\ts\texon\t1\t4\t.\t+\t.\tParent=forward\n",
+            "f\ts\texon\t8\t12\t.\t+\t.\tParent=forward\n",
+            "f\ts\tCDS\t1\t4\t.\t+\t0\tParent=forward;transl_except=(pos:join(4%2C8..9)%2Caa:Sec)\n",
+            "f\ts\tCDS\t8\t12\t.\t+\t2\tParent=forward\n",
+            "f\ts\tSelenocysteine\t4\t4\t.\t+\t.\tID=fs;Parent=forward\n",
+            "f\ts\tSelenocysteine\t8\t9\t.\t+\t.\tID=fs;Parent=forward\n",
+            "r\ts\tmRNA\t1\t12\t.\t-\t.\tID=reverse\n",
+            "r\ts\texon\t1\t5\t.\t-\t.\tParent=reverse\n",
+            "r\ts\texon\t9\t12\t.\t-\t.\tParent=reverse\n",
+            "r\ts\tCDS\t1\t5\t.\t-\t2\tParent=reverse;transl_except=(pos:complement(join(4..5%2C9))%2Caa:Sec)\n",
+            "r\ts\tCDS\t9\t12\t.\t-\t0\tParent=reverse\n",
+            "r\ts\tSelenocysteine\t4\t5\t.\t-\t.\tParent=reverse\n",
+            "r\ts\tSelenocysteine\t9\t9\t.\t-\t.\tParent=reverse\n",
+            "##FASTA\n>f\nATGTNNNGATAA\n>r\nTTATCNNNACAT\n",
+        ),
+    )
+    .unwrap();
+
+    build(path);
+    assert_eq!(translate(path, "forward", true)["protein"], "MU*");
+    assert_eq!(translate(path, "reverse", true)["protein"], "MU*");
+    let report = validate(path, true);
+    assert_eq!(report["checks"]["coding_models_with_sequence"], 2);
+    assert_eq!(report["checks"]["codon_override_sequence"], 2);
+    assert_eq!(diagnostics(&report, "internal_stop"), 0);
+}
+
+#[test]
+fn sec_fragments_cannot_fill_gaps_across_features_or_loci() {
+    for (first_id, second_fragment) in [
+        ("ID=sec;", ""),
+        (
+            "ID=sec;",
+            "f\ts\tSelenocysteine\t8\t9\t.\t+\t.\tID=other_sec;Parent=cds\n",
+        ),
+        ("", "other\ts\tSelenocysteine\t8\t9\t.\t+\t.\tParent=cds\n"),
+        ("", "f\ts\tSelenocysteine\t8\t9\t.\t-\t.\tParent=cds\n"),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path();
+        fs::write(
+            path.join("models.gff3"),
+            format!(
+                concat!(
+                    "##gff-version 3\n",
+                    "f\ts\tmRNA\t1\t12\t.\t+\t.\tID=t\n",
+                    "f\ts\tCDS\t1\t4\t.\t+\t0\tID=cds;Parent=t;transl_except=(pos:join(4%2C8..9)%2Caa:Sec)\n",
+                    "f\ts\tCDS\t8\t12\t.\t+\t2\tID=cds;Parent=t\n",
+                    "f\ts\tSelenocysteine\t4\t4\t.\t+\t.\t{}Parent=cds\n",
+                    "{}##FASTA\n>f\nATGTNNNGATAA\n>other\nATGTNNNGATAA\n",
+                ),
+                first_id, second_fragment
+            ),
+        )
+        .unwrap();
+
+        build(path);
+        assert_eq!(
+            translate(path, "t", false)["error"],
+            "annotated_exception",
+            "{first_id:?} with {second_fragment:?}"
+        );
+    }
+}

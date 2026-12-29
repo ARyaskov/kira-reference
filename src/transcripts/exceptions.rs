@@ -28,10 +28,13 @@ pub(super) fn coding_exceptions<'a>(
     for id in selenocysteine {
         exceptions.insert(Selenocysteine, id);
         let row = db.feature(id)?;
-        exceptions
-            .recoding
-            .sec_features
-            .push((row.interval, row.strand));
+        exceptions.recoding.sec_features.push(SecFragment {
+            id: row.values("ID").next().transpose()?.map(str::to_owned),
+            contig: row.contig.to_owned(),
+            span: row.interval,
+            strand: row.strand,
+        });
+        exceptions.recoding.unmatched_sec = true;
     }
     for row in rows {
         for value in row.values("exception") {
@@ -100,10 +103,19 @@ pub(crate) struct CodonOverrideIssue {
     pub(crate) message: &'static str,
 }
 
+#[derive(Debug)]
+struct SecFragment {
+    id: Option<String>,
+    contig: String,
+    span: Interval,
+    strand: Strand,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct CodonOverrides {
     parsed: Vec<ParsedOverride>,
-    sec_features: Vec<(Interval, Strand)>,
+    sec_features: Vec<SecFragment>,
+    unmatched_sec: bool,
     pub(crate) resolved: BTreeMap<usize, CodonOverrideEvidence>,
     pub(crate) issues: Vec<CodonOverrideIssue>,
 }
@@ -174,7 +186,61 @@ impl CodonOverrides {
                 }
             }
         }
+        let fragments = std::mem::take(&mut self.sec_features);
+        self.unmatched_sec = !sec_fragments_match(&fragments, coding, &self.resolved);
     }
+}
+
+fn sec_fragments_match(
+    fragments: &[SecFragment],
+    coding: &CodingModel<'_>,
+    overrides: &BTreeMap<usize, CodonOverrideEvidence>,
+) -> bool {
+    if fragments.is_empty() {
+        return true;
+    }
+    let Some(anchor) = coding.segments.first() else {
+        return false;
+    };
+    // Use the GFF3 ID when available. Anonymous fragments can only group
+    // within the same projected codon.
+    let mut identified = BTreeMap::new();
+    let mut anonymous = BTreeMap::new();
+    for fragment in fragments {
+        if fragment.contig != anchor.contig || fragment.strand != anchor.strand {
+            return false;
+        }
+        let length = fragment.span.len();
+        if !(1..=3).contains(&length) {
+            return false;
+        }
+        let Some((codon, mask)) = overrides
+            .values()
+            .filter(|evidence| evidence.amino_acid == 'U')
+            .find_map(|evidence| {
+                let mut mask = 0u8;
+                for (index, &position) in evidence.genomic_positions.iter().enumerate() {
+                    if fragment.span.start() < position && position <= fragment.span.end() {
+                        mask |= 1 << index;
+                    }
+                }
+                (u64::from(mask.count_ones()) == length).then_some((evidence.codon, mask))
+            })
+        else {
+            return false;
+        };
+        if let Some(id) = &fragment.id {
+            let (assigned, covered) = identified.entry(id).or_insert((codon, 0u8));
+            if *assigned != codon {
+                return false;
+            }
+            *covered |= mask;
+        } else {
+            *anonymous.entry(codon).or_insert(0u8) |= mask;
+        }
+    }
+    identified.values().all(|&(_, mask)| mask == 0b111)
+        && anonymous.values().all(|&mask| mask == 0b111)
 }
 
 fn parse_override(text: &str, row: FeatureId) -> Result<ParsedOverride, &'static str> {
@@ -356,24 +422,7 @@ impl CodingSequence {
             .iter()
             .any(|exception| match exception {
                 CodingException::CodonOverride | CodingException::MisplacedCodonOverride => false,
-                CodingException::Selenocysteine => self
-                    .exceptions
-                    .recoding
-                    .sec_features
-                    .iter()
-                    .any(|&(span, strand)| {
-                        !self.codon_overrides().values().any(|e| {
-                            e.amino_acid == 'U'
-                                && span.len() == 3
-                                && e.genomic_positions.iter().enumerate().all(|(i, &pos)| {
-                                    match strand {
-                                        Strand::Forward => pos == span.start() + 1 + i as u64,
-                                        Strand::Reverse => pos == span.end() - i as u64,
-                                        _ => false,
-                                    }
-                                })
-                        })
-                    }),
+                CodingException::Selenocysteine => self.exceptions.recoding.unmatched_sec,
                 _ => true,
             })
     }
