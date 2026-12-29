@@ -278,7 +278,8 @@ fn build_plan<'db>(
         if associations.is_none() {
             associations = Some(associate_codons(db, &model, &models, projection.as_ref())?);
         }
-        let stops = &associations.as_ref().unwrap().by_model[ordinal][1];
+        let associations = associations.as_ref().unwrap();
+        let stops = &associations.by_model[ordinal][1];
         if target == StopConvention::Included {
             let added = if complete_coding_bases(coding, phase).is_some() {
                 added_stop(db, &model, coding, projection.as_ref(), stops)?
@@ -310,7 +311,11 @@ fn build_plan<'db>(
                 }
             }
         } else {
-            let removed = removed_stop(db, &model, coding, stops, phase)?;
+            let removed = if associations.ambiguous[ordinal][1] {
+                Vec::new()
+            } else {
+                removed_stop(db, &model, coding, projection.as_ref(), stops, phase)?
+            };
             if removed.is_empty() {
                 plan.models
                     .insert(coding.id, ModelEdit::RetainedIncludedStop);
@@ -398,6 +403,7 @@ fn removed_stop<'db>(
     db: &ReferenceDb,
     model: &TranscriptModel<'_>,
     coding: &CodingModel<'db>,
+    projection: Option<&TranscriptProjection<'_>>,
     stop_rows: &[FeatureRef<'_>],
     initial_phase: u8,
 ) -> Result<Vec<(FeatureId, TerminalEdit<'db>)>, Error> {
@@ -421,12 +427,20 @@ fn removed_stop<'db>(
     {
         return Ok(Vec::new());
     }
-    let annotated: Vec<_> = stop_rows
-        .iter()
-        .filter(|&&stop| model.contains(stop))
-        .map(|stop| stop.interval)
-        .collect();
-    let already_annotated = tail.iter().all(|&(_, span)| annotated.contains(&span));
+    let already_annotated = annotated_stop_boundary(model, coding, projection, stop_rows)
+        .is_some_and(|(placement, spans)| {
+            placement == StopConvention::Included && spans.len() == stop_rows.len()
+        })
+        // With no exon projection, only exact terminal CDS pieces can prove
+        // a split stop whose genomic pieces are discontinuous.
+        || (projection.is_none()
+            && stop_rows.len() == tail.len()
+            && tail.iter().all(|&(_, span)| {
+                stop_rows.iter().filter(|&&row| model.contains(row) && row.interval == span).count() == 1
+            }));
+    if !stop_rows.is_empty() && !already_annotated {
+        return Ok(Vec::new());
+    }
     if !terminal_stop_supported(
         db,
         model,
@@ -450,7 +464,7 @@ fn removed_stop<'db>(
                     span,
                     phase,
                     model_id,
-                    annotated: annotated.contains(&span),
+                    annotated: already_annotated,
                 },
             )
         })

@@ -1872,3 +1872,78 @@ fn complete_gene_pred_ext_models_check_the_selected_stop_convention() {
     let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(report["error"], "internal_stop");
 }
+
+#[test]
+fn included_stop_export_reuses_fragmented_stop_annotations_with_or_without_fasta() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    let mut annotation = "##gff-version 3\n".to_owned();
+    for (contig, strand, stops) in [
+        ("forward", "+", [(7, 7), (8, 9)]),
+        ("reverse", "-", [(1, 2), (3, 3)]),
+    ] {
+        let cds = [
+            ("gene", 1, 9, ".", format!("ID=g_{contig}")),
+            ("mRNA", 1, 9, ".", format!("ID={contig};Parent=g_{contig}")),
+            ("exon", 1, 9, ".", format!("Parent={contig}")),
+            ("CDS", 1, 9, "0", format!("ID=cds_{contig};Parent={contig}")),
+            (
+                "stop_codon",
+                stops[0].0,
+                stops[0].1,
+                if strand == "+" { "0" } else { "2" },
+                format!("Parent=cds_{contig}"),
+            ),
+            (
+                "stop_codon",
+                stops[1].0,
+                stops[1].1,
+                if strand == "+" { "2" } else { "0" },
+                format!("Parent=cds_{contig}"),
+            ),
+        ];
+        for (kind, start, end, phase, attrs) in cds {
+            annotation.push_str(&format!(
+                "{contig}\ts\t{kind}\t{start}\t{end}\t.\t{strand}\t{phase}\t{attrs}\n"
+            ));
+        }
+    }
+    fs::write(path.join("models.gff3"), annotation).unwrap();
+    fs::write(
+        path.join("ref.fa"),
+        ">forward\nATGAAATAA\n>reverse\nTTATTTCAT\n",
+    )
+    .unwrap();
+    for (name, flags) in [("with", &["--fasta", "ref.fa"][..]), ("without", &[][..])] {
+        let db = format!("{name}.kref");
+        let mut build = vec!["build", "--annotation", "models.gff3", "--out", &db];
+        build.extend_from_slice(flags);
+        stdout(path, &build);
+        let gtf = stdout(path, &["features", &db, "--format", "gtf"]);
+        assert_eq!(gtf.matches("\tstop_codon\t").count(), 4, "{gtf}");
+        assert!(gtf.contains("forward\ts\tCDS\t1\t6\t"), "{gtf}");
+        assert!(gtf.contains("reverse\ts\tCDS\t4\t9\t"), "{gtf}");
+        assert!(!gtf.contains("kref_cds_stop_included"), "{gtf}");
+        let annotation = format!("{name}.gtf");
+        let converted = format!("converted-{name}.kref");
+        fs::write(path.join(&annotation), gtf).unwrap();
+        stdout(
+            path,
+            &[
+                "build",
+                "--annotation",
+                &annotation,
+                "--fasta",
+                "ref.fa",
+                "--out",
+                &converted,
+            ],
+        );
+        for id in ["forward", "reverse"] {
+            assert_eq!(
+                stdout(path, &["translate", &converted, "--id", id]),
+                format!(">{id}\nMK\n")
+            );
+        }
+    }
+}

@@ -1099,6 +1099,7 @@ impl CodingModel<'_> {
 pub(crate) struct CodonAssociations<'a> {
     pub(crate) by_model: Vec<[Vec<FeatureRef<'a>>; 2]>,
     pub(crate) unresolved: Vec<(FeatureId, usize)>,
+    pub(crate) ambiguous: Vec<[bool; 2]>,
 }
 
 pub(crate) fn associate_codons<'a>(
@@ -1138,7 +1139,7 @@ pub(crate) fn associate_codons<'a>(
             }
         }
     }
-    for (ordinal, flags) in ambiguous.into_iter().enumerate() {
+    for (ordinal, &flags) in ambiguous.iter().enumerate() {
         for (index, skip) in flags.into_iter().enumerate() {
             if skip {
                 associated[ordinal][index].clear();
@@ -1148,6 +1149,7 @@ pub(crate) fn associate_codons<'a>(
     Ok(CodonAssociations {
         by_model: associated,
         unresolved,
+        ambiguous,
     })
 }
 

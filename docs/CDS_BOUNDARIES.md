@@ -54,3 +54,9 @@ output records `kref_cds_stop_included=true` on the CDS. Reimport preserves
 the included-stop requirement rather than treating the unresolved boundary as
 a GTF CDS ending before the stop. To reject unresolved stop conversions
 during graph-aware export, enable `AnnotationExport::require_resolved_stop_conversion`.
+
+Existing stop pieces can partition the final three bases differently from the
+physical CDS segments. Export compares their spliced coverage and preserves
+the pieces exactly once. A conflicting or ambiguously owned stop annotation
+prevents automatic conversion even when the FASTA contains a stop at the
+coding boundary.
