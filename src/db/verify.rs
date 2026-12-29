@@ -701,6 +701,27 @@ mod verification_tests {
     }
 
     #[test]
+    fn checked_dictionary_refuses_omitted_sequences_before_iteration() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("incomplete");
+        let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+        b.add_fasta(&b">z\nAAA\n>a\nTT\n"[..]).unwrap();
+        b.finish(&path).unwrap();
+        let open = || ReferenceDb::open_subset(&path, 4096, ReferenceScope::Sequence).unwrap();
+        assert_eq!(open().checked_sequence_identities().unwrap().count(), 2);
+        write_section(&path, METADATA, |_, data| {
+            let key = br#""sequences":["#;
+            let offset = data.windows(key.len()).position(|w| w == key).unwrap() + key.len();
+            let start = offset + data[offset..].windows(3).position(|w| w == b"},{").unwrap() + 1;
+            let end = start + data[start..].iter().position(|&x| x == b']').unwrap();
+            data[start..end].fill(b' ');
+        });
+        let db = open();
+        assert_eq!(db.sequence_identities().unwrap().count(), 1);
+        assert!(db.checked_sequence_identities().is_err());
+    }
+
+    #[test]
     fn source_ranges_reject_rechecksummed_gaps_and_dialect_changes() {
         let directory = tempfile::tempdir().unwrap();
         for (i, (needle, replacement)) in [

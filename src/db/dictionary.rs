@@ -94,3 +94,41 @@ impl ReferenceDb {
             .ok_or_else(|| invalid("KREF sequence offset overflow"))
     }
 }
+
+impl ReferenceDb {
+    /// Preflight the entire FASTA dictionary before exposing any rows to a
+    /// consumer. This checks coverage, order and lengths, without reading bases.
+    /// The second pass borrows the same immutable manifest.
+    pub fn checked_sequence_identities(
+        &self,
+    ) -> Result<impl Iterator<Item = Result<crate::SequenceIdentity<'_>, Error>>, Error> {
+        self.require_table(CONTIGS)?;
+        let mut seen = vec![0u64; (self.header.contig_count as usize).div_ceil(64)];
+        let mut next = 0;
+        for row in self.sequence_identities()? {
+            let row = row?;
+            let (index, offset, length) = self.indexed_contig(&row.name)?;
+            let bit = 1u64 << (index % 64);
+            if seen[index / 64] & bit != 0 || offset != next || length != Some(row.length) {
+                return Err(invalid(format!(
+                    "invalid KREF dictionary entry for {}",
+                    row.name
+                )));
+            }
+            seen[index / 64] |= bit;
+            next = offset
+                .checked_add(row.length)
+                .ok_or_else(|| invalid("invalid sequence offset"))?;
+        }
+        for (index, entry) in self.contigs().enumerate() {
+            let (name, length) = entry?;
+            if length.is_some() && seen[index / 64] & (1 << (index % 64)) == 0 {
+                return Err(invalid(format!("missing KREF identity for {name}")));
+            }
+        }
+        if next != self.sections[SEQUENCES].length {
+            return Err(invalid("incomplete KREF sequence coverage"));
+        }
+        self.sequence_identities()
+    }
+}
