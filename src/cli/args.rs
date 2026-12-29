@@ -77,6 +77,9 @@ pub(super) enum Command {
         /// Additional estimated index bytes. Zero selects native lookup.
         #[arg(long, default_value_t = 67108864)]
         index_budget: usize,
+        /// Limit rows per ID and report whether a result was truncated.
+        #[arg(long)]
+        max_hits: Option<usize>,
     },
     /// Find genomic overlaps.
     Region(RegionQuery),

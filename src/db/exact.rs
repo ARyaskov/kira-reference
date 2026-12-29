@@ -50,7 +50,7 @@ impl ExactSearch<'_> {
     pub fn lookup(
         &self,
         key: &str,
-    ) -> Result<impl Iterator<Item = Result<FeatureId, Error>> + '_, Error> {
+    ) -> Result<impl ExactSizeIterator<Item = Result<FeatureId, Error>> + '_, Error> {
         let range = match &self.index {
             Some(index) => index.range(key).unwrap_or_default(),
             None => self
@@ -115,8 +115,7 @@ impl ReferenceDb {
     }
 
     fn exact_range(&self, attribute: Option<&str>) -> Result<Range<usize>, Error> {
-        self.require_annotation()?;
-        let count = self.lookup_count()?;
+        let count = self.posting_count()?;
         let target = attribute.map_or((Category::Id as u64, ""), |key| {
             (Category::Attribute as u64, key)
         });

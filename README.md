@@ -117,6 +117,8 @@ additional startup time and memory proportional to the selected postings.
 The default reader and KREF v1 disk layout are unchanged.
 
 With `--features exact-index`, `get-batch` reads exact IDs, one per line.
+It streams posting IDs without loading feature or attribute tables. Use
+`--max-hits N` for at most N rows per request and a `truncated` flag.
 It emits JSON lines with the input ID and an array of zero-based physical
 row numbers. Missing keys produce an empty array. Repeated keys preserve
 input order. The additional index budget is an estimate in bytes. The

@@ -389,9 +389,10 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
             ids,
             attribute,
             index_budget,
+            max_hits,
         } => {
             use kira_reference::{ExactIndexOptions, IndexFallback, PostingStorage};
-            let db = open_subset(&database, ReferenceScope::Identifier)?;
+            let db = open_subset(&database, ReferenceScope::Postings)?;
             let search = db.exact_index_with_options(
                 attribute.as_deref(),
                 ExactIndexOptions {
@@ -410,11 +411,22 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 if id.is_empty() {
                     return Err(error("empty batch identifier"));
                 }
-                let rows = search
-                    .lookup(&id)?
-                    .map(|id| id.map(|row| row.0))
-                    .collect::<Result<Vec<_>, _>>()?;
-                writeln!(output, "{}", serde_json::json!({"id":id,"rows":rows}))?;
+                let rows = search.lookup(&id)?;
+                let total = rows.len();
+                output.write_all(br#"{"id":"#)?;
+                serde_json::to_writer(&mut *output, &id).map_err(io::Error::other)?;
+                output.write_all(br#","rows":["#)?;
+                for (index, row) in rows.take(max_hits.unwrap_or(usize::MAX)).enumerate() {
+                    if index != 0 {
+                        output.write_all(b",")?;
+                    }
+                    write!(output, "{}", row?.0)?;
+                }
+                output.write_all(b"]")?;
+                if let Some(limit) = max_hits {
+                    write!(output, ",\"truncated\":{}", total > limit)?;
+                }
+                output.write_all(b"}\n")?;
             }
         }
         Command::Get {

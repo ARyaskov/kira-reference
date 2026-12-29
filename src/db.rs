@@ -98,6 +98,8 @@ pub enum ReferenceScope {
     Sequence,
     /// Feature rows and identifier, alias and type lookups.
     Identifier,
+    /// Exact lookups without decoding feature rows or attributes.
+    Postings,
     /// Feature rows, interval queries and nearest neighbors.
     Interval,
     /// Combined identifier and interval filters without graph traversal.
@@ -114,9 +116,15 @@ impl ReferenceScope {
     fn includes(self, index: usize, metadata_strings: bool) -> bool {
         let lookup = matches!(
             self,
-            Self::Identifier | Self::Graph | Self::Translation | Self::Query | Self::Statistics
+            Self::Postings
+                | Self::Identifier
+                | Self::Graph
+                | Self::Translation
+                | Self::Query
+                | Self::Statistics
         );
-        let annotation = (lookup && self != Self::Statistics) || self == Self::Interval;
+        let annotation = (lookup && !matches!(self, Self::Statistics | Self::Postings))
+            || self == Self::Interval;
         match index {
             STRINGS => annotation || lookup || !metadata_strings,
             FEATURES | ATTRIBUTES => annotation,
@@ -124,7 +132,7 @@ impl ReferenceScope {
             COORDINATES | INTERVAL_MAXIMA => matches!(self, Self::Interval | Self::Query),
             GRAPH => matches!(self, Self::Graph | Self::Translation),
             METADATA => true,
-            CONTIGS => self != Self::Identity,
+            CONTIGS => !matches!(self, Self::Identity | Self::Postings),
             SEQUENCE_CHECKSUMS => matches!(self, Self::Sequence | Self::Translation),
             _ => false,
         }
@@ -627,9 +635,15 @@ impl ReferenceDb {
         Ok(FeatureId(id))
     }
 
+    fn posting_count(&self) -> Result<usize, Error> {
+        if !self.header.has_annotation {
+            return Err(invalid("reference has no annotation section"));
+        }
+        self.lookup_count()
+    }
+
     pub(crate) fn posting_range(&self, query: Lookup<'_>) -> Result<std::ops::Range<usize>, Error> {
-        self.require_annotation()?;
-        let count = self.lookup_count()?;
+        let count = self.posting_count()?;
         let key = query.key();
         let compare = |index| -> Result<Ordering, Error> {
             let (category, text, value, _) = self.lookup_sort_key(index)?;
@@ -1031,7 +1045,7 @@ impl ReferenceDb {
         let available = !matches!(
             self.bytes,
             Bytes::Buffered {
-                scope: Some(ReferenceScope::Identity),
+                scope: Some(ReferenceScope::Identity | ReferenceScope::Postings),
                 ..
             }
         );

@@ -443,3 +443,55 @@ fn batch_lookup_preserves_order_duplicates_and_missing_ids_under_fallback() {
         "{\"id\":\"t\",\"rows\":[1]}\n{\"id\":\"missing\",\"rows\":[]}\n{\"id\":\"g\",\"rows\":[0]}\n{\"id\":\"t\",\"rows\":[1]}\n"
     );
 }
+
+#[cfg(feature = "exact-index")]
+#[test]
+fn batch_postings_skip_payloads_and_report_truncation() {
+    use kira_reference::ReferenceScope;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("batch.kref");
+    let mut b = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+    b.add_annotation(Cursor::new("c\ts\tgene\t1\t4\t.\t+\t.\tID=g;group=common\nc\ts\tgene\t5\t8\t.\t+\t.\tID=h;group=common\n"), Format::Gff3).unwrap();
+    b.finish(&path).unwrap();
+    let mut bytes = fs::read(&path).unwrap();
+    for section in [1, 2] {
+        let offset = 32 + section * 24;
+        let start = u64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap()) as usize;
+        bytes[start] ^= 1;
+    }
+    fs::write(&path, bytes).unwrap();
+    assert!(ReferenceDb::open_subset(&path, 0, ReferenceScope::Identifier).is_err());
+    let db = ReferenceDb::open_subset(&path, 0, ReferenceScope::Postings).unwrap();
+    assert!(db.features().is_err());
+    assert!(db.contigs().next().unwrap().is_err());
+    let ids = dir.path().join("ids");
+    fs::write(&ids, "common\n").unwrap();
+    for budget in ["0", "1000000"] {
+        for (limit, expected) in [("0", vec![]), ("1", vec![0]), ("2", vec![0, 1])] {
+            let out = Command::new(env!("CARGO_BIN_EXE_kira-reference"))
+                .arg("get-batch")
+                .arg(&path)
+                .arg("--ids")
+                .arg(&ids)
+                .args([
+                    "--attribute",
+                    "group",
+                    "--max-hits",
+                    limit,
+                    "--index-budget",
+                    budget,
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{:?}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap(),
+                serde_json::json!({"id":"common","rows":expected,"truncated":limit!="2"})
+            );
+        }
+    }
+}
