@@ -30,7 +30,7 @@ kira-reference build --annotation genes.gff3.gz --fasta genome.fa \
   --assembly example-assembly --out reference.kref
 kira-reference inspect reference.kref
 kira-reference identity reference.kref
-kira-reference verify reference.kref --level semantic --fasta genome.fa
+kira-reference verify reference.kref --level semantic --annotation genes.gff3.gz --fasta genome.fa
 kira-reference get reference.kref --id gene1 --format gff3
 kira-reference children reference.kref --id gene1
 kira-reference region reference.kref --region chr1:1001-2000
@@ -49,6 +49,12 @@ or a sequence-only reference with `build --fasta genome.fa --out genome.kref`.
 Repeated `--annotation` and `--fasta` flags accept multiple inputs. A single
 input may use `-` for stdin. Supply `--input-format` when the file name provides
 no unambiguous annotation extension.
+
+Semantic verification checks the structure of source digests and format labels.
+To compare against the actual annotations, repeat `verify --annotation` for
+every annotation in build order. SHA-256 covers decompressed bytes including
+comments, line endings and embedded FASTA. The independent `--fasta` check
+compares ordered sequences and tolerates rewrapping.
 
 `--region` takes one-based inclusive coordinates. Default TSV,
 JSONL, BED, library intervals, and `project` coordinates are zero-based,

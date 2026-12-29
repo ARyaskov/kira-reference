@@ -269,7 +269,11 @@ impl ReferenceDb {
     ) -> Result<Option<Vec<crate::annotation::AnnotationRows>>, Error> {
         use crate::annotation::{AnnotationRows, Format};
         let current = manifest["algorithms"]["coding"] == "source-cds-boundaries-4";
+        let mut inputs = crate::identity::checked_sources(sources)?.fuse();
         if manifest.get("annotation_rows").is_none() && !current {
+            for row in inputs {
+                row?;
+            }
             return Ok(None);
         }
         if !current {
@@ -280,7 +284,6 @@ impl ReferenceDb {
                 .map_err(|_| invalid("invalid source ranges"))?;
         let shared = manifest["id_scope"] == "Shared";
         let mut deferred_gtf = false;
-        let mut inputs = crate::identity::identity_rows::<crate::SourceIdentity>(sources)?.fuse();
         // Shared GTF rows are appended only after the ordinary sources.
         let mut available = std::iter::from_fn(|| {
             for row in inputs.by_ref() {
@@ -738,6 +741,41 @@ mod verification_tests {
         let db = open();
         assert_eq!(db.sequence_identities().unwrap().count(), 1);
         assert!(db.checked_sequence_identities().is_err());
+    }
+
+    #[test]
+    fn semantic_verification_rejects_malformed_source_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        for (i, (key, bad, expected)) in [
+            (r#""sha256":""#, "!", "source SHA-256"),
+            (r#""format":""#, "Fake", "source format"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let path = dir.path().join(i.to_string());
+            reference(&path);
+            write_section(&path, METADATA, |_, data| {
+                let sources = br#""sources":["#;
+                let start = data
+                    .windows(sources.len())
+                    .position(|w| w == sources)
+                    .unwrap();
+                let field = start
+                    + data[start..]
+                        .windows(key.len())
+                        .position(|w| w == key.as_bytes())
+                        .unwrap()
+                    + key.len();
+                data[field..field + bad.len()].copy_from_slice(bad.as_bytes());
+            });
+            let db = ReferenceDb::open(&path).unwrap();
+            db.verify_with_level(VerificationLevel::Checksum).unwrap();
+            let error = db
+                .verify_with_level(VerificationLevel::Semantic)
+                .unwrap_err();
+            assert!(error.to_string().contains(expected), "{error}");
+        }
     }
 
     #[test]

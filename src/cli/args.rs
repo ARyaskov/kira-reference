@@ -45,6 +45,9 @@ pub(super) enum Command {
     Verify {
         #[arg(long, value_enum, default_value = "semantic")]
         level: VerifyLevel,
+        /// Compare original annotation bytes after decompression. Repeat in build order.
+        #[arg(long)]
+        annotation: Vec<PathBuf>,
         #[command(flatten)]
         database: Database,
         #[arg(long)]

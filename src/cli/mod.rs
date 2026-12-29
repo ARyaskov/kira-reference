@@ -361,6 +361,7 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
         }
         Command::Verify {
             database,
+            annotation,
             fasta,
             level,
         } => {
@@ -376,6 +377,18 @@ fn run(cli: Cli, output: &mut dyn Write) -> Result<(), Error> {
                 cli.memory_limit / 16,
                 tmp_dir.as_deref(),
             )?;
+            if !annotation.is_empty() {
+                if annotation
+                    .iter()
+                    .chain(fasta.iter())
+                    .filter(|p| p.as_os_str() == "-")
+                    .count()
+                    > 1
+                {
+                    return Err(error("only one verification input may use stdin"));
+                }
+                db.verify_annotation_sources(annotation)?;
+            }
             if let Some(path) = fasta {
                 db.verify_fasta(input::open(path)?.0)?;
             }

@@ -22,8 +22,11 @@ impl<R: Read> Source<R> {
     pub fn reader(input: R) -> BufReader<Self> {
         BufReader::with_capacity(65536, Self(input, Sha256::new()))
     }
+    fn digest(self) -> String {
+        hex(&self.1.finalize())
+    }
     pub fn finish(self, format: &str) -> Value {
-        json!({"format":format,"sha256":hex(&self.1.finalize())})
+        json!({"format":format,"sha256":self.digest()})
     }
 }
 
@@ -99,6 +102,24 @@ pub struct SourceIdentity<'a> {
     pub sha256: std::borrow::Cow<'a, str>,
 }
 
+pub(crate) fn checked_sources(
+    sources: &serde_json::value::RawValue,
+) -> Result<impl Iterator<Item = Result<SourceIdentity<'_>, Error>>, Error> {
+    Ok(identity_rows::<SourceIdentity>(sources)?.map(|row| {
+        let row = row?;
+        if !matches!(
+            row.format.as_ref(),
+            "Fasta" | "Gff3" | "Gtf" | "Bed" | "GenePred" | "RefFlat"
+        ) {
+            return Err(invalid("unknown KREF source format"));
+        }
+        if row.sha256.len() != 64 || !row.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(invalid("invalid KREF source SHA-256"));
+        }
+        Ok(row)
+    }))
+}
+
 #[derive(serde::Deserialize)]
 struct IdentityArrays<'a> {
     #[serde(borrow)]
@@ -165,6 +186,41 @@ impl ReferenceDb {
     pub fn identity(&self) -> Result<Value, Error> {
         serde_json::from_str(self.identity_text()?)
             .map_err(|_| invalid("invalid reference manifest"))
+    }
+
+    /// Verify every original annotation in build order, excluding standalone FASTA files.
+    /// Hash decompressed bytes including comments, line endings and any embedded FASTA.
+    pub fn verify_annotation_sources(
+        &self,
+        paths: impl IntoIterator<Item = impl AsRef<std::path::Path>>,
+    ) -> Result<(), Error> {
+        let mut paths = paths.into_iter();
+        let mut count = 0;
+        for source in checked_sources(self.identity_arrays()?.sources)? {
+            let source = source?;
+            if source.format == "Fasta" {
+                continue;
+            }
+            count += 1;
+            let path = paths
+                .next()
+                .ok_or_else(|| invalid(format!("missing annotation source {count}")))?;
+            let mut reader = Source::reader(crate::input::open(path)?.0);
+            std::io::copy(&mut reader, &mut std::io::sink())?;
+            if !reader
+                .into_inner()
+                .digest()
+                .eq_ignore_ascii_case(&source.sha256)
+            {
+                return Err(invalid(format!(
+                    "annotation source {count} SHA-256 mismatch"
+                )));
+            }
+        }
+        if paths.next().is_some() {
+            return Err(invalid("unexpected extra annotation source"));
+        }
+        Ok(())
     }
 
     /// Require all contig names and case-sensitive sequences in input order.
