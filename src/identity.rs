@@ -187,7 +187,8 @@ impl ReferenceDb {
         }
         let manifest = self.manifest_view()?;
         let mut seen = BTreeSet::new();
-        let mut bases = Vec::with_capacity(crate::storage::SEQUENCE_BLOCK_SIZE);
+        let mut cursor = crate::db::SequenceCursor::default();
+        let mut sink = DigestSink::default();
         for identity in manifest.rows()? {
             let identity = identity?;
             let name = identity.name.as_ref();
@@ -198,14 +199,12 @@ impl ReferenceDb {
                 return Err(invalid(format!("duplicate sequence identity for {name}")));
             }
             let length = self.sequence_len(name)?;
-            let mut digest = SequenceDigest::default();
-            for start in (0..length).step_by(crate::storage::SEQUENCE_BLOCK_SIZE) {
-                bases.clear();
-                let end =
-                    length.min(start.saturating_add(crate::storage::SEQUENCE_BLOCK_SIZE as u64));
-                self.copy_sequence(name, crate::Interval::new(start, end)?, &mut bases)?;
-                digest.update(&mut bases);
-            }
+            self.copy_with_cursor(
+                &[(name, crate::Interval::new(0, length)?)],
+                &mut sink,
+                &mut cursor,
+            )?;
+            let digest = std::mem::take(&mut sink.digest);
             if identity != digest.record(name, length) {
                 return Err(invalid(format!(
                     "KREF stored sequence digest disagrees at {name}"
@@ -215,6 +214,24 @@ impl ReferenceDb {
         if let Some(missing) = requested.iter().find(|&&name| !seen.contains(name)) {
             return Err(invalid(format!("missing sequence identity for {missing}")));
         }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct DigestSink {
+    digest: SequenceDigest,
+    scratch: Vec<u8>,
+}
+
+impl std::io::Write for DigestSink {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        for chunk in bytes.chunks(crate::storage::SEQUENCE_BLOCK_SIZE) {
+            self.digest.update_fragment(chunk, &mut self.scratch);
+        }
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
     }
 }

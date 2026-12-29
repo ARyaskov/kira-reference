@@ -1121,8 +1121,16 @@ impl ReferenceDb {
         spans: &[(&str, Interval)],
         mut output: impl Write,
     ) -> Result<(), Error> {
-        let mut buffer = Vec::new();
-        let mut previous = None;
+        self.copy_with_cursor(spans, &mut output, &mut SequenceCursor::default())
+    }
+
+    pub(crate) fn copy_with_cursor(
+        &self,
+        spans: &[(&str, Interval)],
+        output: &mut impl Write,
+        cursor: &mut SequenceCursor,
+    ) -> Result<(), Error> {
+        let SequenceCursor { buffer, previous } = cursor;
         for &(contig, interval) in spans {
             let start = self.sequence_offset(contig, interval)?;
             let end = start
@@ -1152,12 +1160,12 @@ impl ReferenceDb {
                     let bytes = if let Some(bytes) = &cached {
                         bytes.as_ref()
                     } else {
-                        if previous != Some(index) {
+                        if *previous != Some(index) {
                             buffer.resize(size, 0);
-                            load(&mut buffer)?;
-                            previous = Some(index);
+                            load(buffer)?;
+                            *previous = Some(index);
                         }
-                        &buffer
+                        &*buffer
                     };
                     let left = start.saturating_sub(block_start) as usize;
                     let right = (end - block_start).min(size as u64) as usize;
@@ -1326,4 +1334,11 @@ impl<'a> FeatureRef<'a> {
             attributes,
         })
     }
+}
+
+// Retained only for the lifetime of one batch against the same database.
+#[derive(Default)]
+pub(crate) struct SequenceCursor {
+    buffer: Vec<u8>,
+    previous: Option<u64>,
 }

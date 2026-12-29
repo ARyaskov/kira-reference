@@ -630,6 +630,28 @@ mod verification_tests {
     use std::{fs, io::Cursor, path::Path};
 
     #[test]
+    fn selected_verification_reuses_unaligned_blocks_and_skips_gaps() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("selected.kref");
+        let fasta = format!(
+            ">z\nACGT\n>a\n{}\n>b\nTt\n>skip\n{}\n>c\nGG\n",
+            "g".repeat(3 * SEQUENCE_BLOCK_SIZE),
+            "N".repeat(3 * SEQUENCE_BLOCK_SIZE)
+        );
+        let mut builder = ReferenceBuilder::new(BuildOptions::default()).unwrap();
+        builder.add_fasta(fasta.as_bytes()).unwrap();
+        builder.finish(&path).unwrap();
+        let db = ReferenceDb::open_buffered(&path, 1 << 20).unwrap();
+        let Bytes::Buffered { file, .. } = &db.bytes else {
+            panic!()
+        };
+        db.verify_sequence_identities_for(&["c", "b", "a", "a", "z"])
+            .unwrap();
+        // Blocks 0..=3 and 6. The middle two belong only to the skipped contig.
+        assert_eq!(file.reads.load(std::sync::atomic::Ordering::Relaxed), 5);
+    }
+
+    #[test]
     fn semantic_scan_reads_each_block_once_across_contigs() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("multi.kref");
