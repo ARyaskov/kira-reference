@@ -128,6 +128,20 @@ default = []
                              (self.projects / name / "Cargo.toml").read_bytes())
         self.assertFalse((self.out / "kira-reference").exists())
 
+    def test_registry_consumers_keep_their_lockfiles_without_sibling_adapters(self):
+        for name, child in ADAPTERS.items():
+            with self.subTest(consumer=name):
+                (self.projects / child).rename(self.projects / f"unused-{child}")
+                manifest = self.projects / name / "Cargo.toml"
+                text = manifest.read_text().replace(f'path = "../{child}", ', "")
+                manifest.write_text(text)
+                lock = self.projects / name / "Cargo.lock"
+                lock.write_text("version = 4\n")
+                dst = prepare(self.out, self.projects, name, registry_reference=True)
+                self.assertEqual((dst / "Cargo.toml").read_text(), text)
+                self.assertEqual((dst / "Cargo.lock").read_bytes(), lock.read_bytes())
+                self.assertFalse((self.out / child).exists())
+
     def test_bundle_replaces_only_the_source_and_can_rehearse_registry_resolution(self):
         from prepare import registry_manifests
         reference = self.out / "kira-reference"

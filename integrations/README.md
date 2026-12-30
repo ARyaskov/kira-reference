@@ -17,23 +17,15 @@ kira-count with hts and to the aligner in kira-bio-tools with cli.
 Enabling kref alone with `--no-default-features` leaves those optional
 adapters disabled.
 
-| Consumer | Required sibling checkout |
-| --- | --- |
-| kira-bam | None |
-| kira-ls-aligner | None |
-| kira-count | `../kira-bam` at 0.6.4 |
-| kira-bio-tools | `../kira-ls-aligner` at 0.10.2 |
-
-Cargo resolves the two versioned adapter paths even for minimal builds.
-The sibling directories are required in local and CI checkouts until the
-adapter versions are published and the paths removed. Both parents use
-kira-reference directly from crates.io.
+Each consumer builds independently. Cargo resolves kira-bam 0.6.4 for
+kira-count and kira-ls-aligner 0.10.2 for kira-bio-tools from crates.io.
+The kira-bio-tools tests also use the published kira-bam 0.6.4.
 
 ## Checking the consumer matrix
 
 From the kira-reference checkout, use Python 3.11 or later. To test and
 build all four tools against the published reference in a new directory,
-run the following with the sibling checkouts listed above.
+place the four consumer checkouts next to kira-reference and run the following.
 
 ```sh
 export CARGO_TARGET_DIR="$PWD/target"
@@ -60,9 +52,8 @@ a relocatable source bundle with relative dependencies. Omit `--offline`
 if the Cargo cache is incomplete. Use `--projects DIR` to select another
 parent directory. CI needs all pinned commits to be available remotely.
 
-The separate `--published` check requires all dependencies, including the
-two adapters, to resolve without any local override. It cannot pass for a
-parent whose adapter version is still awaiting publication.
+The separate `--published` check resolves the reference and the selected
+adapter from crates.io without local overrides.
 
 | Reader | Earlier v1 | v1 with the metadata string flag |
 | --- | --- | --- |
