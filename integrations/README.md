@@ -1,4 +1,58 @@
-# Consumer builds with local KREF support
+# KREF consumer builds
+
+## Using the published reference
+
+After publishing kira-reference 0.1.0, run this once from the reference
+checkout with Python 3.11 or newer and Rust 1.100.1. Keep the four sibling
+checkouts at the revisions listed in [consumers.json](consumers.json).
+The command reads local sources including any edits. Use a fresh output
+directory and an absolute Cargo target directory to share compiled dependencies.
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target"
+python3.12 -B integrations/registry.py build "$(mktemp -d)/consumers"
+```
+
+The command checks Cargo metadata for a single registry dependency on
+`kira-reference = "=0.1.0"`, checks minimal builds, runs adapter tests and
+builds release binaries with `--features kref`. The resulting executables
+are `target/release/kira-bam`, `target/release/kira-count`,
+`target/release/kira_ls_aligner` and `target/release/kira-bt`.
+The checkouts stay unchanged. Keep Cargo source replacement disabled to
+download from crates.io. Cargo metadata reports the original registry
+identifier even when a local mirror supplies the archive.
+
+The published kira-bam 0.6.3 and kira-ls-aligner 0.10.1 lack the kref
+feature. This build uses local copies of those two adapters. The count
+and bio-tools features forward kref only when the optional adapter is active.
+
+## Permanent registry dependencies
+
+For a permanent switch, run the following in order on clean source
+checkouts. The versions below are proposed patch releases. Confirm their
+availability before use. Each promote command checks the registry versions,
+tests a temporary copy and then updates one working tree. It does not commit,
+push or publish. Review the diff, commit and publish each adapter separately
+before promoting its dependent package.
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target"
+python3.12 -B integrations/registry.py promote kira-bam 0.6.4
+python3.12 -B integrations/registry.py promote kira-ls-aligner 0.10.2
+```
+
+Once the two adapter releases are available from crates.io, run the following.
+
+```sh
+python3.12 -B integrations/registry.py promote kira-count 0.1.1 --adapter-version 0.6.4
+python3.12 -B integrations/registry.py promote kira-bio-tools 0.12.3 --adapter-version 0.10.2
+```
+
+Use `cargo build --release --locked --features kref` in each migrated checkout.
+The default features stay unchanged. The source preparation commands below
+target the pinned pre-migration revisions.
+
+## Pre-publication source builds
 
 An optional path dependency is resolved even if its feature is disabled.
 Until the reference crate is published, each consumer standalone manifest
@@ -67,12 +121,9 @@ Run Cargo from within the generated consumer directory to discover the
 override. The consumer matrix moves this tree and tests both feature states
 and the adapter without default features.
 
-The source manifests remain independent until the reference and forwarded
-consumer versions are on the registry. After registry publication, use
-`python3 -B integrations/check.py kira-count --published --locked-consumers`
-or enable the manual CI input `published`. The runner creates a fresh lockfile
-without local overrides and checks Cargo metadata for crates.io provenance
-of the reference and any forwarded adapter dependency.
+The legacy `--published` check requires the exact pinned adapter versions
+to support kref on crates.io. This is unavailable for the pinned count and
+bio-tools manifests. Use the registry build above during the transition.
 Do not ship a rehearsal lockfile as proof of registry availability.
 
 | Reader | Earlier v1 | v1 with the metadata string flag |

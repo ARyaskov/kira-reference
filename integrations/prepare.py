@@ -24,7 +24,7 @@ def bundle_reference(root):
     return target
 
 
-def prepare(root, projects, name, *, bundled=False):
+def prepare(root, projects, name, *, bundled=False, registry_reference=False, release_manifest=False):
     src = projects / name
     dst = root / name
     if dst.exists():
@@ -35,19 +35,22 @@ def prepare(root, projects, name, *, bundled=False):
     if settings["rust-version"] != required:
         raise ValueError(f"{name}: inconsistent minimum Rust version for KREF")
     relative = "../kira-reference" if bundled else str(REFERENCE)
-    if bundled:
-        package = tomllib.loads((root / "kira-reference" / "Cargo.toml").read_text())["package"]
+    if bundled or registry_reference:
+        reference = REFERENCE if registry_reference else root / "kira-reference"
+        package = tomllib.loads((reference / "Cargo.toml").read_text())["package"]
         if settings["reference"] != "=" + package["version"]:
             raise ValueError(f"{name}: KREF source does not match the required version")
-    dependency = ('kira-reference = { path = ' + json.dumps(relative)
-                  + ', version = "' + settings["reference"] + '", optional = true }')
-    manifest = re.sub(r'^rust-version = .+$', f'rust-version = "{required}"', manifest, count=1, flags=re.M)
+    path = "" if registry_reference else f"path = {json.dumps(relative)}, "
+    dependency = 'kira-reference = { ' + path + 'version = "' + settings["reference"] + '", optional = true }'
+    if not release_manifest:
+        manifest = re.sub(r'^rust-version = .+$', f'rust-version = "{required}"', manifest, count=1, flags=re.M)
     manifest = manifest.replace("[dependencies]\n", f"[dependencies]\n{dependency}\n", 1)
     features = ["dep:kira-reference"]
     # Weak feature forwarding preserves --no-default-features on both CLIs.
     child = {"kira-count": "kira-bam", "kira-bio-tools": "kira-ls-aligner"}.get(name)
     if child:
-        prepare(root, projects, child, bundled=bundled)
+        if not release_manifest:
+            prepare(root, projects, child, bundled=bundled, registry_reference=registry_reference)
         pattern = rf'^({child} = {{ )'
         manifest, changes = re.subn(pattern, rf'\1path = "../{child}", ', manifest, flags=re.M)
         if changes != 1:
