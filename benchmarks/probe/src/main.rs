@@ -130,7 +130,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let row = db.feature(id)?;
         let gene = row.values("gene_id").next().ok_or("missing gene_id")??;
         let begin = row.interval.start();
-        inputs.push((gene, row.contig, Interval::new(begin, begin + 100)?));
+        let span = Interval::new(begin, begin + 100)?;
+        if span.end() > db.sequence_len(row.contig)? {
+            return Err("probe requires 100 sequence bases from each transcript start".into());
+        }
+        inputs.push((gene, row.contig, span));
+    }
+    if inputs.is_empty() {
+        return Err("probe requires at least one transcript".into());
     }
     let plan = |i: usize| {
         let (value, contig, span) = inputs[(i * 7919) % inputs.len()];
