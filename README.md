@@ -10,10 +10,13 @@ Update older readers before opening files with the separate metadata pool. See t
 [engineering report](docs/ENGINEERING_REPORT.md) for measured results and open
 requirements.
 
-See the [sixth validation report](docs/VALIDATION_ROUND6.md) for the current
-human annotation panel and paired release measurements.
+See the [human validation panel](docs/VALIDATION_ROUND11.md) and
+[consumer build instructions](integrations/README.md#using-the-published-reference).
 
-## Install from source
+## Install
+
+For the published package, run `cargo install kira-reference --version '=0.1.0' --locked`.
+To build from a checkout, use the command below.
 
 Install Rust 1.100.1 to build. Native AVX2 and NEON scans have a scalar fallback.
 Use `build --threads 2` to sort independent indexes concurrently. The development baseline assumes 4 GiB of

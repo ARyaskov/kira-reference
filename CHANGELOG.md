@@ -1,7 +1,12 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0
 
+- Keep KREF at v1 and check the physical FASTA order before SAM dictionary export.
+- Verify the ordered, decompressed annotation sources with `verify --annotation`.
+- Check CDS boundaries without FASTA and independently of NCBI phase warnings.
+- Reconcile split selenocysteine features with codon overrides on either strand.
+- Add registry builds for kira-bam, kira-count, kira-ls-aligner and kira-bio-tools.
 - Read common UTF-8 GFF3, GTF, BED3 through BED6, BED12, genePred, refFlat and FASTA inputs.
 - Finalize the development KREF v1 layout with compact postings, interval
   maxima, reference digests and buffered sequence verification.
