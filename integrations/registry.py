@@ -10,10 +10,9 @@ import tempfile
 import tomllib
 
 from check import SUITES
-from prepare import PROJECTS, REFERENCE, prepare
+from prepare import ADAPTERS, PROJECTS, REFERENCE, prepare
 
 
-ADAPTERS = {"kira-count": "kira-bam", "kira-bio-tools": "kira-ls-aligner"}
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 PACKAGE = tomllib.loads((REFERENCE / "Cargo.toml").read_text())["package"]
 VERSION = PACKAGE["version"]

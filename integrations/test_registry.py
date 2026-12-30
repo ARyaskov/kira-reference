@@ -94,3 +94,59 @@ class Registry(unittest.TestCase):
                 promote(Path(temp), repo.name, "0.6.4", None)
             build.assert_not_called()
             self.assertEqual(manifest.read_text(), "local changes")
+
+
+class PublishedReference(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.projects = Path(tmp.name)
+        self.out = self.projects / "out"
+        self.out.mkdir()
+        for name in PROJECTS:
+            repo = self.projects / name
+            repo.mkdir()
+            child = ADAPTERS.get(name)
+            adapter = f'{child} = {{ path = "../{child}", version = "=0.1.0", optional = true }}' if child else ""
+            forward = f', "{child}?/kref"' if child else ""
+            (repo / "Cargo.toml").write_text(f"""[package]
+name = "{name}"
+version = "0.1.0"
+rust-version = "1.95"
+[dependencies]
+kira-reference = {{ version = "={VERSION}", optional = true }}
+{adapter}
+[features]
+kref = ["dep:kira-reference"{forward}]
+default = []
+""")
+
+    def test_published_reference_keeps_real_manifests_and_weak_forwarding(self):
+        for name in reversed(PROJECTS):
+            dst = prepare(self.out, self.projects, name, registry_reference=True)
+            self.assertEqual((dst / "Cargo.toml").read_bytes(),
+                             (self.projects / name / "Cargo.toml").read_bytes())
+        self.assertFalse((self.out / "kira-reference").exists())
+
+    def test_bundle_replaces_only_the_source_and_can_rehearse_registry_resolution(self):
+        from prepare import registry_manifests
+        reference = self.out / "kira-reference"
+        reference.mkdir()
+        (reference / "Cargo.toml").write_text(f'[package]\nversion = "{VERSION}"\n')
+        prepare(self.out, self.projects, "kira-count", bundled=True)
+        for name in ("kira-count", "kira-bam"):
+            dep = tomllib.loads((self.out / name / "Cargo.toml").read_text())["dependencies"]
+            self.assertEqual(dep["kira-reference"]["path"], "../kira-reference")
+        registry_manifests(self.out, "kira-count")
+        self.assertTrue((self.out / ".cargo/config.toml").exists())
+        deps = tomllib.loads((self.out / "kira-count/Cargo.toml").read_text())["dependencies"]
+        self.assertTrue(all("path" not in dep for dep in deps.values()))
+
+    def test_invalid_native_manifest_is_rejected_instead_of_repaired(self):
+        manifest = self.projects / "kira-count" / "Cargo.toml"
+        text = manifest.read_text()
+        for before, after in [(f'={VERSION}', '=9.0.0'), ('kira-bam?/kref', 'kira-bam/kref'),
+                              ('optional = true', 'optional = false')]:
+            manifest.write_text(text.replace(before, after, 1))
+            with self.assertRaises(ValueError):
+                prepare(self.out, self.projects, "kira-count", registry_reference=True)

@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-from prepare import PROJECTS, REFERENCE
+from prepare import ADAPTERS, PROJECTS, REFERENCE
 
 SUITES = {
     "kira-count": ["--test", "kref", "--test", "indexed_and_cram", "--test", "cli_integration"],
@@ -60,7 +60,7 @@ def main():
         parser.error("--external-tools applies to kira-bio-tools only")
     if args.locked_consumers:
         revisions = json.loads(Path(__file__).with_name("consumers.json").read_text())
-        child = {"kira-count": "kira-bam", "kira-bio-tools": "kira-ls-aligner"}.get(args.project)
+        child = ADAPTERS.get(args.project)
         for project in [args.project] + ([child] if child else []):
             rev = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=args.projects / project,
                                           text=True).strip()
