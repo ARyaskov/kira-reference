@@ -17,9 +17,12 @@ kira-count with hts and to the aligner in kira-bio-tools with cli.
 Enabling kref alone with `--no-default-features` leaves those optional
 adapters disabled.
 
-Each consumer builds independently. Cargo resolves kira-bam 0.6.4 for
-kira-count and kira-ls-aligner 0.10.2 for kira-bio-tools from crates.io.
-The kira-bio-tools tests also use the published kira-bam 0.6.4.
+The pinned consumers are kira-bam 0.6.5, kira-count 0.2.1,
+kira-ls-aligner 0.10.4 and kira-bio-tools 0.12.4. Each consumer builds
+from its Git revision. Registry checks resolve its dependencies from
+crates.io, including kira-bam for the aligner and both kira-bam and
+kira-ls-aligner for kira-bio-tools. The consumer itself need not be
+published to crates.io.
 
 ## Checking the consumer matrix
 
@@ -52,8 +55,20 @@ a relocatable source bundle with relative dependencies. Omit `--offline`
 if the Cargo cache is incomplete. Use `--projects DIR` to select another
 parent directory. CI needs all pinned commits to be available remotely.
 
-The separate `--published` check resolves the reference and the selected
-adapter from crates.io without local overrides.
+Repeat the matrix without local overrides using the same pinned sources.
+
+```sh
+for project in kira-bam kira-count kira-ls-aligner kira-bio-tools; do
+    python3 -B integrations/check.py "$project" --locked-consumers
+    python3 -B integrations/check.py "$project" --locked-consumers --published
+done
+```
+
+Both runs require named tests to pass. The 10x Genomics PBMC 1k v3
+fixtures cover STARsolo gene assignments from CRAM with FASTA and KREF,
+complete hit groups and barcode tags, and molecular support in mpileup
+and SOLID. The standalone BAM check requires a KREF-backed CRAM round
+trip. An ignored or filtered required test fails the check.
 
 | Reader | Earlier v1 | v1 with the metadata string flag |
 | --- | --- | --- |

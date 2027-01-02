@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import tomllib
 
-from check import SUITES
+from check import run_suite
 from prepare import ADAPTERS, PROJECTS, REFERENCE, prepare
 
 
@@ -87,10 +87,11 @@ def build(root, projects, names, version=None, adapter_version=None):
                                           "--features", "kref"], cwd=cwd, env=env)
         verify(json.loads(result), name, adapter_version)
         binary = ["check"] if version else ["build", "--release"]
-        for args in (["check", "--no-default-features", "--lib"],
-                     ["test", "--features", "kref", *SUITES[name]],
-                     [*binary, "--features", "kref", "--bins"]):
-            subprocess.run(["cargo", args[0], "--locked", *args[1:]], cwd=cwd, env=env, check=True)
+        subprocess.run(["cargo", "check", "--locked", "--no-default-features", "--lib"],
+                       cwd=cwd, env=env, check=True)
+        run_suite(cwd, name, [], env)
+        subprocess.run(["cargo", *binary, "--locked", "--features", "kref", "--bins"],
+                       cwd=cwd, env=env, check=True)
 
 
 def promote(projects, name, version, adapter_version):

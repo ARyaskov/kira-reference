@@ -10,13 +10,22 @@ import tempfile
 from prepare import ADAPTERS, PROJECTS, REFERENCE
 
 SUITES = {
-    "kira-count": ["--test", "kref", "--test", "indexed_and_cram", "--test", "cli_integration"],
+    "kira-count": ["--test", "kref", "--test", "indexed_and_cram", "--test", "cli_integration",
+                   "--test", "transcript_assignment"],
     "kira-bam": ["--test", "reference_concordance", "cram_uses_kref"],
-    "kira-ls-aligner": ["--test", "kref"],
+    "kira-ls-aligner": ["--test", "kref", "--test", "umi_hits"],
     "kira-bio-tools": ["--test", "kref", "--test", "mpileup_indel_regressions",
-                       "--test", "solid_depth_windows"],
+                       "--test", "solid_depth_windows", "--test", "molecular"],
 }
 
+
+REQUIRED_TESTS = {
+    "kira-count": {"pbmc_cram_resolves_complete_star_solo_hits",
+                   "pbmc_matches_named_star_solo_genes_through_the_cli"},
+    "kira-bam": {"cram_uses_kref_as_direct_reference_for_encoding_and_decoding"},
+    "kira-ls-aligner": {"pbmc_complete_hits_preserve_barcodes_and_all_loci"},
+    "kira-bio-tools": {"pbmc_consensus_reaches_mpileup_and_solid"},
+}
 
 EXTERNAL_TESTS = {
     "uncapped_window_duplicate_depth_matches_bcftools",
@@ -25,12 +34,25 @@ EXTERNAL_TESTS = {
 }
 
 
-def check_external_results(output):
+def check_results(output, required, label):
     passed = {line.split()[1] for line in output.splitlines()
               if line.startswith("test ") and line.endswith(" ... ok")}
-    missing = EXTERNAL_TESTS - passed
+    missing = required - passed
     if missing:
-        raise ValueError(f"missing independent comparisons: {sorted(missing)}")
+        raise ValueError(f"missing {label}: {sorted(missing)}")
+
+
+def check_external_results(output):
+    check_results(output, EXTERNAL_TESTS, "independent comparisons")
+
+
+def run_suite(package, project, flags, env):
+    command = ["cargo", "test", "--locked", *flags, "--features", "kref",
+               *SUITES[project], "--", "--format", "pretty"]
+    result = subprocess.run(command, cwd=package, env=env, text=True, stdout=subprocess.PIPE)
+    print(result.stdout, flush=True)
+    result.check_returncode()
+    check_results(result.stdout, REQUIRED_TESTS[project], f"{project} integration tests")
 
 
 def run_external(package, flags, env):
@@ -80,10 +102,10 @@ def main():
         if "CARGO_TARGET_DIR" in env:
             env["CARGO_TARGET_DIR"] = str(Path(env["CARGO_TARGET_DIR"]).resolve())
         for command in (["check", "--no-default-features", "--lib"],
-                        ["check", "--no-default-features", "--features", "kref", "--lib"],
-                        ["test", "--features", "kref", *SUITES[args.project]]):
+                        ["check", "--no-default-features", "--features", "kref", "--lib"]):
             subprocess.run(["cargo", command[0], "--locked", *flags, *command[1:]],
                            cwd=package, env=env, check=True)
+        run_suite(package, args.project, flags, env)
         if args.external_tools:
             run_external(package, flags, env)
 

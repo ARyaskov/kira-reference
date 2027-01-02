@@ -146,6 +146,9 @@ def registry_manifests(root, name, *, published=False):
 
 def check_registry_sources(metadata, project):
     required = {"kira-reference"}
+    # The aligner and SOLID also use the BAM library without forwarding kref.
+    if project in ("kira-ls-aligner", "kira-bio-tools"):
+        required.add("kira-bam")
     child = ADAPTERS.get(project)
     if child:
         required.add(child)

@@ -69,17 +69,17 @@ class Registry(unittest.TestCase):
 
     def test_registry_and_forwarding_are_required(self):
         reference = dict(name="kira-reference", version=VERSION, source=REGISTRY)
-        adapter = dict(name="kira-bam", version="0.6.4", id="bam", source=REGISTRY)
+        adapter = dict(name="kira-bam", version="0.6.5", id="bam", source=REGISTRY)
         node = dict(id="bam", features=["kref"])
         meta = dict(packages=[reference, adapter], resolve=dict(nodes=[node]))
-        verify(meta, "kira-count", "0.6.4")
+        verify(meta, "kira-count", "0.6.5")
         for bad in [dict(reference, source=None), dict(reference, version="0.1.1")]:
             with self.assertRaises(ValueError):
-                verify(dict(meta, packages=[bad, adapter]), "kira-count", "0.6.4")
+                verify(dict(meta, packages=[bad, adapter]), "kira-count", "0.6.5")
         adapter["source"] = None
         verify(meta, "kira-count", None)
         with self.assertRaises(ValueError):
-            verify(meta, "kira-count", "0.6.4")
+            verify(meta, "kira-count", "0.6.5")
         node["features"] = []
         with self.assertRaises(ValueError):
             verify(meta, "kira-count", None)
@@ -91,7 +91,7 @@ class Registry(unittest.TestCase):
             manifest = repo / "Cargo.toml"
             manifest.write_text("local changes")
             with patch("registry.build") as build, self.assertRaisesRegex(ValueError, "clean checkout"):
-                promote(Path(temp), repo.name, "0.6.4", None)
+                promote(Path(temp), repo.name, "0.6.5", None)
             build.assert_not_called()
             self.assertEqual(manifest.read_text(), "local changes")
 

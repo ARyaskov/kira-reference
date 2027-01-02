@@ -91,7 +91,7 @@ rust-version = "1.100.1"
                 package.mkdir()
                 text = '[dependencies]\nkira-reference = { path = "../kira-reference", version = "=0.1.0", optional = true }\n'
                 if name == "kira-count":
-                    text += 'kira-bam = { path = "../kira-bam", version = "=0.6.3", optional = true }\n'
+                    text += 'kira-bam = { path = "../kira-bam", version = "=0.6.5", optional = true }\n'
                 (package / "Cargo.toml").write_text(text)
             registry_manifests(root, "kira-count")
             patches = tomllib.loads((root / ".cargo/config.toml").read_text())["patch"]["crates-io"]
@@ -124,3 +124,16 @@ class PublishedAdapters(unittest.TestCase):
         for invalid in (packages[:1], packages + packages, [packages[0], dict(name="kira-bam", source=None)]):
             with self.assertRaises(ValueError):
                 check_registry_sources(dict(packages=invalid), "kira-count")
+
+    def test_published_alignment_stack_rejects_a_local_bam(self):
+        from prepare import check_registry_sources
+        registry = "registry+https://github.com/rust-lang/crates.io-index"
+        for project in ("kira-ls-aligner", "kira-bio-tools"):
+            names = ["kira-reference", "kira-bam"]
+            if project == "kira-bio-tools":
+                names.append("kira-ls-aligner")
+            packages = [dict(name=name, source=registry) for name in names]
+            check_registry_sources(dict(packages=packages), project)
+            packages[1]["source"] = None
+            with self.assertRaisesRegex(ValueError, "kira-bam"):
+                check_registry_sources(dict(packages=packages), project)
