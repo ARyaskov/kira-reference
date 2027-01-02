@@ -116,6 +116,11 @@ jobs:
           ref: ${{ fromJSON(steps.pins.outputs.projects)['kira-bio-tools'] }}
           path: kira-bio-tools
           persist-credentials: false
+      - name: Install HTSlib compression headers
+        if: matrix.project == 'kira-bio-tools'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libbz2-dev liblzma-dev zlib1g-dev
       - name: Build independent reference tools
         if: matrix.project == 'kira-bio-tools'
         working-directory: kira-reference
