@@ -1,8 +1,18 @@
 # kira-reference
 
-kira-reference builds immutable KREF databases from genomic annotation and
-reference FASTA files. The Rust library and command line share the same indexed
-identifier, interval, attribute, relationship, and reference span queries.
+`kira-reference` builds an indexed KREF database from genome annotations and
+reference FASTA files. Use the CLI or Rust library to look up genes and
+transcripts, follow feature relationships and fetch sequences by region for genome
+annotation and RNA-seq analysis.
+
+## Install
+
+Install from [crates.io](https://crates.io/crates/kira-reference) with Rust 1.100.1 or newer.
+
+```sh
+cargo install kira-reference --locked
+kira-reference --help
+```
 
 KREF remains at version 1. The reader supports the preceding v1 layout.
 Update older readers before opening files with the separate metadata pool. See the
@@ -13,18 +23,9 @@ requirements.
 See the [human validation panel](docs/VALIDATION_ROUND11.md) and
 [consumer build instructions](integrations/README.md#using-the-published-reference).
 
-## Install
-
-For the published package, run `cargo install kira-reference --version '=0.1.0' --locked`.
-To build from a checkout, use the command below.
-
-Install Rust 1.100.1 to build. Native AVX2 and NEON scans have a scalar fallback.
+Native AVX2 and NEON scans have a scalar fallback.
 Use `build --threads 2` to sort independent indexes concurrently. The development baseline assumes 4 GiB of
 installed memory. [Hardware and platform coverage](docs/HARDWARE.md)
-
-```sh
-cargo install --path . --locked
-```
 
 ## Build and query
 
